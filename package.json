@@ -1,0 +1,31 @@
+{
+  "name": "envedine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Envedine: QR menu, ordering, kitchen, billing and stock for restaurants. Every order, straight to the kitchen.",
+  "scripts": {
+    "prebuild": "node scripts/embed-app.mjs",
+    "predev": "node scripts/embed-app.mjs",
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "db:migrate": "node scripts/migrate.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "next": "^15.5.29",
+    "pg": "^8.16.3",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.0",
+    "@types/pg": "^8.15.5",
+    "@types/react": "^19.1.12",
+    "typescript": "^5.9.2"
+  }
+}

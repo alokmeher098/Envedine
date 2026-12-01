@@ -1,0 +1,8 @@
+node_modules/
+.next/
+.env
+.env.local
+public/app/
+public/demo/
+lib/app-pages.generated.ts
+*.log
