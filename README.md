@@ -2,7 +2,7 @@
 
 **Every order, straight to the kitchen.**
 
-QR menu and ordering, kitchen and waiter screens, GST billing with UPI, stock with recipes, expenses, staff attendance and monthly reports for restaurants and cafes, sold as a subscription (Starter ₹999, Growth ₹1,999, Pro ₹2,999 per month; 14-day free trial).
+QR menu and ordering, kitchen and waiter screens, GST billing with UPI, stock with recipes, expenses, staff attendance and monthly reports for restaurants and cafes, sold as a subscription (Starter ₹999, Growth ₹1,999, Pro ₹2,499 per month; 14-day free trial).
 
 ## How it is built
 

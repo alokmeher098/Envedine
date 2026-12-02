@@ -11,7 +11,7 @@ export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number
     items: ['Waiter ordering app', 'Stock with recipes and low-stock alerts', 'Expenses and profit dashboard', 'Staff attendance', 'Manager and cashier logins', 'Monthly reports and Excel download', 'Unlimited tables'],
   },
   pro: {
-    name: 'Pro', desc: 'We set it up for you, online', monthly: 2999, yearly: 29999, lead: 'Everything in Growth, plus',
+    name: 'Pro', desc: 'We set it up for you, online', monthly: 2499, yearly: 24999, lead: 'Everything in Growth, plus',
     items: ['Send a photo of your menu — we enter it all for you', 'Setup and staff help on a video call', 'QR table card design with your logo (you print it at any shop)', 'Priority WhatsApp support'],
   },
 };
