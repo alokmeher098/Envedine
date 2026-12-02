@@ -64,9 +64,9 @@
     });
     var d = {
       settings: {
-        name: 'Saffron Table', tagline: 'North Indian kitchen & tandoor', logo: '', color: '#b3261e', currency: '₹',
+        name: 'Midtown Cafe', tagline: 'Coffee, comfort food & more', logo: '', color: '#17171C', currency: '₹',
         address: '12 MG Road, Bhubaneswar 751001', phone: '+91 98765 43210', gstin: '21ABCDE1234F1Z5', fssai: '12345678901234',
-        gstRate: 5, upiId: 'saffrontable@upi', upiName: 'Saffron Table', tables: 12, kitchenPin: '1111', adminPin: '1234', managerPin: '5555', cashierPin: '7777', billFooter: 'Thank you! Visit again.'
+        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, kitchenPin: '1111', adminPin: '1234', managerPin: '5555', cashierPin: '7777', billFooter: 'Thank you! Visit again.'
       },
       items: items, orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], billCounter: 0, sample: true
     };

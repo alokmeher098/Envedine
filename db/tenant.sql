@@ -14,7 +14,7 @@ create table if not exists {{S}}.qm_settings (
   name text not null default 'My Restaurant' check (char_length(name) between 1 and 80),
   tagline text not null default '' check (char_length(tagline) <= 80),
   logo text not null default '' check (char_length(logo) <= 400000),
-  color text not null default '#b3261e' check (color ~ '^#[0-9a-fA-F]{6}$'),
+  color text not null default '#17171c' check (color ~ '^#[0-9a-fA-F]{6}$'),
   currency text not null default '₹' check (char_length(currency) <= 4),
   address text not null default '' check (char_length(address) <= 160),
   phone text not null default '' check (char_length(phone) <= 30),

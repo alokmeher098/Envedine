@@ -57,5 +57,5 @@ export async function provisionRestaurant(c: PoolClient, schema: string, name: s
   let k = randomPin(), a = randomPin();
   while (a === k) a = randomPin();
   await c.query(`select "${schema}".qm_setup($1, $2, $3)`, [name, k, a]);
-  await c.query(`update "${schema}".qm_settings set address = $1, upi_name = '', tables = 10 where id = 1`, [city.slice(0, 160)]);
+  await c.query(`update "${schema}".qm_settings set address = $1, upi_name = '', tables = 10, color = '#17171c' where id = 1`, [city.slice(0, 160)]);
 }
