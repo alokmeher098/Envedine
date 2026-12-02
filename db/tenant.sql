@@ -56,7 +56,7 @@ create table if not exists {{S}}.qm_orders (
   note text not null default '' check (char_length(note) <= 300),
   items jsonb not null,
   subtotal numeric(10,2) not null,
-  status text not null default 'placed' check (status in ('placed','preparing','ready','served','rejected')),
+  status text not null default 'placed' check (status in ('pending','placed','preparing','ready','served','rejected')),
   prep_minutes int,
   eta timestamptz,
   created_at timestamptz not null default now(),
@@ -118,6 +118,11 @@ alter table {{S}}.qm_items add column if not exists recipe jsonb not null defaul
 -- orders that existed before stock tracking count as already taken from stock
 alter table {{S}}.qm_orders add column if not exists stock_done boolean not null default true;
 alter table {{S}}.qm_orders alter column stock_done set default false;
+-- 'pending' = a QR order waiting for staff to confirm it before the kitchen sees it (stops fake orders from a photo of the QR code)
+alter table {{S}}.qm_settings add column if not exists confirm_orders boolean not null default true;
+alter table {{S}}.qm_orders drop constraint if exists qm_orders_status_check;
+alter table {{S}}.qm_orders add constraint qm_orders_status_check check (status in ('pending','placed','preparing','ready','served','rejected'));
+drop function if exists {{S}}.qm_place_order(text, jsonb, text, text);
 
 create table if not exists {{S}}.qm_stock (
   id uuid primary key default gen_random_uuid(),
@@ -239,9 +244,11 @@ returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(to_jsonb(i) - 'recipe' order by i.sort, i.name), '[]'::jsonb) from {{S}}.qm_items i;
 $$;
 
-create or replace function {{S}}.qm_place_order(p_table text, p_items jsonb, p_note text, p_name text)
+-- Guest orders wait for staff to confirm them (when the restaurant has this on). Orders sent by staff
+-- (with a valid PIN, or the owner signed in) go straight to the kitchen.
+create or replace function {{S}}.qm_place_order(p_table text, p_items jsonb, p_note text, p_name text, p_pin text default '')
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare s {{S}}.qm_settings; it {{S}}.qm_items; e jsonb; q int; lines jsonb := '[]'::jsonb; sub numeric := 0; num int; o {{S}}.qm_orders;
+declare s {{S}}.qm_settings; it {{S}}.qm_items; e jsonb; q int; lines jsonb := '[]'::jsonb; sub numeric := 0; num int; o {{S}}.qm_orders; st text := 'placed';
 begin
   select * into s from {{S}}.qm_settings where id = 1;
   if not found then return jsonb_build_object('error', 'The restaurant is not set up yet.'); end if;
@@ -249,6 +256,13 @@ begin
   if p_table = '' or char_length(p_table) > 12 then return jsonb_build_object('error', 'Please enter your table number.'); end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then return jsonb_build_object('error', 'Your cart is empty.'); end if;
   if jsonb_array_length(p_items) > 50 then return jsonb_build_object('error', 'Too many different dishes in one order.'); end if;
+  if s.confirm_orders and current_setting('envedine.owner', true) is distinct from '1'
+     and (coalesce(p_pin, '') = '' or {{S}}.qm_pin_error('kitchen', p_pin) is not null) then
+    st := 'pending';
+    if (select count(*) from {{S}}.qm_orders where table_no = p_table and status = 'pending') >= 3 then
+      return jsonb_build_object('error', 'Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
+    end if;
+  end if;
   if (select count(*) from {{S}}.qm_orders where table_no = p_table and created_at > now() - interval '10 minutes') >= 8 then
     return jsonb_build_object('error', 'Too many orders from this table. Please ask a waiter.');
   end if;
@@ -266,8 +280,8 @@ begin
    where created_at >= (date_trunc('day', now() at time zone s.tz)) at time zone s.tz;
   -- Data minimisation (DPDP): guest names and order notes are removed after 90 days.
   update {{S}}.qm_orders set name = '', note = '' where created_at < now() - interval '90 days' and (name <> '' or note <> '');
-  insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal)
-  values (num, p_table, left(coalesce(p_name, ''), 40), left(coalesce(p_note, ''), 300), lines, sub)
+  insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal, status)
+  values (num, p_table, left(coalesce(p_name, ''), 40), left(coalesce(p_note, ''), 300), lines, sub, st)
   returning * into o;
   return to_jsonb(o);
 exception when invalid_text_representation then
@@ -376,7 +390,11 @@ begin
   if err is not null then return jsonb_build_object('error', err); end if;
   select * into o from {{S}}.qm_orders where id = p_id for update;
   if not found then return jsonb_build_object('error', 'Order not found.'); end if;
-  if p_action = 'accept' then
+  if p_action = 'confirm' then
+    if o.status <> 'pending' then return jsonb_build_object('error', 'This order was already confirmed.'); end if;
+    update {{S}}.qm_orders set status = 'placed' where id = p_id returning * into o;
+  elsif p_action = 'accept' then
+    if o.status = 'pending' then return jsonb_build_object('error', 'Staff must confirm this order first.'); end if;
     if o.status <> 'placed' then return jsonb_build_object('error', 'This order was already accepted.'); end if;
     update {{S}}.qm_orders set status = 'preparing', accepted_at = now(), prep_minutes = m, eta = now() + make_interval(mins => m) where id = p_id returning * into o;
   elsif p_action = 'extend' then
@@ -387,7 +405,7 @@ begin
   elsif p_action = 'served' then
     update {{S}}.qm_orders set status = 'served', served_at = now(), ready_at = coalesce(ready_at, now()) where id = p_id returning * into o;
   elsif p_action = 'reject' then
-    if o.status <> 'placed' then return jsonb_build_object('error', 'Only new orders can be rejected.'); end if;
+    if o.status not in ('pending', 'placed') then return jsonb_build_object('error', 'Only new orders can be rejected.'); end if;
     update {{S}}.qm_orders set status = 'rejected' where id = p_id returning * into o;
   elsif p_action = 'undo' then
     if o.status = 'served' then
@@ -486,6 +504,7 @@ begin
     upi_id = coalesce(left(btrim(d->>'upiId'), 60), upi_id),
     upi_name = coalesce(left(d->>'upiName', 60), upi_name),
     bill_footer = coalesce(left(d->>'billFooter', 120), bill_footer),
+    confirm_orders = case when d ? 'confirmOrders' then coalesce((d->>'confirmOrders')::boolean, confirm_orders) else confirm_orders end,
     tables = case when nullif(d->>'tables', '') is null then tables else greatest(1, least(200, (d->>'tables')::int)) end,
     kitchen_pin_hash = case when coalesce(d->>'kitchenPin', '') <> '' then {{X}}.crypt(d->>'kitchenPin', {{X}}.gen_salt('bf')) else kitchen_pin_hash end,
     admin_pin_hash = case when coalesce(d->>'adminPin', '') <> '' then {{X}}.crypt(d->>'adminPin', {{X}}.gen_salt('bf')) else admin_pin_hash end,
@@ -599,7 +618,7 @@ declare err text := {{S}}.qm_pin_error('billing', p_pin); s {{S}}.qm_settings; o
 begin
   if err is not null then return jsonb_build_object('error', err); end if;
   select * into s from {{S}}.qm_settings where id = 1 for update;
-  for o in select * from {{S}}.qm_orders where table_no = p_table and bill_id is null and status <> 'rejected' order by created_at for update loop
+  for o in select * from {{S}}.qm_orders where table_no = p_table and bill_id is null and status not in ('rejected', 'pending') order by created_at for update loop
     ids := ids || to_jsonb(o.id);
     for l in select * from jsonb_array_elements(o.items) loop
       k := (l->>'name') || '|' || (l->>'price');

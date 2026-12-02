@@ -45,6 +45,10 @@
   .sample span { flex: 1; min-width: 200px; }
 
   .calls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .pend { border: 2px solid var(--ink); border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; background: #fff; }
+  .pend .h { display: flex; justify-content: space-between; gap: 10px; font-weight: 800; flex-wrap: wrap; }
+  .pend ul { margin: 6px 0 10px; padding-left: 18px; font-size: 14px; }
+  .pend .acts { display: flex; gap: 8px; }
   .call { display: flex; align-items: center; gap: 10px; background: var(--call-soft); color: var(--call); padding: 8px 8px 8px 12px; border-radius: 12px; font-weight: 700; }
   .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
   .tbl { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: left; min-height: 112px; display: flex; flex-direction: column; gap: 2px; }
@@ -239,7 +243,11 @@
   }
   function editing() { var a = document.activeElement; return a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && main().contains(a); }
   function badges() {
-    var calls = DB.calls().length, unpaid = DB.bills(DB.dayStart() - 864e5).filter(function (b) { return b.status === 'unpaid'; }).length;
+    var pend = DB.orders(DB.now() - 18 * 36e5).filter(function (o) { return o.status === 'pending'; });
+    var fresh = badges.seen ? pend.filter(function (o) { return !badges.seen[o.id]; }) : [];
+    badges.seen = {}; pend.forEach(function (o) { badges.seen[o.id] = 1; });
+    if (fresh.length) { UI.beep(3, 740); UI.toast('🔔 New QR order · Table ' + fresh[0].table + ' · confirm it on Live tables'); }
+    var calls = DB.calls().length + pend.length, unpaid = DB.bills(DB.dayStart() - 864e5).filter(function (b) { return b.status === 'unpaid'; }).length;
     [].forEach.call(document.querySelectorAll('nav button'), function (b) {
       var n = b.dataset.tab === 'live' ? calls : b.dataset.tab === 'bills' ? unpaid : 0;
       var d = b.querySelector('.dot'); if (d) d.remove();
@@ -267,6 +275,7 @@
   function rLive() {
     var calls = DB.calls(), icon = { waiter: '🙋 Waiter', water: '💧 Water', bill: '🧾 Bill' }, label = { free: 'Free', cooking: 'Cooking', eating: 'Eating', billed: 'Bill unpaid' };
     var html = sampleNote() + '<div class="bar"><h2>Tables right now</h2><span class="muted" style="font-size:13px">Tap a table to see its orders and make the bill</span></div>' +
+      pendingHtml() +
       (calls.length ? '<div class="calls">' + calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · Table ' + esc(c.table) + ' <span style="font-weight:500">' + UI.ago(c.created_at) + '</span><button class="btn sm line" data-call="' + c.id + '">Done</button></div>'; }).join('') + '</div>' : '');
     var tables = [], n = S.tables;
     for (var i = 1; i <= n; i++) tables.push(String(i));
@@ -278,6 +287,17 @@
         (s.amount ? '<span class="amt">' + money(s.amount) + '</span>' : '') + '</button>';
     }).join('') + '</div>';
     main().innerHTML = html;
+  }
+  // QR orders waiting for staff to check the guests are really at the table (stops fake orders).
+  function pendingHtml() {
+    var ps = DB.orders(DB.now() - 18 * 36e5).filter(function (o) { return o.status === 'pending'; });
+    if (!ps.length) return '';
+    return '<h3 style="margin:0 0 8px;font-size:16px">🔔 New QR orders to confirm (' + ps.length + ')</h3><p class="muted" style="margin:0 0 10px;font-size:13px">Check the guests are at the table, then confirm. Only confirmed orders go to the kitchen.</p>' +
+      ps.map(function (o) {
+        return '<div class="pend"><div class="h"><span>Table ' + esc(o.table) + ' · #' + o.number + '</span><span>' + UI.ago(o.created_at) + ' · ' + money(o.subtotal) + '</span></div><ul>' +
+          o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' + (o.note ? '<p style="margin:0 0 10px;font-size:13px">📝 ' + esc(o.note) + '</p>' : '') +
+          '<div class="acts"><button class="btn sm line" data-reject="' + o.id + '">✕ Reject</button><button class="btn sm brand" data-confirm="' + o.id + '">✓ Confirm · send to kitchen</button></div></div>';
+      }).join('');
   }
   function tableModal(t) {
     var s = tableState(t);
@@ -471,7 +491,7 @@
     var bills = DB.bills(from).filter(function (b) { return Date.parse(b.created_at) >= from; });
     var paid = bills.filter(function (b) { return b.status === 'paid'; }), unpaid = DB.bills(DB.dayStart() - 864e5).filter(function (b) { return b.status === 'unpaid'; });
     var exps = DB.expenses(fk, tk), sales = sum(paid, 'total'), spent = sum(exps, 'amount'), profit = profitOf(paid, exps);
-    var orders = DB.orders(from).filter(function (o) { return o.status !== 'rejected'; });
+    var orders = DB.orders(from).filter(function (o) { return o.status !== 'rejected' && o.status !== 'pending'; });
     var done = orders.filter(function (o) { return o.accepted_at && o.ready_at; });
     var avgPrep = done.length ? Math.round(sum(done, function (o) { return Date.parse(o.ready_at) - Date.parse(o.created_at); }) / done.length / 6e4) : null;
     var cols = [];
@@ -768,6 +788,8 @@
       '<div><label class="l" for="s-upi">UPI ID for payments</label><input class="field" id="s-upi" maxlength="60" placeholder="name@bank" value="' + esc(S.upiId) + '"></div>' +
       '<div><label class="l" for="s-upin">Name shown in UPI apps</label><input class="field" id="s-upin" maxlength="60" placeholder="Same as restaurant name" value="' + esc(S.upiName) + '"></div></div>' +
       '<label class="l" for="s-foot">Message at the bottom of the bill</label><input class="field" id="s-foot" maxlength="120" value="' + esc(S.billFooter) + '"></div>' +
+      '<div class="card"><b>Fake order protection</b><label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="s-confirm"' + (S.confirmOrders !== false ? ' checked' : '') + ' style="margin-top:3px">' +
+      '<span>Staff must confirm QR orders before the kitchen sees them. <span class="muted">Stops fake orders from someone who took a photo of the table QR code. Orders taken by waiters go straight to the kitchen.</span></span></label></div>' +
       '<div class="card"><b>Logins (PINs)</b> <span class="muted" style="font-size:13px">Each person signs in with their own PIN. Leave empty to keep the current PIN.</span>' +
       '<div class="grid2">' + pinField('s-apin', 'Owner', 'everything', true) + (STARTER ? '' : pinField('s-mpin', 'Manager', 'tables, bills, stock, staff, expenses, sold out', S.hasManager) +
       pinField('s-cpin', 'Cashier', 'tables and bills only', S.hasCashier)) + pinField('s-kpin', 'Kitchen & waiters', 'kitchen and waiter pages', true) + '</div>' +
@@ -786,7 +808,7 @@
       var kp = v('s-kpin'), ap = v('s-apin'), mp = STARTER ? '' : v('s-mpin').toLowerCase(), cp = STARTER ? '' : v('s-cpin').toLowerCase(), ok = function (x, canOff) { return !x || /^\d{4,8}$/.test(x) || (canOff && x === 'off'); };
       if (!ok(kp) || !ok(ap) || !ok(mp, true) || !ok(cp, true)) { document.getElementById('serr').textContent = 'PINs must be 4 to 8 digits.'; return; }
       DB.saveSettings({ name: v('s-name'), tagline: v('s-tag'), color: v('s-color'), logo: logo, address: v('s-addr'), phone: v('s-phone'), gstin: v('s-gstin').toUpperCase(),
-        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), kitchenPin: kp, adminPin: ap, managerPin: mp, cashierPin: cp }).then(function (s2) {
+        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, kitchenPin: kp, adminPin: ap, managerPin: mp, cashierPin: cp }).then(function (s2) {
         S = s2; draw(); show('settings'); UI.toast('Settings saved');
       }, function (er) { document.getElementById('serr').textContent = er.userMessage || er.message; });
     };
@@ -827,6 +849,11 @@
     if (d.move) return moveStock(DB.stock().find(function (k) { return k.id === d.move; }));
     if (d.table) return tableModal(d.table);
     if (d.call) { b.disabled = true; return DB.doneCall(d.call).catch(fail); }
+    if (d.confirm || d.reject) {
+      if (d.reject && !confirm('Reject this order? The guest will see it was not accepted.')) return;
+      b.disabled = true;
+      return DB.updateOrder(d.confirm || d.reject, d.confirm ? 'confirm' : 'reject').then(function () { UI.toast(d.confirm ? '✓ Sent to kitchen' : 'Order rejected'); }, fail);
+    }
     if (d.openbill) return billModal(d.openbill);
     if (b.id === 'add') return editItem();
     if (d.edit) return editItem(DB.menu().find(function (i) { return i.id === d.edit; }));

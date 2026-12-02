@@ -66,7 +66,7 @@
       settings: {
         name: 'Midtown Cafe', tagline: 'Coffee, comfort food & more', logo: '', color: '#17171C', currency: '₹',
         address: '12 MG Road, Bhubaneswar 751001', phone: '+91 98765 43210', gstin: '21ABCDE1234F1Z5', fssai: '12345678901234',
-        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, kitchenPin: '1111', adminPin: '1234', managerPin: '5555', cashierPin: '7777', billFooter: 'Thank you! Visit again.'
+        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, kitchenPin: '1111', adminPin: '1234', managerPin: '5555', cashierPin: '7777', billFooter: 'Thank you! Visit again.', confirmOrders: true
       },
       items: items, orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], billCounter: 0, sample: true
     };
@@ -239,7 +239,7 @@
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
-             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables,
+             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, confirmOrders: s.confirm_orders !== false,
              hasManager: !!s.has_manager, hasCashier: !!s.has_cashier };
   }
   function upsert(list, rows) {
@@ -318,7 +318,7 @@
     order: function (id) { return clone(C().orders.find(function (o) { return o.id === id; }) || null); },
     orders: function (sinceMs) { return clone(C().orders.filter(function (o) { return Date.parse(o.created_at) >= (sinceMs || 0); })); },
     calls: function () { return clone(C().calls.filter(function (c) { return !c.done; })); },
-    unbilled: function (table) { return clone(C().orders.filter(function (o) { return o.table === String(table) && !o.bill_id && o.status !== 'rejected'; })); },
+    unbilled: function (table) { return clone(C().orders.filter(function (o) { return o.table === String(table) && !o.bill_id && o.status !== 'rejected' && o.status !== 'pending'; })); },
     bills: function (sinceMs) { return clone(C().bills.filter(function (b) { return Date.parse(b.created_at) >= (sinceMs || 0) || (b.status === 'unpaid' && !sinceMs); })); },
     bill: function (id) { return clone(C().bills.find(function (b) { return b.id === id; }) || null); },
     billForOrder: function (orderId) { var o = C().orders.find(function (x) { return x.id === orderId; }); return o && o.bill_id ? DB.bill(o.bill_id) : null; },
@@ -376,13 +376,15 @@
 
     // ------------------------------------------------------------- guest actions
     placeOrder: function (table, cart, note, name) {
-      if (LIVE) return rpc('qm_place_order', { p_table: String(table || ''), p_items: cart.map(function (c) { return { id: c.id, qty: c.qty }; }), p_note: note || '', p_name: name || '' })
+      if (LIVE) return rpc('qm_place_order', { p_table: String(table || ''), p_items: cart.map(function (c) { return { id: c.id, qty: c.qty }; }), p_note: note || '', p_name: name || '', p_pin: pin || '' })
         .then(function (o) { norm(o); upsert(live.orders, [o]); if (track.indexOf(o.id) < 0) track.unshift(o.id); changed(); return clone(o); });
       return promise(function () {
         var d = ddb();
         table = String(table || '').trim().slice(0, 12);
         if (!table) fail('Please enter your table number.');
         if (!cart.length) fail('Your cart is empty.');
+        var st = d.settings.confirmOrders !== false && role === 'guest' ? 'pending' : 'placed';
+        if (st === 'pending' && d.orders.filter(function (o) { return o.table === table && o.status === 'pending'; }).length >= 3) fail('Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
         var lines = [], sub = 0;
         cart.forEach(function (c) {
           var it = d.items.find(function (i) { return i.id === c.id; });
@@ -393,7 +395,7 @@
         var t0 = dayStart();
         var num = d.orders.filter(function (o) { return Date.parse(o.created_at) >= t0; }).reduce(function (m, o) { return Math.max(m, o.number); }, 0) + 1;
         var o = { id: uid(), number: num, table: table, name: String(name || '').slice(0, 40), note: String(note || '').slice(0, 300), items: lines, subtotal: r2(sub),
-                  status: 'placed', stock_done: false, prep_minutes: null, created_at: iso(), accepted_at: null, eta: null, ready_at: null, served_at: null, bill_id: null };
+                  status: st, stock_done: false, prep_minutes: null, created_at: iso(), accepted_at: null, eta: null, ready_at: null, served_at: null, bill_id: null };
         d.orders.push(o);
         var cut = Date.now() - 30 * 864e5;
         d.orders = d.orders.filter(function (x) { return Date.parse(x.created_at) > cut; });
@@ -425,7 +427,10 @@
         var o = ddb().orders.find(function (x) { return x.id === id; });
         if (!o) fail('Order not found.');
         var now = Date.now(), m = Math.max(1, Math.min(180, minutes | 0 || 5));
-        if (action === 'accept') {
+        if (action === 'confirm') {
+          if (o.status !== 'pending') fail('This order was already confirmed.');
+          o.status = 'placed';
+        } else if (action === 'accept') {
           if (o.status !== 'placed') fail('This order was already accepted.');
           o.status = 'preparing'; o.accepted_at = iso(now); o.prep_minutes = m; o.eta = iso(now + m * 6e4);
         } else if (action === 'extend') {
@@ -433,7 +438,7 @@
           o.eta = iso(Math.max(Date.parse(o.eta) || now, now) + m * 6e4); o.prep_minutes = (o.prep_minutes || 0) + m;
         } else if (action === 'ready') { if (!o.accepted_at) o.accepted_at = iso(now); o.status = 'ready'; o.ready_at = iso(now); }
         else if (action === 'served') { o.status = 'served'; o.served_at = iso(now); if (!o.ready_at) o.ready_at = o.served_at; }
-        else if (action === 'reject') { if (o.status !== 'placed') fail('Only new orders can be rejected.'); o.status = 'rejected'; }
+        else if (action === 'reject') { if (o.status !== 'placed' && o.status !== 'pending') fail('Only new orders can be rejected.'); o.status = 'rejected'; }
         else if (action === 'undo') {
           if (o.status === 'served') { o.status = 'ready'; o.served_at = null; }
           else if (o.status === 'ready') { o.status = 'preparing'; o.ready_at = null; if (!o.eta || Date.parse(o.eta) < now) o.eta = iso(now + 5 * 6e4); }
@@ -458,6 +463,7 @@
         var s = ddb().settings;
         ['name', 'tagline', 'address', 'phone', 'gstin', 'fssai', 'upiId', 'upiName', 'billFooter', 'currency', 'color', 'logo'].forEach(function (k) { if (f[k] != null) s[k] = String(f[k]).slice(0, k === 'logo' ? 400000 : 160); });
         if (f.gstRate != null && f.gstRate !== '') s.gstRate = Math.max(0, Math.min(28, Number(f.gstRate) || 0));
+        if (f.confirmOrders != null) s.confirmOrders = !!f.confirmOrders;
         if (f.tables != null && f.tables !== '') s.tables = Math.max(1, Math.min(200, f.tables | 0));
         var K = ['adminPin', 'managerPin', 'cashierPin', 'kitchenPin'], fin = K.map(function (k) { var v = f[k] ? String(f[k]) : ''; return v === 'off' ? '' : v || String(s[k] || ''); });
         fin.forEach(function (v, i) { if (v && fin.indexOf(v) !== i) fail('Every login needs a different PIN.'); });
@@ -510,7 +516,7 @@
       });
       return promise(function () {
         var d = ddb();
-        var os = d.orders.filter(function (o) { return o.table === String(table) && !o.bill_id && o.status !== 'rejected'; });
+        var os = d.orders.filter(function (o) { return o.table === String(table) && !o.bill_id && o.status !== 'rejected' && o.status !== 'pending'; });
         if (!os.length) fail('Table ' + table + ' has no orders to bill.');
         var b = makeBill(d, os, discount, customer);
         d.calls.forEach(function (c) { if (c.table === String(table) && c.type === 'bill') c.done = true; });

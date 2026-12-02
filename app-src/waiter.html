@@ -55,7 +55,7 @@
   .bar .in { max-width: 640px; margin: 0 auto; display: flex; gap: 10px; align-items: center; }
   .bar .sum { flex: 1; font-size: 14px; } .bar .sum b { display: block; font-size: 16px; }
   .btn { padding: 12px 16px; border-radius: 12px; background: var(--brand); color: #fff; font-weight: 800; white-space: nowrap; }
-  .btn.ok { background: var(--ok); } .btn.line { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+  .btn.ok { background: var(--ok); } .btn.line { background: #fff; color: var(--ink); border: 1px solid var(--line); } .btn.line.danger { color: #b42318; }
   .btn:disabled { opacity: .5; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; background: var(--card); border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); max-height: 85vh; overflow: auto; }
   .sheet .in { max-width: 640px; margin: 0 auto; }
@@ -86,7 +86,7 @@
 (function () {
   'use strict';
   var esc = UI.esc, S = DB.settings(), app = document.getElementById('app'), layer = document.getElementById('layer');
-  var tab = 'order', table = '', cart = {}, q = '', cat = '', seen = null, seenCalls = null;
+  var tab = 'order', table = '', cart = {}, q = '', cat = '', seen = null, seenCalls = null, seenP = null;
   function money(n) { return UI.money(n, S.currency); }
   if (S.name) document.title = 'Waiter · ' + S.name;
 
@@ -118,21 +118,25 @@
   function lists() {
     var os = DB.orders(DB.now() - 18 * 36e5);
     return { ready: os.filter(function (o) { return o.status === 'ready'; }).sort(function (a, b) { return Date.parse(a.ready_at) - Date.parse(b.ready_at); }),
-             cooking: os.filter(function (o) { return o.status === 'placed' || o.status === 'preparing'; }), calls: DB.calls(), all: os };
+             cooking: os.filter(function (o) { return o.status === 'placed' || o.status === 'preparing'; }), calls: DB.calls(), all: os,
+             pending: os.filter(function (o) { return o.status === 'pending'; }) };
   }
   function refresh(first) {
     S = DB.settings();
     var L = lists(), nr = L.ready.filter(function (o) { return seen && !seen[o.id]; }), nc = L.calls.filter(function (c) { return seenCalls && !seenCalls[c.id]; });
     seen = {}; L.ready.forEach(function (o) { seen[o.id] = 1; });
     seenCalls = {}; L.calls.forEach(function (c) { seenCalls[c.id] = 1; });
-    if (nr.length) { UI.beep(2, 880); UI.toast('🍽️ Food ready · Table ' + nr[0].table); }
+    var np = L.pending.filter(function (o) { return seenP && !seenP[o.id]; });
+    seenP = {}; L.pending.forEach(function (o) { seenP[o.id] = 1; });
+    if (np.length) { UI.beep(3, 740); UI.toast('🔔 New QR order · Table ' + np[0].table + ' · please confirm'); }
+    else if (nr.length) { UI.beep(2, 880); UI.toast('🍽️ Food ready · Table ' + nr[0].table); }
     else if (nc.length) { UI.beep(2, 600); UI.toast('🙋 Table ' + nc[0].table + ' is calling'); }
-    document.getElementById('tabs').innerHTML = [['order', 'New order', 0], ['ready', 'Ready', L.ready.length], ['calls', 'Calls', L.calls.length]].map(function (t) {
+    document.getElementById('tabs').innerHTML = [['order', 'New order', 0], ['confirm', 'Confirm', L.pending.length], ['ready', 'Ready', L.ready.length], ['calls', 'Calls', L.calls.length]].map(function (t) {
       return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + (t[2] ? '<span class="n">' + t[2] + '</span>' : '') + '</button>';
     }).join('');
     var a = document.activeElement;
     if (tab === 'order') { if (first || !document.getElementById('items')) drawOrder(); else if (!(a && a.id === 'q')) { drawTables(); drawItems(); } }
-    else if (tab === 'ready') drawReady(L); else drawCalls(L);
+    else if (tab === 'confirm') drawConfirm(L); else if (tab === 'ready') drawReady(L); else drawCalls(L);
     drawBar();
   }
 
@@ -196,6 +200,15 @@
     document.getElementById('main').innerHTML = (L.ready.length ? L.ready.map(function (o) { return card(o, true); }).join('') : '<div class="empty">No food waiting. You will hear a beep when the kitchen marks food ready.</div>') +
       (L.cooking.length ? '<div class="lbl" style="margin-top:18px">Being cooked</div>' + L.cooking.map(function (o) { return card(o, false); }).join('') : '');
   }
+  // QR orders wait here until a waiter checks the guests are really at that table.
+  function drawConfirm(L) {
+    document.getElementById('main').innerHTML = '<p class="muted" style="margin:0 0 12px;font-size:14px">Check that guests are sitting at the table, then confirm. Only confirmed orders go to the kitchen.</p>' +
+      (L.pending.length ? L.pending.map(function (o) {
+        return '<div class="card"><div class="h"><span class="tb">Table ' + esc(o.table) + '</span><span class="muted" style="font-weight:600">#' + o.number + ' · ' + UI.ago(o.created_at) + ' · ' + money(o.subtotal) + '</span></div>' +
+          '<ul>' + o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' + (o.note ? '<div class="note">📝 ' + esc(o.note) + '</div>' : '') +
+          '<div style="display:flex;gap:10px"><button class="btn line danger" data-reject="' + o.id + '">✕ Reject</button><button class="btn ok" style="flex:1" data-confirm="' + o.id + '">✓ Confirm · send to kitchen</button></div></div>';
+      }).join('') : '<div class="empty">No QR orders waiting. You will hear a beep when a guest orders.</div>');
+  }
   function drawCalls(L) {
     var icon = { waiter: '🙋 Needs waiter', water: '💧 Wants water', bill: '🧾 Wants the bill' };
     document.getElementById('main').innerHTML = L.calls.length ? L.calls.map(function (c) {
@@ -213,6 +226,11 @@
     if (d.inc || d.dec) return change(d.inc || d.dec, d.inc ? 1 : -1);
     if (b.id === 'review') return review();
     if (d.served) { b.disabled = true; return DB.updateOrder(d.served, 'served').then(function () { UI.toast('Marked served'); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not save'); }); }
+    if (d.confirm || d.reject) {
+      if (d.reject && !confirm('Reject this order? The guest will see it was not accepted.')) return;
+      b.disabled = true;
+      return DB.updateOrder(d.confirm || d.reject, d.confirm ? 'confirm' : 'reject').then(function () { UI.toast(d.confirm ? '✓ Sent to kitchen' : 'Order rejected'); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not save'); });
+    }
     if (d.call) { b.disabled = true; return DB.doneCall(d.call).catch(function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not save'); }); }
   }
   function change(id, n) {

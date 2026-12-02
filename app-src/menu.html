@@ -390,7 +390,7 @@
       if (o.status === 'ready') { UI.toast('✅ Your food is ready!'); UI.beep(3, 880); if (navigator.vibrate) navigator.vibrate([200, 100, 200, 100, 300]); }
     }
   }
-  var STEP = { placed: 0, preparing: 1, ready: 2, served: 3 };
+  var STEP = { pending: 0, placed: 0, preparing: 1, ready: 2, served: 3 };
   var rating = { food: 0, service: 0 };
   function renderTracker() {
     var o = current, st = STEP[o.status] || 0, bill = DB.billForOrder(o.id);
@@ -398,7 +398,7 @@
     var others = mine().filter(function (m) { return m.id !== o.id; });
     var html = '<div class="wrap track"><div class="top"><a href="#" class="back">← Menu</a><span class="tag">' + esc(S.name) + ' · Table ' + esc(o.table) + '</span></div>' +
       '<div class="ordno">Order<b>#' + o.number + '</b></div>';
-    if (o.status === 'rejected') html += '<div class="notice bad">Sorry, the kitchen could not take this order (a dish may have run out). Please ask a waiter.</div>';
+    if (o.status === 'rejected') html += '<div class="notice bad">Sorry, this order was not accepted. Please ask a waiter.</div>';
     else html += '<div class="ring" id="ring"><svg viewBox="0 0 200 200"><circle class="bgc" cx="100" cy="100" r="88" fill="none" stroke-width="12"/><circle class="fg" id="arc" cx="100" cy="100" r="88" fill="none" stroke-width="12" stroke-dasharray="553" stroke-dashoffset="553"/></svg><div class="mid" id="mid"></div></div>' +
       '<div class="headline" id="head"></div><p class="subline" id="sub"></p>' +
       '<div class="steps"><div class="bar" style="width:' + st * 25 + '%"></div>' + steps.map(function (s, i) {
@@ -443,12 +443,16 @@
     clock();
   }
   function stars(n) { var s = ''; for (var i = 1; i <= 5; i++) s += '<button data-star="' + i + '" class="' + (i <= n ? 'on' : '') + '" aria-label="' + i + ' star' + (i > 1 ? 's' : '') + '">★</button>'; return s; }
-  function label(s) { return { placed: 'Waiting', preparing: 'Cooking', ready: 'Ready', served: 'Served', rejected: 'Not accepted' }[s] || ''; }
+  function label(s) { return { pending: 'Confirming', placed: 'Waiting', preparing: 'Cooking', ready: 'Ready', served: 'Served', rejected: 'Not accepted' }[s] || ''; }
   function clock() {
     var o = current, ring = document.getElementById('ring'); if (!o || !ring) return;
     var arc = document.getElementById('arc'), mid = document.getElementById('mid'), h = '', s = '';
     ring.className = 'ring';
-    if (o.status === 'placed') {
+    if (o.status === 'pending') {
+      ring.classList.add('wait');
+      mid.innerHTML = '<div class="emoji">🙋</div><div class="small">Order received</div>';
+      h = 'Waiting for staff to confirm'; s = 'A waiter will confirm your order in a moment, then it goes to the kitchen.';
+    } else if (o.status === 'placed') {
       ring.classList.add('wait');
       var est = o.items.reduce(function (m, l) { return Math.max(m, l.prep || 0); }, 0);
       mid.innerHTML = '<div class="emoji">🧾</div><div class="small">Sent to kitchen</div>';
