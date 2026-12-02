@@ -264,6 +264,8 @@ begin
   perform pg_advisory_xact_lock(hashtext('{{S}}.qm_order_number'));
   select coalesce(max(number), 0) + 1 into num from {{S}}.qm_orders
    where created_at >= (date_trunc('day', now() at time zone s.tz)) at time zone s.tz;
+  -- Data minimisation (DPDP): guest names and order notes are removed after 90 days.
+  update {{S}}.qm_orders set name = '', note = '' where created_at < now() - interval '90 days' and (name <> '' or note <> '');
   insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal)
   values (num, p_table, left(coalesce(p_name, ''), 40), left(coalesce(p_note, ''), 300), lines, sub)
   returning * into o;

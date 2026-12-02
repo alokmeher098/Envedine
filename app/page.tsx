@@ -1,0 +1,136 @@
+import SiteHeader from '@/components/SiteHeader';
+import SiteFooter from '@/components/SiteFooter';
+import HowItWorks from '@/components/HowItWorks';
+import Pricing from '@/components/Pricing';
+import ContactForm from '@/components/ContactForm';
+import { Check } from '@/components/Logo';
+import { currentAccount } from '@/lib/auth';
+import { site } from '@/lib/site';
+
+export const dynamic = 'force-dynamic';
+
+const FEATURES: [string, string, string][] = [
+  ['QR menu with photos', 'Your menu, prices and photos on every table. Mark a dish sold out and guests see it instantly.', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2M18 14h2v2M14 18h2v2h4'],
+  ['Live order tracking', 'Guests see placed, cooking, ready and served, with a countdown timer.', 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z'],
+  ['Kitchen screen', 'Orders beep on any phone or tablet. Accept, add time, mark ready.', 'M6 13h12M6 13a6 6 0 0 1 12 0M4 17h16M12 4v3'],
+  ['Waiter ordering', 'Waiters take orders on their phone and get a beep when food is ready.', 'M7 3h10v18H7zM11 18h2'],
+  ['GST bills and UPI', 'CGST, SGST, discount and round-off. Print, or let the guest pay by UPI.', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6'],
+  ['Stock with recipes', 'Stock goes down as dishes are cooked. Alerts when an item runs low.', 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10'],
+  ['Expenses and profit', 'Add rent, vendor and sabzi bills. See profit for the day or month.', 'M4 19V5M4 19h16M8 15l4-4 3 3 5-6'],
+  ['Staff attendance', 'Mark present, half day or leave. Monthly days worked per person.', 'M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0'],
+  ['Logins for every role', 'Owner, manager, cashier and kitchen each get their own PIN and screens.', 'M6 11h12v10H6zM9 11V8a3 3 0 0 1 6 0v3'],
+];
+
+const FAQ: [string, string][] = [
+  ['Do my guests need to install an app?', 'No. They scan the QR code and the menu opens in their phone browser. Staff use the browser too.'],
+  ['What do I need to start?', 'A smartphone or tablet for the kitchen, internet (Wi-Fi or mobile data) and your menu. You print the QR codes for each table from your account.'],
+  ['Does the money from guests come to me?', 'Yes. UPI payments go straight to your own UPI ID. Envedine never touches your money and takes no commission.'],
+  ['Which plan should I choose?', 'Starter is enough for a cafe that wants QR ordering and GST bills. Choose Growth if you have waiters, want stock and profit tracking or separate manager and cashier logins. Pro adds our team setting everything up at your restaurant.'],
+  ['Can I change my plan later?', 'Yes. Choose a different plan when you renew from your account.'],
+  ['What happens after the 14-day trial?', 'Choose a plan, from ₹999 per month, to keep using it. If you do not pay, your menu pauses after a 3-day grace period. Your data stays safe and everything works again as soon as you pay.'],
+  ['Can I cancel any time?', 'Yes. There is no lock-in. You can download your bills and reports as Excel at any time.'],
+  ['Is my data safe?', 'Each restaurant has its own separate database area, every staff login has its own PIN, and the server checks every action.'],
+];
+
+export default async function Home() {
+  const me = await currentAccount();
+  return (
+    <>
+      <SiteHeader loggedIn={!!me} />
+      <main>
+        <section className="wrap hero" id="top">
+          <div className="hero-text">
+            <span className="pill">QR menu · Orders · Billing · Stock</span>
+            <h1>Every order, straight to the kitchen.</h1>
+            <p className="lead">Guests scan the QR on the table, order and pay from their own phone. Your kitchen sees the order instantly. You see sales, stock and profit in one place.</p>
+            <div className="actions">
+              <a href="/signup" className="btn btn-lime">Start 14-day free trial</a>
+              <a href="/demo" className="btn btn-line">Try the live demo</a>
+            </div>
+            <div className="ticks">
+              <span><Check size={16} />No app to download</span>
+              <span><Check size={16} />Works on any phone</span>
+              <span><Check size={16} />GST bills with UPI</span>
+            </div>
+          </div>
+          <div className="hero-art" aria-hidden="true">
+            <div className="phone p1"><img src="/img/guest-menu.jpg" alt="" /></div>
+            <div className="phone p2"><img src="/img/guest-timer.jpg" alt="" /></div>
+            <div className="toast-card"><span className="tick-dot"><Check size={18} /></span><span><b style={{ display: 'block', fontSize: 14 }}>Order #7 accepted</b><span className="muted" style={{ fontSize: 13 }}>Table 5 · ready in 15 min</span></span></div>
+          </div>
+        </section>
+
+        <section className="dark">
+          <div className="wrap facts">
+            <div><b>Ready in a day</b><span>Add your menu, print QR codes, start</span></div>
+            <div><b>No new hardware</b><span>Use the phones you already have</span></div>
+            <div><b>UPI straight to you</b><span>Guests pay your UPI ID, no commission</span></div>
+            <div><b>Plans from ₹999</b><span>Per month. Start free, upgrade as you grow</span></div>
+          </div>
+        </section>
+
+        <section className="wrap section" id="how">
+          <p className="eyebrow">How it works</p>
+          <h2 className="h2" style={{ maxWidth: '16em', marginBottom: 40 }}>From the table to the kitchen to the bill, in six steps.</h2>
+          <HowItWorks />
+        </section>
+
+        <section className="white" id="features">
+          <div className="wrap section">
+            <p className="eyebrow">Features</p>
+            <h2 className="h2" style={{ maxWidth: '18em', marginBottom: 44 }}>One system for the whole restaurant, from the table to the accounts.</h2>
+            <div className="grid-auto">
+              {FEATURES.map(([t, d, icon]) => (
+                <div key={t} className="feature">
+                  <span className="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--olive-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg></span>
+                  <h3>{t}</h3><p>{d}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="dark">
+          <div className="wrap section showcase">
+            <div>
+              <p className="eyebrow">For the owner</p>
+              <h2 className="h2" style={{ fontSize: 'clamp(28px, 4.6vw, 40px)', marginBottom: 20 }}>Know your sales, expenses and profit every day.</h2>
+              <ul className="checklist">
+                {['Today’s sales, expenses and profit on one screen', 'Cash, UPI and card collection for the day closing', 'Low-stock alerts before milk or paneer runs out', 'Monthly report and Excel download for your accountant'].map((t) => <li key={t}><Check color="var(--lime)" size={20} />{t}</li>)}
+              </ul>
+            </div>
+            <div className="shot"><img src="/img/dashboard.jpg" alt="Envedine owner dashboard with sales, expenses and profit" /></div>
+          </div>
+        </section>
+
+        <section className="wrap section" id="pricing">
+          <div className="center" style={{ marginBottom: 24 }}>
+            <p className="eyebrow">Pricing</p>
+            <h2 className="h2">Simple plans for every restaurant</h2>
+            <p className="muted" style={{ margin: 0, fontSize: 17 }}>14 days free with all Growth features. No card needed to start.</p>
+          </div>
+          <Pricing />
+        </section>
+
+        <section className="white" id="faq">
+          <div className="wrap section faq" style={{ maxWidth: 820 }}>
+            <h2 className="h2" style={{ fontSize: 'clamp(28px, 4.6vw, 40px)', marginBottom: 28 }}>Questions owners ask</h2>
+            {FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}
+          </div>
+        </section>
+
+        <section className="wrap section" id="contact" style={{ display: 'flex', flexWrap: 'wrap', gap: 48 }}>
+          <div style={{ flex: '1 1 340px' }}>
+            <p className="eyebrow">Talk to us</p>
+            <h2 className="h2" style={{ fontSize: 'clamp(28px, 4.6vw, 40px)' }}>Want a free demo at your restaurant?</h2>
+            <p className="lead" style={{ fontSize: 17 }}>Leave your number. We will call you, show Envedine with your own menu and help you set it up.</p>
+            {site.phone && <p style={{ margin: '0 0 6px' }}><b>Phone / WhatsApp:</b> <a href={`tel:${site.phone.replace(/\s/g, '')}`}>{site.phone}</a></p>}
+            {site.email && <p style={{ margin: 0 }}><b>Email:</b> <a href={`mailto:${site.email}`}>{site.email}</a></p>}
+          </div>
+          <ContactForm />
+        </section>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

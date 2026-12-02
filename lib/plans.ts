@@ -1,0 +1,54 @@
+export type PlanId = 'starter' | 'growth' | 'pro';
+export type Billing = 'monthly' | 'yearly';
+
+export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number; yearly: number; popular?: boolean; lead: string; items: string[] }> = {
+  starter: {
+    name: 'Starter', desc: 'For cafes and small restaurants', monthly: 999, yearly: 9999, lead: 'Includes',
+    items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'GST bills with UPI QR', 'Daily sales report', 'Up to 15 tables', 'Owner and kitchen logins'],
+  },
+  growth: {
+    name: 'Growth', desc: 'For busy restaurants with staff', monthly: 1999, yearly: 19999, popular: true, lead: 'Everything in Starter, plus',
+    items: ['Waiter ordering app', 'Stock with recipes and low-stock alerts', 'Expenses and profit dashboard', 'Staff attendance', 'Manager and cashier logins', 'Monthly reports and Excel download', 'Unlimited tables'],
+  },
+  pro: {
+    name: 'Pro', desc: 'We set it all up for you', monthly: 2999, yearly: 29999, lead: 'Everything in Growth, plus',
+    items: ['Your full menu entered for you', 'Setup and staff training at your restaurant', 'QR table stand designs with your logo', 'Your own web address for the menu', 'Priority phone and WhatsApp support'],
+  },
+};
+
+export const TRIAL_DAYS = 14;
+export const GRACE_DAYS = 3;
+export const STARTER_TABLES = 15;
+
+export function price(plan: PlanId, billing: Billing) {
+  return billing === 'yearly' ? PLANS[plan].yearly : PLANS[plan].monthly;
+}
+
+export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
+
+export type RestaurantRow = {
+  id: string; slug: string; schema_name: string; name: string; city: string; owner_id: string;
+  plan: PlanId; billing: Billing; status: 'trial' | 'active' | 'suspended' | 'cancelled';
+  trial_ends_at: string | Date; paid_until: string | Date | null; created_at: string | Date;
+};
+
+export type Access = {
+  ok: boolean;
+  state: 'trial' | 'active' | 'grace' | 'expired' | 'suspended' | 'cancelled';
+  plan: PlanId; // the plan whose features apply now (the trial gets Growth)
+  until: number | null; // when the current state ends (ms)
+  daysLeft: number;
+};
+
+// Works out whether a restaurant may use Envedine right now, and with which plan's features.
+export function access(r: RestaurantRow, now = Date.now()): Access {
+  const ms = (d: string | Date | null) => (d ? new Date(d).getTime() : 0);
+  const days = (t: number) => Math.max(0, Math.ceil((t - now) / 864e5));
+  if (r.status === 'suspended' || r.status === 'cancelled') return { ok: false, state: r.status, plan: r.plan, until: null, daysLeft: 0 };
+  const paid = ms(r.paid_until), trial = ms(r.trial_ends_at);
+  if (paid > now) return { ok: true, state: 'active', plan: r.plan, until: paid, daysLeft: days(paid) };
+  if (!paid && trial > now) return { ok: true, state: 'trial', plan: 'growth', until: trial, daysLeft: days(trial) };
+  const end = (paid || trial) + GRACE_DAYS * 864e5;
+  if (now < end) return { ok: true, state: 'grace', plan: paid ? r.plan : 'growth', until: end, daysLeft: days(end) };
+  return { ok: false, state: 'expired', plan: paid ? r.plan : 'growth', until: null, daysLeft: 0 };
+}

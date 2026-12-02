@@ -1,0 +1,54 @@
+'use client';
+import { useState } from 'react';
+
+export default function AuthForm({ mode }: { mode: 'signup' | 'login' }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const body: Record<string, unknown> = Object.fromEntries(f);
+    if (mode === 'signup') { body.agree = f.get('agree') === 'on'; body.adult = f.get('adult') === 'on'; body.marketing = f.get('marketing') === 'on'; }
+    setBusy(true); setErr('');
+    try {
+      const r = await fetch(`/api/auth/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(d.error || 'Something went wrong. Please try again.');
+      window.location.href = d.redirect || '/account';
+    } catch (x) {
+      setErr((x as Error).message);
+      setBusy(false);
+    }
+  }
+  if (mode === 'login') {
+    return (
+      <form className="auth-form" onSubmit={submit}>
+        <div><h2>Log in</h2><p className="muted" style={{ margin: 0 }}>New here? <a href="/signup">Start a free trial</a></p></div>
+        <label className="field">Email<input name="email" type="email" required autoComplete="email" /></label>
+        <label className="field">Password<input name="password" type="password" required autoComplete="current-password" /></label>
+        <button className="btn btn-lime btn-block" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+        <p className="msg err" role="alert">{err}</p>
+        <p className="muted small" style={{ margin: 0 }}>Forgot your password? Contact us and we will reset it for you.</p>
+      </form>
+    );
+  }
+  return (
+    <form className="auth-form" onSubmit={submit}>
+      <div><h2>Start your free trial</h2><p className="muted" style={{ margin: 0 }}>Already have an account? <a href="/login">Log in</a></p></div>
+      <label className="field">Restaurant or cafe name<input name="restaurant" required maxLength={80} placeholder="e.g. Midtown Cafe" /></label>
+      <div className="two">
+        <label className="field">Your name<input name="name" required maxLength={80} autoComplete="name" /></label>
+        <label className="field">City<input name="city" maxLength={60} autoComplete="address-level2" /></label>
+      </div>
+      <label className="field">Mobile number<input name="phone" type="tel" required maxLength={20} placeholder="+91" autoComplete="tel" /></label>
+      <label className="field">Email<input name="email" type="email" required maxLength={200} autoComplete="email" /></label>
+      <label className="field">Password<input name="password" type="password" required minLength={8} placeholder="At least 8 characters" autoComplete="new-password" /></label>
+      <p className="muted small" style={{ margin: 0 }}>We use your name, mobile and email only to run your Envedine account, bill you and give you support. Read the <a href="/privacy" target="_blank">Privacy notice</a> for your rights.</p>
+      <label className="check"><input type="checkbox" name="agree" required />I have read and agree to the <a href="/terms" target="_blank">Terms</a> and the <a href="/privacy" target="_blank">Privacy notice</a>.</label>
+      <label className="check"><input type="checkbox" name="adult" required />I am 18 or older and allowed to sign up for this business.</label>
+      <label className="check"><input type="checkbox" name="marketing" />Optional: send me tips and offers on WhatsApp or email. You can stop this any time.</label>
+      <button className="btn btn-lime btn-block" disabled={busy}>{busy ? 'Creating your restaurant…' : 'Create account and start trial'}</button>
+      <p className="msg err" role="alert">{err}</p>
+    </form>
+  );
+}

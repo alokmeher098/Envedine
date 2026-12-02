@@ -1,0 +1,97 @@
+import { NextResponse } from 'next/server';
+import { pool } from '@/lib/db';
+import { accountFromToken, SESSION_COOKIE } from '@/lib/auth';
+import { bySlug, canManage } from '@/lib/restaurant';
+import { access, STARTER_TABLES } from '@/lib/plans';
+import { isSchemaName } from '@/lib/tenant';
+
+export const runtime = 'nodejs';
+
+// The restaurant screens (menu, kitchen, waiter, admin) call these database functions.
+// Every function checks its own PIN inside the restaurant's schema; this route adds the
+// subscription check, the plan limits and the owner's website login.
+const ALLOWED = new Set([
+  'qm_public', 'qm_menu', 'qm_place_order', 'qm_guest', 'qm_call', 'qm_add_feedback', 'qm_check', 'qm_kitchen',
+  'qm_update_order', 'qm_done_call', 'qm_admin', 'qm_save_settings', 'qm_save_item', 'qm_set_available',
+  'qm_delete_item', 'qm_move_item', 'qm_create_bill', 'qm_pay_bill', 'qm_cancel_bill',
+  'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range',
+  'qm_save_stock', 'qm_stock_move', 'qm_delete_stock',
+]);
+const GROWTH_ONLY = new Set(['qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range', 'qm_save_stock', 'qm_stock_move', 'qm_delete_stock']);
+
+// Argument names and types of each function (the same for every restaurant).
+const argTypes = new Map<string, Record<string, string>>();
+async function typesOf(schema: string, fn: string) {
+  const hit = argTypes.get(fn);
+  if (hit) return hit;
+  const r = await pool.query(
+    `select p.proargnames as names, array(select format_type(t, null) from unnest(p.proargtypes) t) as types
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = $1 and p.proname = $2`,
+    [schema, fn],
+  );
+  if (!r.rowCount) return null;
+  const m: Record<string, string> = {};
+  (r.rows[0].names || []).forEach((a: string, i: number) => { m[a] = r.rows[0].types[i]; });
+  argTypes.set(fn, m);
+  return m;
+}
+
+const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+const fail = (error: string) => json({ error });
+
+export async function POST(req: Request, ctx: { params: Promise<{ slug: string; fn: string }> }) {
+  const { slug, fn } = await ctx.params;
+  if (!ALLOWED.has(fn)) return json({ message: 'Unknown function' }, 404);
+  const r = await bySlug(slug);
+  if (!r || !isSchemaName(r.schema_name)) return json({ message: 'Restaurant not found' }, 404);
+
+  if (Number(req.headers.get('content-length') || 0) > 2_000_000) return json({ message: 'Request too large' }, 413);
+  let args: Record<string, unknown>;
+  try { args = (await req.json()) || {}; } catch { args = {}; }
+  if (typeof args !== 'object' || Array.isArray(args)) args = {};
+
+  const acc = access(r);
+  if (!acc.ok && fn !== 'qm_public') {
+    return fail(acc.state === 'suspended' || acc.state === 'cancelled'
+      ? 'This restaurant’s online menu is switched off. Please ask the staff.'
+      : 'This restaurant’s Envedine plan has ended. Please ask the staff, or the owner can renew at envedine.com/account.');
+  }
+  if (acc.plan === 'starter') {
+    if (GROWTH_ONLY.has(fn)) return fail('This is part of the Growth plan. Upgrade in your Envedine account.');
+    if (fn === 'qm_save_settings') {
+      const d = (args.p_data || {}) as Record<string, unknown>;
+      if ((d.managerPin && d.managerPin !== 'off') || (d.cashierPin && d.cashierPin !== 'off')) return fail('Manager and cashier logins are part of the Growth plan.');
+      if (d.tables != null && d.tables !== '' && Number(d.tables) > STARTER_TABLES) return fail(`The Starter plan allows up to ${STARTER_TABLES} tables. Upgrade to Growth for more.`);
+    }
+  }
+
+  const types = await typesOf(r.schema_name, fn);
+  if (!types) return json({ message: 'Unknown function' }, 404);
+  const keys = Object.keys(args).filter((k) => k in types);
+  const vals = keys.map((k) => { const v = args[k]; return v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : String(v); });
+
+  const cookie = req.headers.get('cookie') || '';
+  const token = /(?:^|;\s*)ed_session=([^;]+)/.exec(cookie)?.[1];
+  const owner = token && SESSION_COOKIE === 'ed_session' ? canManage(await accountFromToken(decodeURIComponent(token)), r) : false;
+
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    await c.query(`set local statement_timeout = '10s'`);
+    if (owner) await c.query(`select set_config('envedine.owner', '1', true)`);
+    const sql = `select to_jsonb("${r.schema_name}"."${fn}"(${keys.map((k, i) => `"${k}" => $${i + 1}::${types[k]}`).join(', ')})) as r`;
+    const out = await c.query(sql, vals);
+    await c.query('commit');
+    let data = out.rows[0].r;
+    if (fn === 'qm_public' && data && typeof data === 'object') data = { ...data, plan: acc.plan, access: acc.state };
+    return json(data);
+  } catch (e) {
+    await c.query('rollback').catch(() => {});
+    const err = e as { code?: string; message?: string };
+    if (err.code === '22P02' || err.code === '22007' || err.code === '22008') return json({ message: 'Please check what you entered.' }, 400);
+    console.error('rpc failed', fn, err.message);
+    return json({ message: 'Something went wrong. Please try again.' }, 500);
+  } finally {
+    c.release();
+  }
+}

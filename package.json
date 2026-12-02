@@ -4,8 +4,6 @@
   "private": true,
   "description": "Envedine: QR menu, ordering, kitchen, billing and stock for restaurants. Every order, straight to the kitchen.",
   "scripts": {
-    "prebuild": "node scripts/embed-app.mjs",
-    "predev": "node scripts/embed-app.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
