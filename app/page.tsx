@@ -25,7 +25,7 @@ const FAQ: [string, string][] = [
   ['Do my guests need to install an app?', 'No. They scan the QR code and the menu opens in their phone browser. Staff use the browser too.'],
   ['What do I need to start?', 'A smartphone or tablet for the kitchen, internet (Wi-Fi or mobile data) and your menu. You print the QR codes for each table from your account.'],
   ['Does the money from guests come to me?', 'Yes. UPI payments go straight to your own UPI ID. Envedine never touches your money and takes no commission.'],
-  ['Which plan should I choose?', 'Starter is enough for a cafe that wants QR ordering and GST bills. Choose Growth if you have waiters, want stock and profit tracking or separate manager and cashier logins. Pro adds us setting everything up for you online: we enter your menu, design your QR table stands and help your staff on a video call.'],
+  ['Which plan should I choose?', 'Starter is enough for a cafe that wants QR ordering and GST bills. Choose Growth if you have waiters, want stock and profit tracking or separate manager and cashier logins. Pro adds us setting everything up for you online: we enter your menu, design your QR table cards and help your staff on a video call.'],
   ['Can I change my plan later?', 'Yes. Choose a different plan when you renew from your account.'],
   ['What happens after the 14-day trial?', 'Choose a plan, from ₹999 per month, to keep using it. If you do not pay, your menu pauses after a 3-day grace period. Your data stays safe and everything works again as soon as you pay.'],
   ['Can I cancel any time?', 'Yes. There is no lock-in. You can download your bills and reports as Excel at any time.'],

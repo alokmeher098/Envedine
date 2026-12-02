@@ -12,7 +12,7 @@ export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number
   },
   pro: {
     name: 'Pro', desc: 'We set it up for you, online', monthly: 2999, yearly: 29999, lead: 'Everything in Growth, plus',
-    items: ['Send a photo of your menu — we enter it all for you', 'Setup and staff help on a video call', 'Print-ready QR table stand designs with your logo', 'Your own web address for the menu', 'Priority WhatsApp support'],
+    items: ['Send a photo of your menu — we enter it all for you', 'Setup and staff help on a video call', 'QR table card design with your logo (you print it at any shop)', 'Priority WhatsApp support'],
   },
 };
 
