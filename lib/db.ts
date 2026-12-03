@@ -3,11 +3,16 @@ import { Pool, PoolClient } from 'pg';
 // One connection pool for the whole server (kept across hot reloads in development).
 const g = globalThis as unknown as { __envedinePool?: Pool };
 
+// Hosted databases (e.g. Supabase) need TLS; their certificate is signed by their own authority.
+const url = process.env.DATABASE_URL || '';
+const hosted = /supabase\.(co|com)|sslmode=/.test(url);
+
 export const pool: Pool =
   g.__envedinePool ??
   (g.__envedinePool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    max: Number(process.env.DB_POOL_MAX || 10),
+    connectionString: hosted ? url.replace(/([?&])sslmode=[^&]*&?/, '$1').replace(/[?&]$/, '') : url,
+    ssl: hosted ? { rejectUnauthorized: false } : undefined,
+    max: Number(process.env.DB_POOL_MAX || (process.env.NETLIFY ? 2 : 10)),
     idleTimeoutMillis: 30_000,
   }));
 

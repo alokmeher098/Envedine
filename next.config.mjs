@@ -1,7 +1,8 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
-  output: 'standalone',
+  // Netlify builds its own server bundle; a VPS uses the standalone server.
+  output: process.env.NETLIFY ? undefined : 'standalone',
   outputFileTracingIncludes: { '/**': ['./app-src/**/*', './db/**/*'] },
   async headers() {
     return [{ source: '/:path*', headers: [

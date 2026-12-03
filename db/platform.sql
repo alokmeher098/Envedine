@@ -116,3 +116,11 @@ end $$;
 
 -- Restaurants deleted at the owner's request: data schema dropped, row kept for payment records.
 alter table restaurants add column if not exists deleted_at timestamptz;
+
+-- Hosts such as Supabase publish the public schema through a web API. Row level security with no
+-- policies keeps these tables closed to it; the app's own database user owns them and is not affected.
+do $$ declare t text; begin
+  foreach t in array array['accounts','sessions','restaurants','payments','leads','hits','data_requests','audit_log'] loop
+    execute format('alter table %I enable row level security', t);
+  end loop;
+end $$;
