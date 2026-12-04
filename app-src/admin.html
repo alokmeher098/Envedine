@@ -612,6 +612,8 @@
   // ---------------- team (owner only) ----------------
   var PANELS = [['kitchen', 'Kitchen', 'See new orders, set cooking time, mark ready'], ['waiter', 'Waiter', 'Take orders at tables, confirm QR orders, serve food'],
                 ['cashier', 'Cashier', 'Tables and bills, take payments'], ['manager', 'Manager', 'Bills, menu, sold out, stock, expenses, attendance']];
+  // On Starter the cashier also runs the cafe: one 'Cashier & manager' login (the manager panel).
+  if (STARTER) PANELS = [PANELS[0], ['manager', 'Cashier & manager', 'Tables, bills, payments, menu, sold out, feedback, QR codes'], PANELS[1]];
   function rTeam() {
     var team = DB.team(), lim = DB.teamLimit(), name = function (p) { return (PANELS.find(function (x) { return x[0] === p; }) || [p, p])[1]; };
     main().innerHTML = '<div class="bar"><h2>Team</h2><span class="muted" style="font-size:13px">' + team.length + (lim.max ? ' of ' + lim.max : '') + ' people</span>' +
@@ -622,7 +624,7 @@
         return '<div class="att"' + (m.active ? '' : ' style="opacity:.55"') + '><div class="av" style="background:' + AV[i % AV.length] + '">' + esc(m.name.charAt(0).toUpperCase()) + '</div><div class="nm"><b>' + esc(m.name) + (m.active ? '' : ' · paused') + '</b><small>' +
           m.panels.map(name).join(' · ') + '</small></div><button class="btn sm line" data-editm="' + m.id + '">Edit</button></div>';
       }).join('') : '<div class="card muted">No team yet. Tap <b>+ Add person</b> to give your chef, waiters or cashier their own login.</div>') +
-      (STARTER ? '<p class="muted" style="font-size:13px;margin-top:14px">On the Starter plan your team can use the <b>Kitchen</b> and <b>Cashier</b> panels. Waiter and manager panels are part of the Growth plan.</p>' : '');
+      (STARTER ? '<p class="muted" style="font-size:13px;margin-top:14px">On the Starter plan your team can have <b>Kitchen</b> and <b>Cashier &amp; manager</b> logins. The waiter app and separate cashier logins are part of the Growth plan.</p>' : '');
   }
   function editMember(m) {
     var lim = DB.teamLimit();

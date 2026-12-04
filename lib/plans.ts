@@ -4,7 +4,7 @@ export type Billing = 'monthly' | 'yearly';
 export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number; yearly: number; popular?: boolean; lead: string; items: string[] }> = {
   starter: {
     name: 'Starter', desc: 'For cafes and small restaurants', monthly: 999, yearly: 9999, lead: 'Includes',
-    items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'GST bills with UPI QR', 'Daily sales report', 'Fake order protection: staff confirm QR orders', 'Up to 15 tables', 'Team of 3: kitchen and cashier logins'],
+    items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'GST bills with UPI QR', 'Daily sales report', 'Fake order protection: staff confirm QR orders', 'Up to 15 tables', 'Team of 3: kitchen and cashier-manager logins'],
   },
   growth: {
     name: 'Growth', desc: 'For busy restaurants with staff', monthly: 1999, yearly: 19999, popular: true, lead: 'Everything in Starter, plus',
@@ -21,7 +21,8 @@ export const TRIAL_DAYS = 14;
 // Team members each plan allows (0 = no limit) and the panels they can be given. The owner is extra.
 export const PANELS = ['kitchen', 'waiter', 'cashier', 'manager'] as const;
 export const TEAM: Record<PlanId, { max: number; panels: readonly string[] }> = {
-  starter: { max: 3, panels: ['kitchen', 'cashier'] },
+  // Starter: the cashier also runs the cafe, so their login gets manager access.
+  starter: { max: 3, panels: ['kitchen', 'manager'] },
   growth: { max: 15, panels: PANELS },
   pro: { max: 0, panels: PANELS },
 };
