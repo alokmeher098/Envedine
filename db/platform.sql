@@ -129,3 +129,18 @@ end $$;
 alter table accounts add column if not exists totp_secret text not null default '';
 alter table accounts add column if not exists totp_enabled boolean not null default false;
 alter table accounts add column if not exists totp_last bigint not null default 0;
+
+-- Two-step sign-in by a 6-digit code sent by email or SMS (twofa_method: '', 'email' or 'sms').
+alter table accounts add column if not exists twofa_method text not null default '' check (twofa_method in ('', 'email', 'sms'));
+create table if not exists login_codes (
+  id bigserial primary key,
+  account_id uuid not null references accounts(id) on delete cascade,
+  purpose text not null check (purpose in ('login', 'setup', 'disable')),
+  channel text not null check (channel in ('email', 'sms')),
+  code_hash text not null,
+  attempts int not null default 0,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists login_codes_account on login_codes (account_id, purpose, created_at desc);
+alter table login_codes enable row level security;

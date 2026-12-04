@@ -5,16 +5,19 @@ export default function AuthForm({ mode }: { mode: 'signup' | 'login' }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [need2fa, setNeed2fa] = useState(false);
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
+  const [sentTo, setSentTo] = useState('');
+  async function submit(e: React.FormEvent<HTMLFormElement>, resend = false) {
     e.preventDefault();
-    const f = new FormData(e.currentTarget);
+    const form = (e.currentTarget as HTMLElement).closest('form') as HTMLFormElement;
+    const f = new FormData(form);
     const body: Record<string, unknown> = Object.fromEntries(f);
+    if (resend) { body.resend = true; delete body.code; }
     if (mode === 'signup') { body.agree = f.get('agree') === 'on'; body.adult = f.get('adult') === 'on'; body.marketing = f.get('marketing') === 'on'; }
     setBusy(true); setErr('');
     try {
       const r = await fetch(`/api/auth/${mode}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
-      if (d.need2fa) setNeed2fa(true);
+      if (d.need2fa) { setNeed2fa(true); if (d.sentTo) setSentTo(d.sentTo); }
       if (!r.ok) throw new Error(d.error || 'Something went wrong. Please try again.');
       if (d.need2fa) { setBusy(false); return; }
       window.location.href = d.redirect || '/account';
@@ -29,7 +32,11 @@ export default function AuthForm({ mode }: { mode: 'signup' | 'login' }) {
         <div><h2>Log in</h2><p className="muted" style={{ margin: 0 }}>New here? <a href="/signup">Start a free trial</a></p></div>
         <label className="field">Email<input name="email" type="email" required autoComplete="email" /></label>
         <label className="field">Password<input name="password" type="password" required autoComplete="current-password" /></label>
-        {need2fa && <label className="field">6-digit code from your authenticator app<input name="code" inputMode="numeric" pattern="[0-9 ]{6,7}" maxLength={7} required autoComplete="one-time-code" autoFocus /></label>}
+        {need2fa && <>
+          <p className="muted small" style={{ margin: 0 }}>We sent a 6-digit code to <b>{sentTo}</b>. It expires in 10 minutes.</p>
+          <label className="field">6-digit code<input name="code" inputMode="numeric" pattern="[0-9 ]{6,7}" maxLength={7} required autoComplete="one-time-code" autoFocus /></label>
+          <button type="button" className="btn btn-line btn-sm" disabled={busy} onClick={(e) => submit(e as unknown as React.FormEvent<HTMLFormElement>, true)}>Send a new code</button>
+        </>}
         <button className="btn btn-lime btn-block" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
         <p className="msg err" role="alert">{err}</p>
         <p className="muted small" style={{ margin: 0 }}>Forgot your password? Contact us and we will reset it for you.</p>

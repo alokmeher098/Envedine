@@ -1,52 +1,57 @@
 'use client';
-import Script from 'next/script';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
-export default function TwoFactorClient({ enabled }: { enabled: boolean }) {
-  const [on, setOn] = useState(enabled);
-  const [setup, setSetup] = useState<{ secret: string; url: string } | null>(null);
-  const [qr, setQr] = useState('');
-  const [ready, setReady] = useState(false);
+type M = '' | 'email' | 'sms';
+
+export default function TwoFactorClient({ method, email, phone }: { method: M; email: string; phone: string }) {
+  const [on, setOn] = useState<M>(method);
+  const [pick, setPick] = useState<'email' | 'sms'>('email');
+  const [sentTo, setSentTo] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    const w = window as unknown as { qrcode?: (t: number, l: string) => { addData(s: string): void; make(): void; createSvgTag(o: object): string } };
-    if (!ready || !setup || !w.qrcode) return;
-    const g = w.qrcode(0, 'M'); g.addData(setup.url); g.make();
-    setQr(g.createSvgTag({ cellSize: 5, margin: 2, scalable: true }));
-  }, [ready, setup]);
-
-  async function call(action: string, code = '') {
+  async function call(body: Record<string, string>) {
     setBusy(true); setMsg('');
-    const r = await fetch('/api/account/2fa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, code }) });
+    const r = await fetch('/api/account/2fa', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
     setBusy(false);
     if (!r.ok) { setMsg(d.error || 'Something went wrong.'); return null; }
     return d;
   }
   const codeOf = (f: HTMLFormElement) => (f.elements.namedItem('code') as HTMLInputElement).value;
+  const label = (m: M) => (m === 'sms' ? 'SMS to your phone' : 'Email');
+  const plain = { padding: 0, border: 0, boxShadow: 'none' } as const;
 
   return (
     <div className="card" style={{ display: 'grid', gap: 14, maxWidth: 560 }}>
-      <Script src="/static/js/qrcode.js" onReady={() => setReady(true)} />
       <div>
-        <h2 style={{ margin: '0 0 4px' }}>Two-step sign-in {on ? <span style={{ fontSize: 13, background: "#F2FCCF", color: "#3F5600", padding: "3px 10px", borderRadius: 999, verticalAlign: "middle" }}>On</span> : null}</h2>
-        <p className="muted" style={{ margin: 0 }}>After your password, you also enter a 6-digit code from an authenticator app on your phone (Google Authenticator, Microsoft Authenticator…). Even if someone steals your password, they cannot get in.</p>
+        <h2 style={{ margin: '0 0 4px' }}>Two-step sign-in {on ? <span style={{ fontSize: 13, background: '#F2FCCF', color: '#3F5600', padding: '3px 10px', borderRadius: 999, verticalAlign: 'middle' }}>On · {label(on)}</span> : null}</h2>
+        <p className="muted" style={{ margin: 0 }}>After your password, we send a 6-digit code to your email or phone. Even if someone steals your password, they cannot get in without it. No app needed.</p>
       </div>
-      {!on && !setup && <button className="btn btn-lime" disabled={busy} onClick={async () => { const d = await call('start'); if (d) setSetup(d); }}>Turn on two-step sign-in</button>}
-      {!on && setup && (
-        <form className="auth-form" style={{ padding: 0, border: 0, boxShadow: 'none' }} onSubmit={async (e) => { e.preventDefault(); if (await call('enable', codeOf(e.currentTarget))) { setOn(true); setSetup(null); setMsg('Two-step sign-in is on.'); } }}>
-          <p style={{ margin: 0 }}><b>1.</b> Open your authenticator app and scan this code:</p>
-          <div style={{ width: 200, background: '#fff', padding: 8, borderRadius: 12 }} dangerouslySetInnerHTML={{ __html: qr }} role="img" aria-label="QR code for your authenticator app" />
-          <p className="muted small" style={{ margin: 0 }}>Can’t scan? Type this key in the app: <code style={{ wordBreak: 'break-all' }}>{setup.secret}</code></p>
-          <label className="field"><span><b>2.</b> Enter the 6-digit code the app shows</span><input name="code" inputMode="numeric" maxLength={7} required autoComplete="one-time-code" /></label>
+
+      {!on && !sentTo && (
+        <div style={{ display: 'grid', gap: 10 }}>
+          <b>Where should we send your code?</b>
+          <label className="check" style={{ display: 'flex', gap: 10 }}><input type="radio" name="m" checked={pick === 'email'} onChange={() => setPick('email')} /> Email · {email}</label>
+          <label className="check" style={{ display: 'flex', gap: 10 }}><input type="radio" name="m" checked={pick === 'sms'} onChange={() => setPick('sms')} /> SMS · {phone || 'no phone number on your account'}</label>
+          <button className="btn btn-lime" disabled={busy} onClick={async () => { const d = await call({ action: 'send', method: pick }); if (d) setSentTo(d.sentTo); }}>Send me a code</button>
+        </div>
+      )}
+
+      {!on && sentTo && (
+        <form className="auth-form" style={plain} onSubmit={async (e) => { e.preventDefault(); const d = await call({ action: 'enable', code: codeOf(e.currentTarget) }); if (d) { setOn(d.method); setSentTo(''); setMsg('Two-step sign-in is on.'); } }}>
+          <p style={{ margin: 0 }}>We sent a code to <b>{sentTo}</b>.</p>
+          <label className="field">6-digit code<input name="code" inputMode="numeric" maxLength={7} required autoComplete="one-time-code" autoFocus /></label>
           <button className="btn btn-lime" disabled={busy}>Confirm and turn on</button>
+          <button type="button" className="btn btn-line btn-sm" onClick={() => setSentTo('')}>Change / send again</button>
         </form>
       )}
-      {on && (
-        <form className="auth-form" style={{ padding: 0, border: 0, boxShadow: 'none' }} onSubmit={async (e) => { e.preventDefault(); if (await call('disable', codeOf(e.currentTarget))) { setOn(false); setMsg('Two-step sign-in is off.'); } }}>
-          <label className="field">To turn it off, enter a code from your app<input name="code" inputMode="numeric" maxLength={7} required autoComplete="one-time-code" /></label>
+
+      {on && !sentTo && <button className="btn btn-line" disabled={busy} onClick={async () => { const d = await call({ action: 'send' }); if (d) setSentTo(d.sentTo); }}>Turn off two-step sign-in</button>}
+      {on && sentTo && (
+        <form className="auth-form" style={plain} onSubmit={async (e) => { e.preventDefault(); const d = await call({ action: 'disable', code: codeOf(e.currentTarget) }); if (d) { setOn(''); setSentTo(''); setMsg('Two-step sign-in is off.'); } }}>
+          <p style={{ margin: 0 }}>To turn it off, enter the code we sent to <b>{sentTo}</b>.</p>
+          <label className="field">6-digit code<input name="code" inputMode="numeric" maxLength={7} required autoComplete="one-time-code" autoFocus /></label>
           <button className="btn btn-line" disabled={busy}>Turn off</button>
         </form>
       )}
