@@ -124,3 +124,8 @@ do $$ declare t text; begin
     execute format('alter table %I enable row level security', t);
   end loop;
 end $$;
+
+-- Two-step sign-in (authenticator app codes). totp_last stops the same code being used twice.
+alter table accounts add column if not exists totp_secret text not null default '';
+alter table accounts add column if not exists totp_enabled boolean not null default false;
+alter table accounts add column if not exists totp_last bigint not null default 0;
