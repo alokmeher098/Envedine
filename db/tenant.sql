@@ -858,7 +858,7 @@ begin
   if nm = '' or char_length(nm) > 40 then return jsonb_build_object('error', 'Please enter a name (up to 40 letters).'); end if;
   select coalesce(array_agg(distinct x), '{}') into pan from jsonb_array_elements_text(coalesce(d->'panels', '[]'::jsonb)) x;
   if cardinality(pan) = 0 then return jsonb_build_object('error', 'Tick at least one panel this person can open.'); end if;
-  if not (pan <@ ok) then return jsonb_build_object('error', 'Your plan does not include some of these panels. Upgrade to Growth for waiter, cashier and manager panels.'); end if;
+  if not (pan <@ ok) then return jsonb_build_object('error', 'Your plan does not include some of these panels. Upgrade to Growth for waiter and manager panels.'); end if;
   if pin <> '' then
     if pin !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
     select * into s from {{S}}.qm_settings where id = 1;

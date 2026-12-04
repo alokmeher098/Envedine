@@ -622,11 +622,11 @@
         return '<div class="att"' + (m.active ? '' : ' style="opacity:.55"') + '><div class="av" style="background:' + AV[i % AV.length] + '">' + esc(m.name.charAt(0).toUpperCase()) + '</div><div class="nm"><b>' + esc(m.name) + (m.active ? '' : ' · paused') + '</b><small>' +
           m.panels.map(name).join(' · ') + '</small></div><button class="btn sm line" data-editm="' + m.id + '">Edit</button></div>';
       }).join('') : '<div class="card muted">No team yet. Tap <b>+ Add person</b> to give your chef, waiters or cashier their own login.</div>') +
-      (STARTER ? '<p class="muted" style="font-size:13px;margin-top:14px">On the Starter plan your team can use the <b>Kitchen</b> panel. Waiter, cashier and manager panels are part of the Growth plan.</p>' : '');
+      (STARTER ? '<p class="muted" style="font-size:13px;margin-top:14px">On the Starter plan your team can use the <b>Kitchen</b> and <b>Cashier</b> panels. Waiter and manager panels are part of the Growth plan.</p>' : '');
   }
   function editMember(m) {
     var lim = DB.teamLimit();
-    m = m || { name: '', panels: lim.panels.length === 1 ? ['kitchen'] : [], active: true };
+    m = m || { name: '', panels: [], active: true };
     delete layer.dataset.table;
     modal('<form id="mf"><div class="bar"><h2>' + (m.id ? 'Edit ' + esc(m.name) : 'Add a person') + '</h2><button type="button" class="icon" data-close="1" aria-label="Close">×</button></div>' +
       '<div class="grid2"><div><label class="l" for="m-name">Name</label><input class="field" id="m-name" required maxlength="40" placeholder="Ravi" value="' + esc(m.name) + '"></div>' +

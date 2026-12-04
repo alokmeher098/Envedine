@@ -571,14 +571,14 @@
     },
     // ------------------------------------------------------------- team (owner only)
     team: function () { return clone(LIVE ? live.team : ddb().members.map(function (m) { var c = Object.assign({}, m); delete c.pin; return c; })); },
-    teamLimit: function () { var p = CFG.plan || 'growth'; return p === 'starter' ? { max: 3, panels: ['kitchen'] } : { max: p === 'pro' ? 0 : 15, panels: ['kitchen', 'waiter', 'cashier', 'manager'] }; },
+    teamLimit: function () { var p = CFG.plan || 'growth'; return p === 'starter' ? { max: 3, panels: ['kitchen', 'cashier'] } : { max: p === 'pro' ? 0 : 15, panels: ['kitchen', 'waiter', 'cashier', 'manager'] }; },
     saveMember: function (x) {
       if (LIVE) return rpc('qm_save_member', { p_pin: pin, p_data: x }).then(function (m) { upsert(live.team, [m]); changed(); return clone(m); });
       return promise(function () {
         var d = ddb(), lim = DB.teamLimit(), nm = String(x.name || '').trim(), p = String(x.pin || ''), pan = (x.panels || []).filter(function (v, i, a) { return a.indexOf(v) === i; });
         if (!nm || nm.length > 40) fail('Please enter a name (up to 40 letters).');
         if (!pan.length) fail('Tick at least one panel this person can open.');
-        if (pan.some(function (v) { return lim.panels.indexOf(v) < 0; })) fail('Your plan does not include some of these panels. Upgrade to Growth for waiter, cashier and manager panels.');
+        if (pan.some(function (v) { return lim.panels.indexOf(v) < 0; })) fail('Your plan does not include some of these panels. Upgrade to Growth for waiter and manager panels.');
         if (p && !/^\d{4,8}$/.test(p)) fail('PINs must be 4 to 8 digits.');
         if (p && p === String(d.settings.adminPin)) fail('This is the owner PIN. Choose another.');
         if (p && d.members.some(function (m) { return m.pin === p && m.id !== x.id; })) fail('Someone in your team already uses this PIN. Choose another.');
