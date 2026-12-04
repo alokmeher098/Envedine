@@ -58,8 +58,11 @@ export async function currentAccount(): Promise<Account | null> {
 }
 
 export async function clientIp(): Promise<string> {
+  // Only trust what our own server or host adds: Netlify's header, or the LAST X-Forwarded-For entry
+  // (added by our proxy). The first entries can be faked by the visitor to dodge rate limits.
   const h = await headers();
-  return (h.get('x-forwarded-for') || '').split(',')[0].trim() || h.get('x-real-ip') || 'local';
+  const xff = (h.get('x-forwarded-for') || '').split(',').map((s) => s.trim()).filter(Boolean);
+  return (h.get('x-nf-client-connection-ip') || xff[xff.length - 1] || h.get('x-real-ip') || 'local').slice(0, 60);
 }
 
 // Returns true when the action is allowed (fewer than max hits for this key in the window).

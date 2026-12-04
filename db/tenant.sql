@@ -138,6 +138,11 @@ create table if not exists {{S}}.qm_members (
 -- The single shared kitchen, manager and cashier PINs are replaced by team members.
 alter table {{S}}.qm_settings add column if not exists team_ready boolean not null default false;
 update {{S}}.qm_settings set manager_pin_hash = '', cashier_pin_hash = '', team_ready = true where not team_ready;
+-- Wrong PINs are counted per network (IP), so one person cannot lock out the whole restaurant.
+alter table {{S}}.qm_pin_fails add column if not exists ip text not null default '';
+-- Logos and dish photos must be images stored in the database (no links to other websites).
+update {{S}}.qm_settings set logo = '' where logo <> '' and logo !~ '^data:image/(png|jpeg|webp|gif);base64,';
+update {{S}}.qm_items set photo = '' where photo <> '' and photo !~ '^data:image/(png|jpeg|webp|gif);base64,';
 
 create table if not exists {{S}}.qm_stock (
   id uuid primary key default gen_random_uuid(),
@@ -207,7 +212,9 @@ begin
   select * into s from {{S}}.qm_settings where id = 1;
   if not found then return '!setup'; end if;
   if current_setting('envedine.owner', true) = '1' then return 'owner'; end if;
-  if (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes') >= 10 then return '!locked'; end if;
+  -- 10 wrong PINs from one network in 15 minutes locks that network; 300 from everywhere locks all (stops guessing).
+  if (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes' and ip = coalesce(current_setting('envedine.ip', true), '')) >= 10
+     or (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes') >= 300 then return '!locked'; end if;
   if p <> '' then
     if s.admin_pin_hash = {{X}}.crypt(p, s.admin_pin_hash) then return 'owner'; end if;
     select * into m from {{S}}.qm_members where pin_key = {{S}}.qm_pin_key(p) and active;
@@ -216,7 +223,7 @@ begin
       return 'm:' || array_to_string(m.panels, ',');
     end if;
   end if;
-  insert into {{S}}.qm_pin_fails default values;
+  insert into {{S}}.qm_pin_fails (ip) values (left(coalesce(current_setting('envedine.ip', true), ''), 60));
   delete from {{S}}.qm_pin_fails where at < now() - interval '1 day';
   return '!wrong';
 end $$;
@@ -252,9 +259,15 @@ begin
   return 'Your login cannot do this. Please ask the owner.';
 end $$;
 
+-- Only images stored in the database are kept; links to other websites are dropped.
+create or replace function {{S}}.qm_img(x text)
+returns text language sql immutable set search_path = '' as $$
+  select case when coalesce(x, '') ~ '^data:image/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$' then x else '' end;
+$$;
+
 create or replace function {{S}}.qm_settings_json()
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select to_jsonb(s) - 'kitchen_pin_hash' - 'admin_pin_hash' - 'manager_pin_hash' - 'cashier_pin_hash' - 'bill_counter' - 'id'
+  select to_jsonb(s) - 'kitchen_pin_hash' - 'admin_pin_hash' - 'manager_pin_hash' - 'cashier_pin_hash' - 'bill_counter' - 'id' - 'pin_secret' - 'team_ready'
          || jsonb_build_object('now', now(), 'has_manager', s.manager_pin_hash <> '', 'has_cashier', s.cashier_pin_hash <> '')
   from {{S}}.qm_settings s where id = 1;
 $$;
@@ -531,7 +544,7 @@ begin
   update {{S}}.qm_settings set
     name = coalesce(nullif(btrim(left(d->>'name', 80)), ''), name),
     tagline = coalesce(left(d->>'tagline', 80), tagline),
-    logo = coalesce(d->>'logo', logo),
+    logo = case when d ? 'logo' then {{S}}.qm_img(d->>'logo') else logo end,
     color = case when d->>'color' ~ '^#[0-9a-fA-F]{6}$' then d->>'color' else color end,
     currency = coalesce(nullif(left(d->>'currency', 4), ''), currency),
     address = coalesce(left(d->>'address', 160), address),
@@ -588,14 +601,14 @@ begin
       category = coalesce(nullif(btrim(left(d->>'category', 40)), ''), 'Menu'), price = round(pr, 2),
       veg = coalesce((d->>'veg')::boolean, true), bestseller = coalesce((d->>'bestseller')::boolean, false),
       available = coalesce((d->>'available')::boolean, true), prep = greatest(1, least(120, coalesce(nullif(d->>'prep', '')::int, 10))),
-      emoji = left(coalesce(d->>'emoji', ''), 8), photo = coalesce(d->>'photo', ''),
+      emoji = left(coalesce(d->>'emoji', ''), 8), photo = {{S}}.qm_img(d->>'photo'),
       recipe = case when d ? 'recipe' then {{S}}.qm_clean_recipe(d->'recipe') else recipe end
     where id = (d->>'id')::uuid returning * into it;
   else
     insert into {{S}}.qm_items (name, description, category, price, veg, bestseller, available, prep, emoji, photo, sort, recipe)
     values (nm, left(btrim(coalesce(d->>'description', '')), 300), coalesce(nullif(btrim(left(d->>'category', 40)), ''), 'Menu'), round(pr, 2),
             coalesce((d->>'veg')::boolean, true), coalesce((d->>'bestseller')::boolean, false), coalesce((d->>'available')::boolean, true),
-            greatest(1, least(120, coalesce(nullif(d->>'prep', '')::int, 10))), left(coalesce(d->>'emoji', ''), 8), coalesce(d->>'photo', ''),
+            greatest(1, least(120, coalesce(nullif(d->>'prep', '')::int, 10))), left(coalesce(d->>'emoji', ''), 8), {{S}}.qm_img(d->>'photo'),
             coalesce((select max(sort) + 1 from {{S}}.qm_items), 0), {{S}}.qm_clean_recipe(d->'recipe'))
     returning * into it;
   end if;

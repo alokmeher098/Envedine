@@ -2,6 +2,8 @@ import { redirect } from 'next/navigation';
 import AppHeader from '@/components/AppHeader';
 import AdminButton from '@/components/AdminButton';
 import { currentAccount } from '@/lib/auth';
+import { superUnlocked } from '@/lib/superadmin';
+import SuperKeyForm from '@/components/SuperKeyForm';
 import { q } from '@/lib/db';
 import { access, inr, PLANS, price, type RestaurantRow } from '@/lib/plans';
 
@@ -14,6 +16,14 @@ export default async function SuperAdmin() {
   const me = await currentAccount();
   if (!me) redirect('/login');
   if (!me.is_superadmin) redirect('/account');
+  if (!(await superUnlocked(me.id))) {
+    return (
+      <>
+        <AppHeader name={me.name} />
+        <main className="wrap section"><h1 className="h2">Super-admin</h1><SuperKeyForm configured={(process.env.SUPERADMIN_KEY || '').length >= 16} /></main>
+      </>
+    );
+  }
   const rs = await q<RestaurantRow & { owner_name: string; owner_email: string; owner_phone: string }>(
     `select r.*, a.name as owner_name, a.email as owner_email, a.phone as owner_phone from restaurants r join accounts a on a.id = r.owner_id where r.deleted_at is null order by r.created_at desc`);
   const pending = await q<{ id: string; created_at: Date; plan: keyof typeof PLANS; billing: string; amount: string; reference: string; name: string; slug: string }>(

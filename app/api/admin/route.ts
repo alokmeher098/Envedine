@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { one, q, tx } from '@/lib/db';
 import { audit, currentAccount } from '@/lib/auth';
 import { forgetSlug } from '@/lib/restaurant';
+import { superUnlocked } from '@/lib/superadmin';
 
 export const runtime = 'nodejs';
 
@@ -9,7 +10,7 @@ export const runtime = 'nodejs';
 // change a lead's status. Only accounts listed in SUPERADMIN_EMAILS can call this.
 export async function POST(req: Request) {
   const a = await currentAccount();
-  if (!a?.is_superadmin) return NextResponse.json({ error: 'Not allowed.' }, { status: 403 });
+  if (!a?.is_superadmin || !(await superUnlocked(a.id))) return NextResponse.json({ error: 'Not allowed.' }, { status: 403 });
   const b = (await req.json().catch(() => ({}))) as Record<string, string>;
   const id = String(b.id || '');
   await audit(a.id, 'admin.' + String(b.kind || '') + '.' + String(b.action || ''), id);

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { pool } from '@/lib/db';
-import { accountFromToken, SESSION_COOKIE } from '@/lib/auth';
+import { accountFromToken, clientIp, rateLimit, SESSION_COOKIE } from '@/lib/auth';
 import { bySlug, canManage } from '@/lib/restaurant';
 import { access, STARTER_TABLES, TEAM } from '@/lib/plans';
 import { isSchemaName } from '@/lib/tenant';
@@ -65,6 +65,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
     }
   }
 
+  // Guests are not signed in, so limit how often one network can place orders, call staff or rate.
+  const ip = await clientIp();
+  const LIMITS: Record<string, [number, number]> = { qm_place_order: [30, 600], qm_call: [20, 600], qm_add_feedback: [20, 3600] };
+  if (LIMITS[fn] && !(await rateLimit(`${fn}:${r.id}:${ip}`, LIMITS[fn][0], LIMITS[fn][1]))) return fail('Too many requests from this network. Please wait a few minutes or ask a waiter.');
+
   // Team size and panels come from the plan, never from the browser.
   if (fn === 'qm_save_member') {
     const t = TEAM[acc.plan];
@@ -84,6 +89,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
   try {
     await c.query('begin');
     await c.query(`set local statement_timeout = '10s'`);
+    await c.query(`select set_config('envedine.ip', $1, true)`, [ip]);
     if (owner) await c.query(`select set_config('envedine.owner', '1', true)`);
     const sql = `select to_jsonb("${r.schema_name}"."${fn}"(${keys.map((k, i) => `"${k}" => $${i + 1}::${types[k]}`).join(', ')})) as r`;
     const out = await c.query(sql, vals);
