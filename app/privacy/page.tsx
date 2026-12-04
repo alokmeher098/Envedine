@@ -40,7 +40,7 @@ export default function Privacy() {
       </ul>
 
       <h2 id="share">4. Who we share data with</h2>
-      <p>We do not sell personal data and do not use it for advertising. We share it only with service providers who help us run Envedine, under contracts that require them to protect it: our server and database hosting provider, our payment provider (for example Razorpay) when you pay online, and our email and SMS providers (for example Brevo and Fast2SMS) only to deliver your sign-in codes. We may disclose data when the law requires it.</p>
+      <p>We do not sell personal data and do not use it for advertising. We share it only with service providers who help us run Envedine, under contracts that require them to protect it: our server and database hosting provider, our payment provider (for example Razorpay) when you pay online. Sign-in codes are sent from our own mail server and SMS gateway. We may disclose data when the law requires it.</p>
       <p>We aim to keep data on servers in India. If any provider processes data outside India, we will do so only where the law allows.</p>
 
       <h2 id="security">5. How we protect it</h2>

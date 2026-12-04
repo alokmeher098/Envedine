@@ -14,8 +14,10 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@types/nodemailer": "^6.4.17",
     "bcryptjs": "^3.0.2",
     "next": "^15.5.29",
+    "nodemailer": "^6.9.16",
     "pg": "^8.16.3",
     "react": "^19.1.1",
     "react-dom": "^19.1.1"

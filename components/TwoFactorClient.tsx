@@ -3,7 +3,7 @@ import { useState } from 'react';
 
 type M = '' | 'email' | 'sms';
 
-export default function TwoFactorClient({ method, email, phone }: { method: M; email: string; phone: string }) {
+export default function TwoFactorClient({ method, email, phone, sms }: { method: M; email: string; phone: string; sms: boolean }) {
   const [on, setOn] = useState<M>(method);
   const [pick, setPick] = useState<'email' | 'sms'>('email');
   const [sentTo, setSentTo] = useState('');
@@ -33,7 +33,7 @@ export default function TwoFactorClient({ method, email, phone }: { method: M; e
         <div style={{ display: 'grid', gap: 10 }}>
           <b>Where should we send your code?</b>
           <label className="check" style={{ display: 'flex', gap: 10 }}><input type="radio" name="m" checked={pick === 'email'} onChange={() => setPick('email')} /> Email · {email}</label>
-          <label className="check" style={{ display: 'flex', gap: 10 }}><input type="radio" name="m" checked={pick === 'sms'} onChange={() => setPick('sms')} /> SMS · {phone || 'no phone number on your account'}</label>
+          {sms && <label className="check" style={{ display: 'flex', gap: 10 }}><input type="radio" name="m" checked={pick === 'sms'} onChange={() => setPick('sms')} /> SMS · {phone || 'no phone number on your account'}</label>}
           <button className="btn btn-lime" disabled={busy} onClick={async () => { const d = await call({ action: 'send', method: pick }); if (d) setSentTo(d.sentTo); }}>Send me a code</button>
         </div>
       )}

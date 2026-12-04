@@ -1,8 +1,9 @@
+import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 import { one, q } from './db';
 import { rateLimit } from './auth';
 
-// One-time 6-digit codes sent by email (Brevo) or SMS (Fast2SMS) for two-step sign-in.
+// One-time 6-digit codes sent by email (our own mail server) or SMS (our own gateway) for two-step sign-in.
 // Codes are stored only as a hash, last 10 minutes and allow 5 tries.
 export type Channel = 'email' | 'sms';
 export type Purpose = 'login' | 'setup' | 'disable';
@@ -14,7 +15,7 @@ export const phoneDigits = (p: string) => (p || '').replace(/\D/g, '').slice(-10
 
 export function canSend(ch: Channel) {
   if (devLog()) return true;
-  return ch === 'email' ? !!(process.env.BREVO_API_KEY && process.env.MAIL_FROM) : !!process.env.FAST2SMS_API_KEY;
+  return ch === 'email' ? !!(process.env.SMTP_HOST && process.env.MAIL_FROM) : !!process.env.SMS_GATEWAY_URL;
 }
 
 export function mask(ch: Channel, to: string) {
@@ -25,22 +26,27 @@ export function mask(ch: Channel, to: string) {
 
 async function deliver(ch: Channel, to: string, code: string) {
   const text = `${code} is your Envedine sign-in code. It expires in 10 minutes. Do not share it with anyone.`;
-  if (devLog() && !(ch === 'email' ? process.env.BREVO_API_KEY : process.env.FAST2SMS_API_KEY)) {
+  if (devLog() && !(ch === 'email' ? process.env.SMTP_HOST : process.env.SMS_GATEWAY_URL)) {
     console.log(`[dev] ${ch} code for ${to}: ${code}`);
     return true;
   }
   try {
     if (ch === 'email') {
-      const r = await fetch('https://api.brevo.com/v3/smtp/email', {
-        method: 'POST',
-        headers: { 'api-key': process.env.BREVO_API_KEY || '', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sender: { email: process.env.MAIL_FROM, name: 'Envedine' }, to: [{ email: to }], subject: `${code} is your Envedine code`, textContent: text }),
+      // Your own mail server (SMTP), e.g. the mailbox that comes with your domain or one you run on your VPS.
+      const port = Number(process.env.SMTP_PORT || 587);
+      const t = nodemailer.createTransport({
+        host: process.env.SMTP_HOST, port, secure: port === 465,
+        auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS || '' } : undefined,
       });
-      return r.ok;
+      await t.sendMail({ from: `Envedine <${process.env.MAIL_FROM}>`, to, subject: `${code} is your Envedine code`, text });
+      return true;
     }
-    const u = new URL('https://www.fast2sms.com/dev/bulkV2');
-    u.searchParams.set('route', 'otp'); u.searchParams.set('variables_values', code); u.searchParams.set('numbers', phoneDigits(to));
-    const r = await fetch(u, { headers: { authorization: process.env.FAST2SMS_API_KEY || '' } });
+    // Your own SMS gateway, e.g. an Android phone with a SIM that sends texts when it gets this request.
+    const r = await fetch(process.env.SMS_GATEWAY_URL as string, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(process.env.SMS_GATEWAY_TOKEN ? { Authorization: `Bearer ${process.env.SMS_GATEWAY_TOKEN}` } : {}) },
+      body: JSON.stringify({ to: '+91' + phoneDigits(to), text }),
+    });
     return r.ok;
   } catch (e) {
     console.error('code delivery failed', ch, (e as Error).message);
