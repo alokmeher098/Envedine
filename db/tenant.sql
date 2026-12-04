@@ -124,6 +124,21 @@ alter table {{S}}.qm_orders drop constraint if exists qm_orders_status_check;
 alter table {{S}}.qm_orders add constraint qm_orders_status_check check (status in ('pending','placed','preparing','ready','served','rejected'));
 drop function if exists {{S}}.qm_place_order(text, jsonb, text, text);
 
+-- Team: each person has their own name and PIN, and the owner picks which panels they may open
+-- (kitchen, waiter, cashier, manager). PINs are found by a keyed hash, so checking is quick.
+alter table {{S}}.qm_settings add column if not exists pin_secret text not null default encode({{X}}.gen_random_bytes(16), 'hex');
+create table if not exists {{S}}.qm_members (
+  id uuid primary key default gen_random_uuid(),
+  name text not null check (char_length(name) between 1 and 40),
+  pin_key text not null unique,
+  panels text[] not null check (panels <@ array['kitchen','waiter','cashier','manager']::text[] and cardinality(panels) > 0),
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+-- The single shared kitchen, manager and cashier PINs are replaced by team members.
+alter table {{S}}.qm_settings add column if not exists team_ready boolean not null default false;
+update {{S}}.qm_settings set manager_pin_hash = '', cashier_pin_hash = '', team_ready = true where not team_ready;
+
 create table if not exists {{S}}.qm_stock (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(name) between 1 and 60),
@@ -179,9 +194,15 @@ create index if not exists qm_attendance_day on {{S}}.qm_attendance (day desc);
 -- ---------------------------------------------------------------- helpers (not callable from the website)
 -- Which login a PIN belongs to: 'owner', 'manager', 'cashier' or 'kitchen'; or '!wrong', '!locked', '!setup'.
 -- A wrong PIN is recorded; after 10 in 15 minutes every PIN is refused for a while.
+create or replace function {{S}}.qm_pin_key(p text)
+returns text language sql stable security definer set search_path = '' as $$
+  select encode({{X}}.hmac(p, (select pin_secret from {{S}}.qm_settings where id = 1), 'sha256'), 'hex');
+$$;
+
+-- Team members come back as 'm:<their panels>', e.g. 'm:kitchen,waiter'.
 create or replace function {{S}}.qm_pin_who(p_pin text)
 returns text language plpgsql security definer set search_path = '' as $$
-declare s {{S}}.qm_settings; p text := coalesce(p_pin, '');
+declare s {{S}}.qm_settings; p text := coalesce(p_pin, ''); m {{S}}.qm_members;
 begin
   select * into s from {{S}}.qm_settings where id = 1;
   if not found then return '!setup'; end if;
@@ -189,9 +210,11 @@ begin
   if (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes') >= 10 then return '!locked'; end if;
   if p <> '' then
     if s.admin_pin_hash = {{X}}.crypt(p, s.admin_pin_hash) then return 'owner'; end if;
-    if s.manager_pin_hash <> '' and s.manager_pin_hash = {{X}}.crypt(p, s.manager_pin_hash) then return 'manager'; end if;
-    if s.cashier_pin_hash <> '' and s.cashier_pin_hash = {{X}}.crypt(p, s.cashier_pin_hash) then return 'cashier'; end if;
-    if s.kitchen_pin_hash = {{X}}.crypt(p, s.kitchen_pin_hash) then return 'kitchen'; end if;
+    select * into m from {{S}}.qm_members where pin_key = {{S}}.qm_pin_key(p) and active;
+    if found then
+      perform set_config('envedine.member', m.name, true);
+      return 'm:' || array_to_string(m.panels, ',');
+    end if;
   end if;
   insert into {{S}}.qm_pin_fails default values;
   delete from {{S}}.qm_pin_fails where at < now() - interval '1 day';
@@ -202,10 +225,18 @@ end $$;
 -- manage: owner, manager · admin: owner only.
 create or replace function {{S}}.qm_can(w text, p_need text)
 returns boolean language sql immutable set search_path = '' as $$
-  select case p_need when 'kitchen' then w in ('owner','manager','cashier','kitchen')
-                     when 'billing' then w in ('owner','manager','cashier')
-                     when 'manage' then w in ('owner','manager')
-                     else w = 'owner' end;
+  select case when w = 'owner' then true
+              when w like 'm:%' then case p_need when 'kitchen' then true
+                                                 when 'billing' then w ~ '(cashier|manager)'
+                                                 when 'manage' then w ~ 'manager'
+                                                 else false end
+              else false end;
+$$;
+
+-- The admin-page role of a login: owner, manager, cashier, or kitchen (no admin page).
+create or replace function {{S}}.qm_role(w text)
+returns text language sql immutable set search_path = '' as $$
+  select case when w = 'owner' then 'owner' when w ~ 'manager' then 'manager' when w ~ 'cashier' then 'cashier' else 'kitchen' end;
 $$;
 
 -- Returns null when the PIN may do p_role (kitchen, billing, manage or admin), otherwise an error message. It never raises an error,
@@ -342,10 +373,13 @@ begin
   if w = '!setup' then return jsonb_build_object('error', 'The restaurant is not set up yet.'); end if;
   if w = '!locked' then return jsonb_build_object('error', 'Too many wrong PINs. Please wait 15 minutes.'); end if;
   if w = '!wrong' then return jsonb_build_object('error', 'Wrong PIN.'); end if;
-  if not {{S}}.qm_can(w, case when p_role = 'admin' then 'billing' else 'kitchen' end) then
-    return jsonb_build_object('error', 'This is the kitchen PIN. Use it on the kitchen or waiter page.');
+  if p_role = 'admin' and not {{S}}.qm_can(w, 'billing') then
+    return jsonb_build_object('error', 'Your login cannot open the admin page. Use the kitchen or waiter page.');
   end if;
-  return jsonb_build_object('ok', true, 'role', w);
+  if w like 'm:%' and p_role in ('kitchen', 'waiter') and position(p_role in w) = 0 then
+    return jsonb_build_object('error', 'Your login cannot open the ' || p_role || ' page. Please ask the owner.');
+  end if;
+  return jsonb_build_object('ok', true, 'role', {{S}}.qm_role(w), 'name', coalesce(nullif(current_setting('envedine.member', true), ''), 'Owner'));
 end $$;
 
 create or replace function {{S}}.qm_kitchen(p_pin text)
@@ -444,7 +478,8 @@ begin
   end if;
   mg := {{S}}.qm_can(w, 'manage');
   d0 := (since at time zone tz)::date - 1;
-  return {{S}}.qm_versions() || jsonb_build_object('role', w,
+  return {{S}}.qm_versions() || jsonb_build_object('role', {{S}}.qm_role(w),
+    'team', case when w <> 'owner' then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'panels', t.panels, 'active', t.active, 'created_at', t.created_at) order by t.created_at) from {{S}}.qm_members t), '[]'::jsonb) end,
     'orders', coalesce((select jsonb_agg(to_jsonb(o) order by o.created_at) from {{S}}.qm_orders o where o.created_at >= since), '[]'::jsonb),
     'bills', coalesce((select jsonb_agg(to_jsonb(b) order by b.created_at) from {{S}}.qm_bills b
                         where b.created_at >= since or b.paid_at >= since or b.status = 'unpaid'), '[]'::jsonb),
@@ -490,6 +525,9 @@ begin
   if coalesce(d->>'managerPin', '') not in ('', 'off') and d->>'managerPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
   if coalesce(d->>'cashierPin', '') not in ('', 'off') and d->>'cashierPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
   if {{S}}.qm_pins_clash(d) then return jsonb_build_object('error', 'Every login needs a different PIN.'); end if;
+  if coalesce(d->>'adminPin', '') <> '' and exists (select 1 from {{S}}.qm_members where pin_key = {{S}}.qm_pin_key(d->>'adminPin')) then
+    return jsonb_build_object('error', 'A team member already uses this PIN. Choose another.');
+  end if;
   update {{S}}.qm_settings set
     name = coalesce(nullif(btrim(left(d->>'name', 80)), ''), name),
     tagline = coalesce(left(d->>'tagline', 80), tagline),
@@ -808,6 +846,54 @@ begin
 end $$;
 
 -- First-time setup, run by you in the SQL Editor (the website cannot call it).
+-- Adds or changes a team member (owner only). p_max and p_allowed come from the Envedine plan and are
+-- set by the server, never by the browser: the most people allowed (0 = no limit) and which panels.
+create or replace function {{S}}.qm_save_member(p_pin text, p_data jsonb, p_max int, p_allowed text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('admin', p_pin); d jsonb := coalesce(p_data, '{}'::jsonb); s {{S}}.qm_settings;
+  nm text := btrim(coalesce(d->>'name', '')); pin text := coalesce(d->>'pin', ''); pan text[]; ok text[] := string_to_array(coalesce(p_allowed, ''), ',');
+  mid uuid := nullif(d->>'id', '')::uuid; m {{S}}.qm_members;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  if nm = '' or char_length(nm) > 40 then return jsonb_build_object('error', 'Please enter a name (up to 40 letters).'); end if;
+  select coalesce(array_agg(distinct x), '{}') into pan from jsonb_array_elements_text(coalesce(d->'panels', '[]'::jsonb)) x;
+  if cardinality(pan) = 0 then return jsonb_build_object('error', 'Tick at least one panel this person can open.'); end if;
+  if not (pan <@ ok) then return jsonb_build_object('error', 'Your plan does not include some of these panels. Upgrade to Growth for waiter, cashier and manager panels.'); end if;
+  if pin <> '' then
+    if pin !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
+    select * into s from {{S}}.qm_settings where id = 1;
+    if s.admin_pin_hash = {{X}}.crypt(pin, s.admin_pin_hash) then return jsonb_build_object('error', 'This is the owner PIN. Choose another.'); end if;
+    if exists (select 1 from {{S}}.qm_members t where t.pin_key = {{S}}.qm_pin_key(pin) and t.id is distinct from mid) then
+      return jsonb_build_object('error', 'Someone in your team already uses this PIN. Choose another.');
+    end if;
+  end if;
+  if mid is null then
+    if pin = '' then return jsonb_build_object('error', 'Please choose a PIN for this person.'); end if;
+    if coalesce(p_max, 0) > 0 and (select count(*) from {{S}}.qm_members) >= p_max then
+      return jsonb_build_object('error', 'Your plan allows up to ' || p_max || ' team members. Upgrade for more.');
+    end if;
+    insert into {{S}}.qm_members (name, pin_key, panels) values (nm, {{S}}.qm_pin_key(pin), pan) returning * into m;
+  else
+    update {{S}}.qm_members set name = nm, panels = pan,
+      pin_key = case when pin <> '' then {{S}}.qm_pin_key(pin) else pin_key end,
+      active = coalesce((d->>'active')::boolean, active)
+    where qm_members.id = mid returning * into m;
+    if not found then return jsonb_build_object('error', 'This person was not found.'); end if;
+  end if;
+  return jsonb_build_object('id', m.id, 'name', m.name, 'panels', m.panels, 'active', m.active, 'created_at', m.created_at);
+exception when invalid_text_representation then
+  return jsonb_build_object('error', 'Please check what you entered.');
+end $$;
+
+create or replace function {{S}}.qm_delete_member(p_pin text, p_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('admin', p_pin);
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  delete from {{S}}.qm_members where id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
 create or replace function {{S}}.qm_setup(p_name text, p_kitchen_pin text, p_admin_pin text)
 returns text language plpgsql security definer set search_path = '' as $$
 begin

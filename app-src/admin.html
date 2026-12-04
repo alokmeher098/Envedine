@@ -199,7 +199,7 @@
   function login(msg) {
     app.innerHTML = '<div class="login"><form class="card" id="f"><h1>Restaurant admin</h1><p class="muted" style="margin:4px 0 0">' + esc(S.name || '') + '</p>' +
       '<label class="l" for="pin">Owner, manager or cashier PIN</label><input class="field" id="pin" type="password" inputmode="numeric" required>' +
-      '<button class="btn brand full" type="submit">Sign in</button><div class="err" id="err">' + esc(msg || '') + '</div>' + (DB.live ? '' : '<p class="muted" style="font-size:12px;margin:6px 0 0">Demo PINs: owner 1234 · manager 5555 · cashier 7777</p>') + '</form></div>';
+      '<button class="btn brand full" type="submit">Sign in</button><div class="err" id="err">' + esc(msg || '') + '</div>' + (DB.live ? '' : '<p class="muted" style="font-size:12px;margin:6px 0 0">Demo PINs: owner 1234 · manager 5555 · cashier 7777 (see the Team tab)</p>') + '</form></div>';
     document.getElementById('pin').focus();
     document.getElementById('f').onsubmit = function (e) {
       e.preventDefault();
@@ -208,7 +208,7 @@
     };
   }
 
-  var ALL_TABS = [['home', 'Dashboard'], ['live', 'Tables'], ['bills', 'Bills'], ['menu', 'Menu'], ['stock', 'Stock'], ['expenses', 'Expenses'], ['staff', 'Staff'], ['reports', 'Monthly report'], ['feedback', 'Feedback'], ['qr', 'QR codes'], ['settings', 'Settings']];
+  var ALL_TABS = [['home', 'Dashboard'], ['live', 'Tables'], ['bills', 'Bills'], ['menu', 'Menu'], ['stock', 'Stock'], ['expenses', 'Expenses'], ['staff', 'Attendance'], ['reports', 'Monthly report'], ['feedback', 'Feedback'], ['qr', 'QR codes'], ['team', 'Team'], ['settings', 'Settings']];
   function boot() {
     app.innerHTML = '<div class="login"><p class="muted">Loading…</p></div>';
     DB.init('admin').then(draw, function (e) { login(e.userMessage); });
@@ -223,7 +223,7 @@
     var who = DB.who();
     TABS = ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0); });
     app.innerHTML = '<header><div class="wrap">' + (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '</h1>' +
-      (CFG.ownerSession ? '<a href="/account">← Account</a>' : '') + '<span class="who">' + (WHO_LABEL[who] || who) + '</span>' + (STARTER ? '' : '<a href="waiter.html" target="_blank">Waiter ↗</a>') + '<a href="kitchen.html" target="_blank">Kitchen ↗</a><a href="menu.html?t=1" target="_blank">Customer menu ↗</a><button id="out">Lock</button></div></header>' +
+      (CFG.ownerSession ? '<a href="/account">← Account</a>' : '') + '<span class="who">' + esc(who === 'owner' ? 'Owner' : (DB.whoName('admin') || WHO_LABEL[who] || who)) + '</span>' + (STARTER ? '' : '<a href="waiter.html" target="_blank">Waiter ↗</a>') + '<a href="kitchen.html" target="_blank">Kitchen ↗</a><a href="menu.html?t=1" target="_blank">Customer menu ↗</a><button id="out">Lock</button></div></header>' +
       '<nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav><main class="wrap" id="main"></main>';
     app.onclick = onClick;
     if (!boot.listening) {
@@ -258,7 +258,7 @@
     tab = t;
     if (!quiet) { history.replaceState(null, '', '#' + t); window.scrollTo(0, 0); }
     [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.tab === t); });
-    ({ home: rHome, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, feedback: rFeedback, reports: rReports, qr: rQr, settings: rSettings })[t]();
+    ({ home: rHome, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, team: rTeam, feedback: rFeedback, reports: rReports, qr: rQr, settings: rSettings })[t]();
     badges();
   }
   function sampleNote() {
@@ -609,6 +609,48 @@
     document.getElementById('w-name').focus();
   }
 
+  // ---------------- team (owner only) ----------------
+  var PANELS = [['kitchen', 'Kitchen', 'See new orders, set cooking time, mark ready'], ['waiter', 'Waiter', 'Take orders at tables, confirm QR orders, serve food'],
+                ['cashier', 'Cashier', 'Tables and bills, take payments'], ['manager', 'Manager', 'Bills, menu, sold out, stock, expenses, attendance']];
+  function rTeam() {
+    var team = DB.team(), lim = DB.teamLimit(), name = function (p) { return (PANELS.find(function (x) { return x[0] === p; }) || [p, p])[1]; };
+    main().innerHTML = '<div class="bar"><h2>Team</h2><span class="muted" style="font-size:13px">' + team.length + (lim.max ? ' of ' + lim.max : '') + ' people</span>' +
+      '<button class="btn brand" id="addm"' + (lim.max && team.length >= lim.max ? ' disabled' : '') + '>+ Add person</button></div>' +
+      '<p class="muted" style="margin-top:-6px">Give each person their own PIN and choose which panels they can open. You (the owner) can open everything.</p>' +
+      (lim.max && team.length >= lim.max ? '<div class="sample"><span>Your plan allows up to <b>' + lim.max + '</b> team members.</span><a class="btn sm line" href="/account/billing" target="_top">Upgrade</a></div>' : '') +
+      (team.length ? team.map(function (m, i) {
+        return '<div class="att"' + (m.active ? '' : ' style="opacity:.55"') + '><div class="av" style="background:' + AV[i % AV.length] + '">' + esc(m.name.charAt(0).toUpperCase()) + '</div><div class="nm"><b>' + esc(m.name) + (m.active ? '' : ' · paused') + '</b><small>' +
+          m.panels.map(name).join(' · ') + '</small></div><button class="btn sm line" data-editm="' + m.id + '">Edit</button></div>';
+      }).join('') : '<div class="card muted">No team yet. Tap <b>+ Add person</b> to give your chef, waiters or cashier their own login.</div>') +
+      (STARTER ? '<p class="muted" style="font-size:13px;margin-top:14px">On the Starter plan your team can use the <b>Kitchen</b> panel. Waiter, cashier and manager panels are part of the Growth plan.</p>' : '');
+  }
+  function editMember(m) {
+    var lim = DB.teamLimit();
+    m = m || { name: '', panels: lim.panels.length === 1 ? ['kitchen'] : [], active: true };
+    delete layer.dataset.table;
+    modal('<form id="mf"><div class="bar"><h2>' + (m.id ? 'Edit ' + esc(m.name) : 'Add a person') + '</h2><button type="button" class="icon" data-close="1" aria-label="Close">×</button></div>' +
+      '<div class="grid2"><div><label class="l" for="m-name">Name</label><input class="field" id="m-name" required maxlength="40" placeholder="Ravi" value="' + esc(m.name) + '"></div>' +
+      '<div><label class="l" for="m-pin">' + (m.id ? 'New PIN (leave empty to keep)' : 'PIN (4–8 digits)') + '</label><input class="field" id="m-pin" inputmode="numeric" maxlength="8" autocomplete="off"' + (m.id ? '' : ' required') + '></div></div>' +
+      '<p class="l" style="margin-top:14px">Panels this person can open</p>' + PANELS.map(function (p) {
+        var allowed = lim.panels.indexOf(p[0]) >= 0;
+        return '<label class="check" style="align-items:flex-start' + (allowed ? '' : ';opacity:.5') + '"><input type="checkbox" name="pan" value="' + p[0] + '"' + (m.panels.indexOf(p[0]) >= 0 ? ' checked' : '') + (allowed ? '' : ' disabled') + '><span><b>' + p[1] + '</b> <span class="muted">· ' + p[2] + (allowed ? '' : ' (Growth plan)') + '</span></span></label>';
+      }).join('') +
+      (m.id ? '<label class="check"><input type="checkbox" id="m-act"' + (m.active ? ' checked' : '') + '>Can sign in (untick to pause this login)</label>' : '') +
+      '<div class="err" id="merr"></div><div style="display:flex;justify-content:space-between;gap:10px">' + (m.id ? '<button type="button" class="btn line danger" id="delm">Remove</button>' : '<span></span>') + '<button type="submit" class="btn brand">Save</button></div></form>');
+    document.getElementById('mf').onsubmit = function (ev) {
+      ev.preventDefault();
+      var pan = [].map.call(document.querySelectorAll('input[name=pan]:checked'), function (x) { return x.value; }), act = document.getElementById('m-act');
+      DB.saveMember({ id: m.id, name: document.getElementById('m-name').value.trim(), pin: document.getElementById('m-pin').value.trim(), panels: pan, active: act ? act.checked : true })
+        .then(function () { closeModal(); rTeam(); UI.toast('Saved'); }, function (er) { document.getElementById('merr').textContent = er.userMessage || er.message; });
+    };
+    var del = document.getElementById('delm');
+    if (del) del.onclick = function () {
+      if (!confirm('Remove ' + m.name + '? Their PIN will stop working.')) return;
+      DB.deleteMember(m.id).then(function () { closeModal(); rTeam(); UI.toast('Removed'); }, fail);
+    };
+    document.getElementById('m-name').focus();
+  }
+
   // ---------------- stock ----------------
   function num(n) { return String(Math.round(n * 1000) / 1000); }
   function lowStock() { return DB.stock().filter(function (k) { return k.qty <= k.low_at; }); }
@@ -790,11 +832,8 @@
       '<label class="l" for="s-foot">Message at the bottom of the bill</label><input class="field" id="s-foot" maxlength="120" value="' + esc(S.billFooter) + '"></div>' +
       '<div class="card"><b>Fake order protection</b><label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="s-confirm"' + (S.confirmOrders !== false ? ' checked' : '') + ' style="margin-top:3px">' +
       '<span>Staff must confirm QR orders before the kitchen sees them. <span class="muted">Stops fake orders from someone who took a photo of the table QR code. Orders taken by waiters go straight to the kitchen.</span></span></label></div>' +
-      '<div class="card"><b>Logins (PINs)</b> <span class="muted" style="font-size:13px">Each person signs in with their own PIN. Leave empty to keep the current PIN.</span>' +
-      '<div class="grid2">' + pinField('s-apin', 'Owner', 'everything', true) + (STARTER ? '' : pinField('s-mpin', 'Manager', 'tables, bills, stock, staff, expenses, sold out', S.hasManager) +
-      pinField('s-cpin', 'Cashier', 'tables and bills only', S.hasCashier)) + pinField('s-kpin', 'Kitchen & waiters', 'kitchen and waiter pages', true) + '</div>' +
-      (STARTER ? '<p class="muted" style="font-size:13px;margin:10px 0 0">Separate manager and cashier logins are part of the Growth plan.</p>' : '') +
-      '<p class="muted" style="font-size:12px;margin:10px 0 0">To turn off the manager or cashier login, type <b>off</b>.</p></div>' +
+      '<div class="card"><b>Owner PIN</b> <span class="muted" style="font-size:13px">Your own PIN for this page. Leave empty to keep it. Your team\u2019s logins are in the <b>Team</b> tab.</span>' +
+      '<div class="grid2">' + pinField('s-apin', 'Owner', 'everything', true) + '</div></div>' +
       '<div class="err" id="serr" style="margin:0"></div><div><button class="btn brand" type="submit">Save settings</button></div></form>' +
       (DB.live ? '' : '<div class="card" style="max-width:760px;margin-top:14px"><b>Demo data</b><p class="muted" style="margin:4px 0 10px;font-size:14px">This demo saves everything in this browser only.</p>' +
       (DB.hasSample() ? '<button class="btn line" id="clearSample">Remove sample orders, bills and reviews</button> ' : '') + '<button class="btn line danger" id="reset">Start again with the sample restaurant</button></div>');
@@ -805,10 +844,10 @@
     document.getElementById('sf').onsubmit = function (e) {
       e.preventDefault();
       var v = function (id) { return document.getElementById(id).value.trim(); };
-      var kp = v('s-kpin'), ap = v('s-apin'), mp = STARTER ? '' : v('s-mpin').toLowerCase(), cp = STARTER ? '' : v('s-cpin').toLowerCase(), ok = function (x, canOff) { return !x || /^\d{4,8}$/.test(x) || (canOff && x === 'off'); };
-      if (!ok(kp) || !ok(ap) || !ok(mp, true) || !ok(cp, true)) { document.getElementById('serr').textContent = 'PINs must be 4 to 8 digits.'; return; }
+      var ap = v('s-apin'), ok = function (x) { return !x || /^\d{4,8}$/.test(x); };
+      if (!ok(ap)) { document.getElementById('serr').textContent = 'PINs must be 4 to 8 digits.'; return; }
       DB.saveSettings({ name: v('s-name'), tagline: v('s-tag'), color: v('s-color'), logo: logo, address: v('s-addr'), phone: v('s-phone'), gstin: v('s-gstin').toUpperCase(),
-        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, kitchenPin: kp, adminPin: ap, managerPin: mp, cashierPin: cp }).then(function (s2) {
+        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, adminPin: ap }).then(function (s2) {
         S = s2; draw(); show('settings'); UI.toast('Settings saved');
       }, function (er) { document.getElementById('serr').textContent = er.userMessage || er.message; });
     };
@@ -849,6 +888,8 @@
     if (d.move) return moveStock(DB.stock().find(function (k) { return k.id === d.move; }));
     if (d.table) return tableModal(d.table);
     if (d.call) { b.disabled = true; return DB.doneCall(d.call).catch(fail); }
+    if (b.id === 'addm') return editMember(null);
+    if (d.editm) return editMember(DB.team().find(function (m) { return m.id === d.editm; }));
     if (d.confirm || d.reject) {
       if (d.reject && !confirm('Reject this order? The guest will see it was not accepted.')) return;
       b.disabled = true;

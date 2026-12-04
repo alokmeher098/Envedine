@@ -103,7 +103,7 @@
   function login(msg) {
     app.innerHTML = '<div class="login"><form id="f"><h1>👨‍🍳 Kitchen</h1><p>' + (S.name ? esc(S.name) + '<br>' : '') + 'New orders from tables appear here.</p>' +
       '<input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="Kitchen PIN" required>' +
-      '<button type="submit">Open kitchen</button><div class="err" id="err">' + esc(msg || '') + '</div>' + (DB.live ? '' : '<div class="hint">Demo kitchen PIN: 1111</div>') + '</form></div>';
+      '<button type="submit">Open kitchen</button><div class="err" id="err">' + esc(msg || '') + '</div>' + (DB.live ? '' : '<div class="hint">Demo khef PIN: 1111</div>') + '</form></div>';
     document.getElementById('pin').focus();
     document.getElementById('f').onsubmit = function (e) {
       e.preventDefault(); UI.unlockAudio(); audio = true;

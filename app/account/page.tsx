@@ -21,13 +21,14 @@ export default async function AccountPage() {
   }
   const a = access(r);
   const s = `"${r.schema_name}"`;
-  const st = await one<{ sales: string; orders: string; unpaid: string; low: string; items: string; upi: string }>(
+  const st = await one<{ sales: string; orders: string; unpaid: string; low: string; items: string; team: string; upi: string }>(
     `with d as (select (date_trunc('day', now() at time zone tz)) at time zone tz as t0 from ${s}.qm_settings where id = 1)
      select (select coalesce(sum(total), 0) from ${s}.qm_bills, d where status = 'paid' and created_at >= d.t0) as sales,
             (select count(*) from ${s}.qm_orders, d where created_at >= d.t0 and status <> 'rejected') as orders,
             (select count(*) from ${s}.qm_bills where status = 'unpaid') as unpaid,
             (select count(*) from ${s}.qm_stock where qty <= low_at) as low,
             (select count(*) from ${s}.qm_items) as items,
+            (select count(*) from ${s}.qm_members) as team,
             (select upi_id from ${s}.qm_settings where id = 1) as upi`,
   );
   const base = `/r/${r.slug}`;
@@ -49,7 +50,7 @@ export default async function AccountPage() {
     ['Create your account', true, ''],
     ['Add restaurant details, GSTIN and your UPI ID', !!st?.upi, `${base}/admin.html#settings`],
     ['Add your menu with photos', Number(st?.items) > 0, `${base}/admin.html#menu`],
-    ['Set kitchen, manager and cashier PINs', false, `${base}/admin.html#settings`],
+    ['Add your team and choose what each person can open', Number(st?.team) > 0, `${base}/admin.html#team`],
     ['Print QR codes and place them on the tables', false, `${base}/admin.html#qr`],
   ];
   return (

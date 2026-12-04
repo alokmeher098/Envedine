@@ -95,7 +95,7 @@
   function login(msg) {
     app.innerHTML = '<div class="login"><form id="f"><h1>🧑‍🍳 Waiter</h1><p>' + (S.name ? esc(S.name) + '<br>' : '') + 'Take orders at the table and send them to the kitchen.</p>' +
       '<input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="Kitchen PIN" required>' +
-      '<button type="submit">Start</button><div class="err" id="err">' + esc(msg || '') + '</div><div class="hint">Use the kitchen PIN.' + (DB.live ? '' : ' Demo PIN: 1111') + '</div></form></div>';
+      '<button type="submit">Start</button><div class="err" id="err">' + esc(msg || '') + '</div><div class="hint">Use your own PIN from the owner.' + (DB.live ? '' : ' Demo PIN: 1111 or 2222') + '</div></form></div>';
     document.getElementById('pin').focus();
     document.getElementById('f').onsubmit = function (e) {
       e.preventDefault(); UI.unlockAudio();

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { pool } from '@/lib/db';
 import { accountFromToken, SESSION_COOKIE } from '@/lib/auth';
 import { bySlug, canManage } from '@/lib/restaurant';
-import { access, STARTER_TABLES } from '@/lib/plans';
+import { access, STARTER_TABLES, TEAM } from '@/lib/plans';
 import { isSchemaName } from '@/lib/tenant';
 
 export const runtime = 'nodejs';
@@ -15,7 +15,7 @@ const ALLOWED = new Set([
   'qm_update_order', 'qm_done_call', 'qm_admin', 'qm_save_settings', 'qm_save_item', 'qm_set_available',
   'qm_delete_item', 'qm_move_item', 'qm_create_bill', 'qm_pay_bill', 'qm_cancel_bill',
   'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range',
-  'qm_save_stock', 'qm_stock_move', 'qm_delete_stock',
+  'qm_save_stock', 'qm_stock_move', 'qm_delete_stock', 'qm_save_member', 'qm_delete_member',
 ]);
 const GROWTH_ONLY = new Set(['qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range', 'qm_save_stock', 'qm_stock_move', 'qm_delete_stock']);
 
@@ -63,6 +63,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
       if ((d.managerPin && d.managerPin !== 'off') || (d.cashierPin && d.cashierPin !== 'off')) return fail('Manager and cashier logins are part of the Growth plan.');
       if (d.tables != null && d.tables !== '' && Number(d.tables) > STARTER_TABLES) return fail(`The Starter plan allows up to ${STARTER_TABLES} tables. Upgrade to Growth for more.`);
     }
+  }
+
+  // Team size and panels come from the plan, never from the browser.
+  if (fn === 'qm_save_member') {
+    const t = TEAM[acc.plan];
+    args = { ...args, p_max: t.max, p_allowed: t.panels.join(',') };
   }
 
   const types = await typesOf(r.schema_name, fn);

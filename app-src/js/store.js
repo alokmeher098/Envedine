@@ -66,9 +66,9 @@
       settings: {
         name: 'Midtown Cafe', tagline: 'Coffee, comfort food & more', logo: '', color: '#17171C', currency: '₹',
         address: '12 MG Road, Bhubaneswar 751001', phone: '+91 98765 43210', gstin: '21ABCDE1234F1Z5', fssai: '12345678901234',
-        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, kitchenPin: '1111', adminPin: '1234', managerPin: '5555', cashierPin: '7777', billFooter: 'Thank you! Visit again.', confirmOrders: true
+        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', confirmOrders: true
       },
-      items: items, orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], billCounter: 0, sample: true
+      items: items, orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], members: demoTeam(), billCounter: 0, sample: true
     };
     var now = Date.now(), byName = {};
     items.forEach(function (i) { byName[i.name] = i; });
@@ -193,13 +193,19 @@
     });
     if (d.stockLog.length > 400) d.stockLog = d.stockLog.slice(-300);
   }
+  // Sample team for the demo: each person has their own PIN and panels.
+  function demoTeam() {
+    return [['Ravi (chef)', '1111', ['kitchen', 'waiter']], ['Suresh (waiter)', '2222', ['waiter']], ['Pooja (cashier)', '7777', ['cashier', 'waiter']], ['Manoj (manager)', '5555', ['manager', 'cashier', 'kitchen', 'waiter']]]
+      .map(function (m) { return { id: uid(), name: m[0], pin: m[1], panels: m[2], active: true, created_at: iso() }; });
+  }
+  var PANEL_ROLE = function (p) { return p.indexOf('manager') >= 0 ? 'manager' : p.indexOf('cashier') >= 0 ? 'cashier' : 'kitchen'; };
   var demoDb = null;
   function ddb() {
     if (demoDb) return demoDb;
     try { demoDb = JSON.parse(localStorage.getItem(KEY)); } catch (e) { demoDb = null; }
     if (!demoDb || !demoDb.settings) { demoDb = seed(); dsave(true); }
     ['expenses', 'staff', 'attendance', 'stock', 'stockLog'].forEach(function (k) { if (!demoDb[k]) demoDb[k] = []; });
-    if (demoDb.settings.managerPin === undefined) { demoDb.settings.managerPin = '5555'; demoDb.settings.cashierPin = '7777'; }
+    if (!demoDb.members) demoDb.members = demoTeam();
     return demoDb;
   }
   function dsave(quiet) {
@@ -210,7 +216,7 @@
   if (!LIVE) window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) { demoDb = null; emit(); } });
 
   // =================================================================== LIVE DATA (Envedine server)
-  var live = { settings: null, items: [], orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], recipes: {}, role: '', fb: {}, sv: 0, mv: 0 };
+  var live = { settings: null, items: [], orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], recipes: {}, team: [], role: '', fb: {}, sv: 0, mv: 0 };
   var track = [], pollT = null, lastSig = '', online = true;
 
   function rpc(fn, args) {
@@ -278,7 +284,7 @@
         live.feedback.sort(function (a, b) { return Date.parse(b.created_at) - Date.parse(a.created_at); });
         live.calls = (d.calls || []).map(norm);
         upsert(live.expenses, d.expenses); live.staff = d.staff || []; upsert(live.attendance, d.attendance);
-        live.stock = d.stock || []; live.stockLog = d.stock_log || []; live.recipes = d.recipes || {};
+        live.stock = d.stock || []; live.stockLog = d.stock_log || []; live.recipes = d.recipes || {}; live.team = d.team || [];
         if (d.role && d.role !== live.role) { live.role = d.role; pinStore('who', d.role); }
         return versions(d);
       });
@@ -304,7 +310,6 @@
     dayStart: dayStart,
     settings: function () {
       var s = clone(C().settings) || {};
-      if (!LIVE) { s.hasManager = !!s.managerPin; s.hasCashier = !!s.cashierPin; }
       delete s.kitchenPin; delete s.adminPin; delete s.managerPin; delete s.cashierPin; return s;
     },
     // who signed in on the admin page: 'owner' | 'manager' | 'cashier'
@@ -358,21 +363,29 @@
     track: function (id) { if (LIVE && track.indexOf(id) < 0) { track.unshift(id); track = track.slice(0, 30); return poll(); } return Promise.resolve(); },
     login: function (r, p) {
       p = String(p || '').trim();
-      if (LIVE && CFG.ownerSession && !p) return rpc('qm_check', { p_role: r === 'admin' ? 'admin' : 'kitchen', p_pin: '' }).then(function (x) { pin = ''; if (r === 'admin') { live.role = x.role; pinStore('who', x.role); } });
+      var done = function (x) { pinStore('name-' + r, x.name || ''); if (r === 'admin') { if (LIVE) live.role = x.role; pinStore('who', x.role); } };
+      if (LIVE && CFG.ownerSession && !p) return rpc('qm_check', { p_role: r, p_pin: '' }).then(function (x) { pin = ''; done(x); });
       if (!LIVE) return promise(function () {
-        var s = ddb().settings;
-        var w = p === String(s.adminPin) ? 'owner' : s.managerPin && p === String(s.managerPin) ? 'manager' : s.cashierPin && p === String(s.cashierPin) ? 'cashier' : p === String(s.kitchenPin) ? 'kitchen' : '';
-        if (!w) fail('Wrong PIN.');
-        if (r === 'admin' && w === 'kitchen') fail('This is the kitchen PIN. Use it on the kitchen or waiter page.');
-        pinStore(r, p); if (r === 'admin') pinStore('who', w);
+        var d = ddb(), s = d.settings, w, nm = 'Owner';
+        if (p && p === String(s.adminPin)) w = 'owner';
+        else {
+          var m = d.members.find(function (x) { return x.active && x.pin === p; });
+          if (!m) fail('Wrong PIN.');
+          if (r === 'admin' && m.panels.indexOf('cashier') < 0 && m.panels.indexOf('manager') < 0) fail('Your login cannot open the admin page. Use the kitchen or waiter page.');
+          if (r !== 'admin' && m.panels.indexOf(r) < 0) fail('Your login cannot open the ' + r + ' page. Please ask the owner.');
+          w = PANEL_ROLE(m.panels); nm = m.name;
+        }
+        pinStore(r, p); done({ role: w, name: nm });
       });
-      return rpc('qm_check', { p_role: r === 'admin' ? 'admin' : 'kitchen', p_pin: p }).then(function (x) { pinStore(r, p); pin = p; if (r === 'admin') { live.role = x.role; pinStore('who', x.role); } });
+      return rpc('qm_check', { p_role: r, p_pin: p }).then(function (x) { pinStore(r, p); pin = p; done(x); });
     },
     // The owner signed in on the Envedine website needs no PIN on their own devices.
     restore: function (r) {
       if (LIVE && CFG.ownerSession) return DB.login(r, '').then(function () { return true; }, function () { return false; });
       var p = pinStore(r); return p ? DB.login(r, p).then(function () { return true; }, function () { pinStore(r, null); return false; }) : Promise.resolve(false); },
-    logout: function (r) { pinStore(r, null); if (r === 'admin') pinStore('who', null); pin = ''; },
+    logout: function (r) { pinStore(r, null); pinStore('name-' + r, null); if (r === 'admin') pinStore('who', null); pin = ''; },
+    // name of the person signed in on this page ('Owner' for the owner)
+    whoName: function (r) { return pinStore('name-' + (r || role)) || ''; },
 
     // ------------------------------------------------------------- guest actions
     placeOrder: function (table, cart, note, name) {
@@ -465,11 +478,7 @@
         if (f.gstRate != null && f.gstRate !== '') s.gstRate = Math.max(0, Math.min(28, Number(f.gstRate) || 0));
         if (f.confirmOrders != null) s.confirmOrders = !!f.confirmOrders;
         if (f.tables != null && f.tables !== '') s.tables = Math.max(1, Math.min(200, f.tables | 0));
-        var K = ['adminPin', 'managerPin', 'cashierPin', 'kitchenPin'], fin = K.map(function (k) { var v = f[k] ? String(f[k]) : ''; return v === 'off' ? '' : v || String(s[k] || ''); });
-        fin.forEach(function (v, i) { if (v && fin.indexOf(v) !== i) fail('Every login needs a different PIN.'); });
-        if (f.kitchenPin) s.kitchenPin = String(f.kitchenPin);
-        if (f.managerPin) s.managerPin = f.managerPin === 'off' ? '' : String(f.managerPin);
-        if (f.cashierPin) s.cashierPin = f.cashierPin === 'off' ? '' : String(f.cashierPin);
+        if (f.adminPin && ddb().members.some(function (m) { return m.pin === String(f.adminPin); })) fail('A team member already uses this PIN. Choose another.');
         if (f.adminPin) { s.adminPin = String(f.adminPin); pinStore(role, s.adminPin); }
         dsave(); return DB.settings();
       });
@@ -559,6 +568,32 @@
     deleteExpense: function (id) {
       if (LIVE) return rpc('qm_delete_expense', { p_pin: pin, p_id: id }).then(function () { live.expenses = live.expenses.filter(function (e) { return e.id !== id; }); changed(); });
       return promise(function () { var d = ddb(); d.expenses = d.expenses.filter(function (e) { return e.id !== id; }); dsave(); });
+    },
+    // ------------------------------------------------------------- team (owner only)
+    team: function () { return clone(LIVE ? live.team : ddb().members.map(function (m) { var c = Object.assign({}, m); delete c.pin; return c; })); },
+    teamLimit: function () { var p = CFG.plan || 'growth'; return p === 'starter' ? { max: 3, panels: ['kitchen'] } : { max: p === 'pro' ? 0 : 15, panels: ['kitchen', 'waiter', 'cashier', 'manager'] }; },
+    saveMember: function (x) {
+      if (LIVE) return rpc('qm_save_member', { p_pin: pin, p_data: x }).then(function (m) { upsert(live.team, [m]); changed(); return clone(m); });
+      return promise(function () {
+        var d = ddb(), lim = DB.teamLimit(), nm = String(x.name || '').trim(), p = String(x.pin || ''), pan = (x.panels || []).filter(function (v, i, a) { return a.indexOf(v) === i; });
+        if (!nm || nm.length > 40) fail('Please enter a name (up to 40 letters).');
+        if (!pan.length) fail('Tick at least one panel this person can open.');
+        if (pan.some(function (v) { return lim.panels.indexOf(v) < 0; })) fail('Your plan does not include some of these panels. Upgrade to Growth for waiter, cashier and manager panels.');
+        if (p && !/^\d{4,8}$/.test(p)) fail('PINs must be 4 to 8 digits.');
+        if (p && p === String(d.settings.adminPin)) fail('This is the owner PIN. Choose another.');
+        if (p && d.members.some(function (m) { return m.pin === p && m.id !== x.id; })) fail('Someone in your team already uses this PIN. Choose another.');
+        var ex = x.id && d.members.find(function (m) { return m.id === x.id; });
+        if (!ex) {
+          if (!p) fail('Please choose a PIN for this person.');
+          if (lim.max && d.members.length >= lim.max) fail('Your plan allows up to ' + lim.max + ' team members. Upgrade for more.');
+          ex = { id: uid(), name: nm, pin: p, panels: pan, active: true, created_at: iso() }; d.members.push(ex);
+        } else { ex.name = nm; ex.panels = pan; if (p) ex.pin = p; if (x.active != null) ex.active = !!x.active; }
+        dsave(); var c = Object.assign({}, ex); delete c.pin; return c;
+      });
+    },
+    deleteMember: function (id) {
+      if (LIVE) return rpc('qm_delete_member', { p_pin: pin, p_id: id }).then(function () { live.team = live.team.filter(function (m) { return m.id !== id; }); changed(); });
+      return promise(function () { var d = ddb(); d.members = d.members.filter(function (m) { return m.id !== id; }); dsave(); });
     },
     saveStaff: function (x) {
       if (LIVE) return rpc('qm_save_staff', { p_pin: pin, p_data: x }).then(function (st) { upsert(live.staff, [st]); changed(); return clone(st); });
