@@ -5,9 +5,9 @@ export default function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="wrap top">
-        <div>
+        <div className="foot-brand">
           <Logo />
-          <p style={{ margin: '12px 0 0', fontSize: 14 }}>{site.tagline}</p>
+          <p>{site.tagline}</p>
         </div>
         <nav aria-label="Footer">
           <a href="/#pricing">Pricing</a>
