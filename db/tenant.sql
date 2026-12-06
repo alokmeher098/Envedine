@@ -123,6 +123,14 @@ alter table {{S}}.qm_settings add column if not exists confirm_orders boolean no
 alter table {{S}}.qm_orders drop constraint if exists qm_orders_status_check;
 alter table {{S}}.qm_orders add constraint qm_orders_status_check check (status in ('pending','placed','preparing','ready','served','rejected'));
 drop function if exists {{S}}.qm_place_order(text, jsonb, text, text);
+-- Table service: QR orders are only accepted from a table that staff (cashier or manager) have opened
+-- because guests sat down there. When the guests leave, staff close it again.
+alter table {{S}}.qm_settings add column if not exists table_service boolean not null default true;
+create table if not exists {{S}}.qm_open_tables (
+  table_no text primary key check (char_length(table_no) between 1 and 12),
+  opened_at timestamptz not null default now(),
+  opened_by text not null default '' check (char_length(opened_by) <= 80)
+);
 
 -- Team: each person has their own name and PIN, and the owner picks which panels they may open
 -- (kitchen, waiter, cashier, manager). PINs are found by a keyed hash, so checking is quick.
@@ -292,7 +300,7 @@ $$;
 -- (with a valid PIN, or the owner signed in) go straight to the kitchen.
 create or replace function {{S}}.qm_place_order(p_table text, p_items jsonb, p_note text, p_name text, p_pin text default '')
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare s {{S}}.qm_settings; it {{S}}.qm_items; e jsonb; q int; lines jsonb := '[]'::jsonb; sub numeric := 0; num int; o {{S}}.qm_orders; st text := 'placed';
+declare s {{S}}.qm_settings; it {{S}}.qm_items; e jsonb; q int; lines jsonb := '[]'::jsonb; sub numeric := 0; num int; o {{S}}.qm_orders; st text := 'placed'; staff boolean;
 begin
   select * into s from {{S}}.qm_settings where id = 1;
   if not found then return jsonb_build_object('error', 'The restaurant is not set up yet.'); end if;
@@ -300,8 +308,11 @@ begin
   if p_table = '' or char_length(p_table) > 12 then return jsonb_build_object('error', 'Please enter your table number.'); end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then return jsonb_build_object('error', 'Your cart is empty.'); end if;
   if jsonb_array_length(p_items) > 50 then return jsonb_build_object('error', 'Too many different dishes in one order.'); end if;
-  if s.confirm_orders and current_setting('envedine.owner', true) is distinct from '1'
-     and (coalesce(p_pin, '') = '' or {{S}}.qm_pin_error('kitchen', p_pin) is not null) then
+  staff := coalesce(current_setting('envedine.owner', true), '') = '1' or (coalesce(p_pin, '') <> '' and {{S}}.qm_pin_error('kitchen', p_pin) is null);
+  if s.table_service and not staff and not exists (select 1 from {{S}}.qm_open_tables where table_no = p_table) then
+    return jsonb_build_object('error', 'Table ' || p_table || ' is not open for orders yet. Please ask a staff member to start your table.');
+  end if;
+  if s.confirm_orders and not staff then
     st := 'pending';
     if (select count(*) from {{S}}.qm_orders where table_no = p_table and status = 'pending') >= 3 then
       return jsonb_build_object('error', 'Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
@@ -496,7 +507,8 @@ begin
     'orders', coalesce((select jsonb_agg(to_jsonb(o) order by o.created_at) from {{S}}.qm_orders o where o.created_at >= since), '[]'::jsonb),
     'bills', coalesce((select jsonb_agg(to_jsonb(b) order by b.created_at) from {{S}}.qm_bills b
                         where b.created_at >= since or b.paid_at >= since or b.status = 'unpaid'), '[]'::jsonb),
-    'calls', coalesce((select jsonb_agg(to_jsonb(c) order by c.created_at) from {{S}}.qm_calls c where not c.done), '[]'::jsonb))
+    'calls', coalesce((select jsonb_agg(to_jsonb(c) order by c.created_at) from {{S}}.qm_calls c where not c.done), '[]'::jsonb),
+    'open_tables', coalesce((select jsonb_agg(jsonb_build_object('table', t.table_no, 'opened_at', t.opened_at, 'opened_by', t.opened_by)) from {{S}}.qm_open_tables t), '[]'::jsonb))
   || case when not mg then '{}'::jsonb else jsonb_build_object(
     'feedback', coalesce((select jsonb_agg(to_jsonb(f) order by f.created_at desc) from
                           (select * from {{S}}.qm_feedback where created_at >= since order by created_at desc limit 1000) f), '[]'::jsonb),
@@ -555,6 +567,7 @@ begin
     upi_id = coalesce(left(btrim(d->>'upiId'), 60), upi_id),
     upi_name = coalesce(left(d->>'upiName', 60), upi_name),
     bill_footer = coalesce(left(d->>'billFooter', 120), bill_footer),
+    table_service = case when d ? 'tableService' then coalesce((d->>'tableService')::boolean, table_service) else table_service end,
     confirm_orders = case when d ? 'confirmOrders' then coalesce((d->>'confirmOrders')::boolean, confirm_orders) else confirm_orders end,
     tables = case when nullif(d->>'tables', '') is null then tables else greatest(1, least(200, (d->>'tables')::int)) end,
     kitchen_pin_hash = case when coalesce(d->>'kitchenPin', '') <> '' then {{X}}.crypt(d->>'kitchenPin', {{X}}.gen_salt('bf')) else kitchen_pin_hash end,
@@ -712,6 +725,26 @@ begin
   update {{S}}.qm_bills set status = 'paid', method = p_method, paid_at = now() where id = p_id and status = 'unpaid' returning * into b;
   if not found then return jsonb_build_object('error', 'This bill is already paid or cancelled.'); end if;
   return to_jsonb(b);
+end $$;
+
+-- Cashier or manager opens a table when guests sit down, and closes it when they have left.
+-- Closing also rejects QR orders from that table that nobody confirmed.
+create or replace function {{S}}.qm_set_table(p_pin text, p_table text, p_open boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('billing', p_pin); n int;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  p_table := btrim(coalesce(p_table, ''));
+  if p_table = '' or char_length(p_table) > 12 then return jsonb_build_object('error', 'Unknown table.'); end if;
+  if p_open then
+    insert into {{S}}.qm_open_tables (table_no, opened_by)
+    values (p_table, left(coalesce(nullif(current_setting('envedine.member', true), ''), 'Owner'), 80))
+    on conflict (table_no) do nothing;
+  else
+    delete from {{S}}.qm_open_tables where table_no = p_table;
+    update {{S}}.qm_orders set status = 'rejected' where table_no = p_table and status = 'pending';
+  end if;
+  return jsonb_build_object('ok', true, 'open_tables', coalesce((select jsonb_agg(jsonb_build_object('table', t.table_no, 'opened_at', t.opened_at, 'opened_by', t.opened_by)) from {{S}}.qm_open_tables t), '[]'::jsonb));
 end $$;
 
 create or replace function {{S}}.qm_cancel_bill(p_pin text, p_id uuid)

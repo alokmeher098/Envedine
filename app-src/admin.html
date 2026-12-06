@@ -50,15 +50,25 @@
   .pend ul { margin: 6px 0 10px; padding-left: 18px; font-size: 14px; }
   .pend .acts { display: flex; gap: 8px; }
   .call { display: flex; align-items: center; gap: 10px; background: var(--call-soft); color: var(--call); padding: 8px 8px 8px 12px; border-radius: 12px; font-weight: 700; }
-  .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-  .tbl { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; text-align: left; min-height: 112px; display: flex; flex-direction: column; gap: 2px; }
-  .tbl b { font-size: 20px; }
-  .tbl .st { font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px; align-self: flex-start; background: #eee8e1; color: var(--muted); }
-  .tbl .amt { margin-top: auto; font-weight: 800; }
-  .tbl.cooking { border-color: #b9d96a; } .tbl.cooking .st { background: #f2fccf; color: #3f5600; }
-  .tbl.eating { border-color: #bfe0c8; } .tbl.eating .st { background: var(--ok-soft); color: var(--ok); }
-  .tbl.billed { border-color: #f0d49a; } .tbl.billed .st { background: var(--warn-soft); color: var(--warn); }
-  .tbl.calling { box-shadow: 0 0 0 2px var(--call); }
+  .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 10px; }
+  /* Each table is drawn from above: a table top with chairs around it. Colour shows its state. */
+  .tbl { --c: #d9d2c8; --top: #fbf8f4; --ink: var(--muted); background: transparent; border: 0; padding: 6px 4px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; border-radius: 14px; cursor: pointer; font: inherit; color: inherit; }
+  .tbl:hover { background: rgba(0,0,0,.03); }
+  .tbl svg { width: 100%; max-width: 150px; height: auto; display: block; }
+  .tbl svg .chair { fill: var(--c); }
+  .tbl svg .top { fill: var(--top); stroke: var(--c); stroke-width: 3; }
+  .tbl svg .num { font-size: 28px; font-weight: 800; font-family: var(--display, inherit); fill: var(--ink); text-anchor: middle; dominant-baseline: central; }
+  .tbl svg .amt { font-size: 14px; font-weight: 700; fill: var(--ink); text-anchor: middle; }
+  .tbl .st { font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: #eee8e1; color: var(--muted); }
+  .tbl.closed { --c: #e2dcd3; --top: transparent; } .tbl.closed svg .top { stroke-dasharray: 6 5; }
+  .tbl.free { --c: #cfc7bc; --ink: var(--ink-2, #17171c); }
+  .tbl.seated { --c: #9cc90a; --top: #f7fde4; --ink: #2f4000; } .tbl.seated .st { background: #f2fccf; color: #3f5600; }
+  .tbl.cooking { --c: #c6f432; --top: #f2fccf; --ink: #2f4000; } .tbl.cooking .st { background: #e6f9a8; color: #3f5600; }
+  .tbl.eating { --c: #7cc79a; --top: #ecf8f0; --ink: #1d5c37; } .tbl.eating .st { background: var(--ok-soft); color: var(--ok); }
+  .tbl.billed { --c: #f0c46a; --top: #fdf4e0; --ink: #7a4d00; } .tbl.billed .st { background: var(--warn-soft); color: var(--warn); }
+  .tbl.calling svg .top { stroke: var(--call); stroke-width: 5; }
+  .tbl .on { font-size: 12px; font-weight: 800; color: #3f5600; }
+  .tsvc { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px; border-radius: 12px; margin-bottom: 12px; border: 1px solid var(--line); background: var(--bg); }
 
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
   .stat b { display: block; font-size: 26px; letter-spacing: -.01em; }
@@ -269,12 +279,22 @@
   function tableState(t) {
     var os = DB.unbilled(t), bills = DB.bills(DB.dayStart() - 864e5).filter(function (b) { return b.table === String(t) && b.status === 'unpaid'; });
     var cooking = os.some(function (o) { return o.status === 'placed' || o.status === 'preparing' || o.status === 'ready'; });
-    var st = bills.length ? 'billed' : cooking ? 'cooking' : os.length ? 'eating' : 'free';
-    return { orders: os, bills: bills, st: st, amount: os.reduce(function (s, o) { return s + o.subtotal; }, 0) + bills.reduce(function (s, b) { return s + b.total; }, 0) };
+    var open = DB.isOpen(t), svc = S.tableService !== false;
+    var st = bills.length ? 'billed' : cooking ? 'cooking' : os.length ? 'eating' : !svc ? 'free' : open ? 'seated' : 'closed';
+    return { orders: os, bills: bills, st: st, open: open, svc: svc, amount: os.reduce(function (s, o) { return s + o.subtotal; }, 0) + bills.reduce(function (s, b) { return s + b.total; }, 0) };
+  }
+  // Top view of a table for four: two chairs on each long side, one at each end.
+  function tableSvg(t, amt) {
+    var ch = function (x, y, w, h) { return '<rect class="chair" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="7"/>'; };
+    return '<svg viewBox="0 0 160 120" aria-hidden="true">' +
+      ch(38, 4, 30, 18) + ch(92, 4, 30, 18) + ch(38, 98, 30, 18) + ch(92, 98, 30, 18) + ch(4, 45, 18, 30) + ch(138, 45, 18, 30) +
+      '<rect class="top" x="26" y="24" width="108" height="72" rx="14"/>' +
+      '<text class="num" x="80" y="' + (amt ? 52 : 60) + '">' + esc(t) + '</text>' +
+      (amt ? '<text class="amt" x="80" y="80">' + esc(amt) + '</text>' : '') + '</svg>';
   }
   function rLive() {
-    var calls = DB.calls(), icon = { waiter: '🙋 Waiter', water: '💧 Water', bill: '🧾 Bill' }, label = { free: 'Free', cooking: 'Cooking', eating: 'Eating', billed: 'Bill unpaid' };
-    var html = sampleNote() + '<div class="bar"><h2>Tables right now</h2><span class="muted" style="font-size:13px">Tap a table to see its orders and make the bill</span></div>' +
+    var calls = DB.calls(), icon = { waiter: '🙋 Waiter', water: '💧 Water', bill: '🧾 Bill' }, label = { free: 'Free', cooking: 'Cooking', eating: 'Eating', billed: 'Bill unpaid', seated: 'Open · guests seated', closed: 'Closed' };
+    var html = sampleNote() + '<div class="bar"><h2>Tables right now</h2><span class="muted" style="font-size:13px">' + (S.tableService !== false ? 'Tap a table to open it when guests sit down, see its orders, make the bill or close it' : 'Tap a table to see its orders and make the bill') + '</span></div>' +
       pendingHtml() +
       (calls.length ? '<div class="calls">' + calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · Table ' + esc(c.table) + ' <span style="font-weight:500">' + UI.ago(c.created_at) + '</span><button class="btn sm line" data-call="' + c.id + '">Done</button></div>'; }).join('') + '</div>' : '');
     var tables = [], n = S.tables;
@@ -282,9 +302,10 @@
     DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (tables.indexOf(o.table) < 0 && !o.bill_id && o.status !== 'rejected') tables.push(o.table); });
     html += '<div class="tables">' + tables.map(function (t) {
       var s = tableState(t), calling = calls.some(function (c) { return c.table === t; });
-      return '<button class="tbl ' + s.st + (calling ? ' calling' : '') + '" data-table="' + esc(t) + '"><b>Table ' + esc(t) + '</b><span class="st">' + label[s.st] + '</span>' +
+      return '<button class="tbl ' + s.st + (calling ? ' calling' : '') + '" data-table="' + esc(t) + '" aria-label="Table ' + esc(t) + ', ' + label[s.st] + '">' + tableSvg(t, s.amount ? money(s.amount) : '') +
+        '<span class="st">' + label[s.st] + '</span>' +
         (calling ? '<span style="color:var(--call);font-weight:800;font-size:13px">Needs attention</span>' : '') +
-        (s.amount ? '<span class="amt">' + money(s.amount) + '</span>' : '') + '</button>';
+        (s.svc && s.open && s.st !== 'seated' ? '<span class="on">● Open</span>' : '') + '</button>';
     }).join('') + '</div>';
     main().innerHTML = html;
   }
@@ -305,6 +326,12 @@
     var sub = s.orders.reduce(function (a, o) { return a + o.subtotal; }, 0);
     var html = '<div class="bar"><h2>Table ' + esc(t) + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>';
     s.bills.forEach(function (b) { html += '<div class="ord" style="border-color:#f0d49a;background:var(--warn-soft)"><div class="h"><span>Bill no. ' + b.number + ' · unpaid</span><span>' + money(b.total) + '</span></div><div style="margin-top:8px"><button class="btn sm" data-openbill="' + b.id + '">Open bill</button></div></div>'; });
+    if (s.svc) {
+      var ot = DB.openTables().find(function (x) { return x.table === String(t); });
+      html += s.open
+        ? '<div class="tsvc"><span><b>● Table open</b> <span class="muted" style="font-size:13px">since ' + UI.time(ot.opened_at) + (ot.opened_by ? ' · by ' + esc(ot.opened_by) : '') + '. Guests can order by QR.</span></span><button class="btn sm line" id="tclose" data-t="' + esc(t) + '">■ Close table</button></div>'
+        : '<div class="tsvc"><span><b>Table closed</b> <span class="muted" style="font-size:13px">QR orders from this table are blocked. Open it when guests sit down.</span></span><button class="btn sm brand" id="topen" data-t="' + esc(t) + '">▶ Open table</button></div>';
+    }
     if (!s.orders.length && !s.bills.length) html += '<p class="muted">No open orders on this table.</p>';
     s.orders.forEach(function (o) {
       html += '<div class="ord"><div class="h"><span>#' + o.number + ' · ' + UI.time(o.created_at) + '</span><span>' + ({ placed: 'New', preparing: 'Cooking', ready: 'Ready', served: 'Served' }[o.status] || o.status) + ' · ' + money(o.subtotal) + '</span></div><ul>' +
@@ -833,7 +860,9 @@
       '<div><label class="l" for="s-upin">Name shown in UPI apps</label><input class="field" id="s-upin" maxlength="60" placeholder="Same as restaurant name" value="' + esc(S.upiName) + '"></div></div>' +
       '<label class="l" for="s-foot">Message at the bottom of the bill</label><input class="field" id="s-foot" maxlength="120" value="' + esc(S.billFooter) + '"></div>' +
       '<div class="card"><b>Fake order protection</b><label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="s-confirm"' + (S.confirmOrders !== false ? ' checked' : '') + ' style="margin-top:3px">' +
-      '<span>Staff must confirm QR orders before the kitchen sees them. <span class="muted">Stops fake orders from someone who took a photo of the table QR code. Orders taken by waiters go straight to the kitchen.</span></span></label></div>' +
+      '<span>Staff must confirm QR orders before the kitchen sees them. <span class="muted">Stops fake orders from someone who took a photo of the table QR code. Orders taken by waiters go straight to the kitchen.</span></span></label>' +
+      '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:14px"><input type="checkbox" id="s-tsvc"' + (S.tableService !== false ? ' checked' : '') + ' style="margin-top:3px">' +
+      '<span>Table service: the cashier or manager opens a table when guests sit down, and closes it when they leave. <span class="muted">QR orders from a closed table are blocked.</span></span></label></div>' +
       '<div class="card"><b>Owner PIN</b> <span class="muted" style="font-size:13px">Your own PIN for this page. Leave empty to keep it. Your team\u2019s logins are in the <b>Team</b> tab.</span>' +
       '<div class="grid2">' + pinField('s-apin', 'Owner', 'everything', true) + '</div></div>' +
       '<div class="err" id="serr" style="margin:0"></div><div><button class="btn brand" type="submit">Save settings</button></div></form>' +
@@ -849,7 +878,7 @@
       var ap = v('s-apin'), ok = function (x) { return !x || /^\d{4,8}$/.test(x); };
       if (!ok(ap)) { document.getElementById('serr').textContent = 'PINs must be 4 to 8 digits.'; return; }
       DB.saveSettings({ name: v('s-name'), tagline: v('s-tag'), color: v('s-color'), logo: logo, address: v('s-addr'), phone: v('s-phone'), gstin: v('s-gstin').toUpperCase(),
-        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, adminPin: ap }).then(function (s2) {
+        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, tableService: document.getElementById('s-tsvc').checked, adminPin: ap }).then(function (s2) {
         S = s2; draw(); show('settings'); UI.toast('Settings saved');
       }, function (er) { document.getElementById('serr').textContent = er.userMessage || er.message; });
     };
@@ -918,6 +947,12 @@
     var b = e.target.closest('button'); if (!b) return;
     var d = b.dataset;
     if (d.openbill) return billModal(d.openbill);
+    if (b.id === 'topen') return DB.setTable(d.t, true).then(function () { closeModal(); delete layer.dataset.table; show('live', true); UI.toast('Table ' + d.t + ' is open. Guests can order now.'); }, fail);
+    if (b.id === 'tclose') {
+      var ts = tableState(d.t);
+      if ((ts.orders.length || ts.bills.length) && !confirm('Table ' + d.t + ' still has ' + (ts.bills.length ? 'an unpaid bill' : 'orders that are not billed') + '. Close it anyway?')) return;
+      return DB.setTable(d.t, false).then(function () { closeModal(); delete layer.dataset.table; show('live', true); UI.toast('Table ' + d.t + ' closed'); }, fail);
+    }
     if (d.kind) return moveStock(DB.stock().find(function (k) { return k.id === d.k; }), d.kind);
     if (b.id === 'mkbill') {
       var t = d.t, sub = DB.unbilled(t).reduce(function (s, o) { return s + o.subtotal; }, 0), x = Number(document.getElementById('disc').value) || 0;

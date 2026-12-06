@@ -66,7 +66,7 @@
       settings: {
         name: 'Midtown Cafe', tagline: 'Coffee, comfort food & more', logo: '', color: '#17171C', currency: '₹',
         address: '12 MG Road, Bhubaneswar 751001', phone: '+91 98765 43210', gstin: '21ABCDE1234F1Z5', fssai: '12345678901234',
-        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', confirmOrders: true
+        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', confirmOrders: true, tableService: true
       },
       items: items, orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], members: demoTeam(), billCounter: 0, sample: true
     };
@@ -206,6 +206,12 @@
     if (!demoDb || !demoDb.settings) { demoDb = seed(); dsave(true); }
     ['expenses', 'staff', 'attendance', 'stock', 'stockLog'].forEach(function (k) { if (!demoDb[k]) demoDb[k] = []; });
     if (!demoDb.members) demoDb.members = demoTeam();
+    if (!demoDb.openTables) {
+      // Tables with guests still eating start open, so the sample looks real.
+      demoDb.openTables = [];
+      demoDb.orders.forEach(function (o) { if (!o.bill_id && o.status !== 'rejected' && !demoDb.openTables.some(function (t) { return t.table === o.table; })) demoDb.openTables.push({ table: o.table, opened_at: o.created_at, opened_by: 'Pooja (cashier)' }); });
+      if (demoDb.settings.tableService == null) demoDb.settings.tableService = true;
+    }
     return demoDb;
   }
   function dsave(quiet) {
@@ -216,7 +222,7 @@
   if (!LIVE) window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) { demoDb = null; emit(); } });
 
   // =================================================================== LIVE DATA (Envedine server)
-  var live = { settings: null, items: [], orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], recipes: {}, team: [], role: '', fb: {}, sv: 0, mv: 0 };
+  var live = { settings: null, items: [], orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], recipes: {}, team: [], openTables: [], role: '', fb: {}, sv: 0, mv: 0 };
   var track = [], pollT = null, lastSig = '', online = true;
 
   function rpc(fn, args) {
@@ -245,7 +251,7 @@
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
-             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, confirmOrders: s.confirm_orders !== false,
+             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, confirmOrders: s.confirm_orders !== false, tableService: s.table_service !== false,
              hasManager: !!s.has_manager, hasCashier: !!s.has_cashier };
   }
   function upsert(list, rows) {
@@ -284,7 +290,7 @@
         live.feedback.sort(function (a, b) { return Date.parse(b.created_at) - Date.parse(a.created_at); });
         live.calls = (d.calls || []).map(norm);
         upsert(live.expenses, d.expenses); live.staff = d.staff || []; upsert(live.attendance, d.attendance);
-        live.stock = d.stock || []; live.stockLog = d.stock_log || []; live.recipes = d.recipes || {}; live.team = d.team || [];
+        live.stock = d.stock || []; live.stockLog = d.stock_log || []; live.recipes = d.recipes || {}; live.team = d.team || []; live.openTables = d.open_tables || [];
         if (d.role && d.role !== live.role) { live.role = d.role; pinStore('who', d.role); }
         return versions(d);
       });
@@ -396,6 +402,7 @@
         table = String(table || '').trim().slice(0, 12);
         if (!table) fail('Please enter your table number.');
         if (!cart.length) fail('Your cart is empty.');
+        if (d.settings.tableService !== false && role === 'guest' && !d.openTables.some(function (t) { return t.table === table; })) fail('Table ' + table + ' is not open for orders yet. Please ask a staff member to start your table.');
         var st = d.settings.confirmOrders !== false && role === 'guest' ? 'pending' : 'placed';
         if (st === 'pending' && d.orders.filter(function (o) { return o.table === table && o.status === 'pending'; }).length >= 3) fail('Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
         var lines = [], sub = 0;
@@ -477,6 +484,7 @@
         ['name', 'tagline', 'address', 'phone', 'gstin', 'fssai', 'upiId', 'upiName', 'billFooter', 'currency', 'color', 'logo'].forEach(function (k) { if (f[k] != null) s[k] = String(f[k]).slice(0, k === 'logo' ? 400000 : 160); });
         if (f.gstRate != null && f.gstRate !== '') s.gstRate = Math.max(0, Math.min(28, Number(f.gstRate) || 0));
         if (f.confirmOrders != null) s.confirmOrders = !!f.confirmOrders;
+        if (f.tableService != null) s.tableService = !!f.tableService;
         if (f.tables != null && f.tables !== '') s.tables = Math.max(1, Math.min(200, f.tables | 0));
         if (f.adminPin && ddb().members.some(function (m) { return m.pin === String(f.adminPin); })) fail('A team member already uses this PIN. Choose another.');
         if (f.adminPin) { s.adminPin = String(f.adminPin); pinStore(role, s.adminPin); }
@@ -568,6 +576,26 @@
     deleteExpense: function (id) {
       if (LIVE) return rpc('qm_delete_expense', { p_pin: pin, p_id: id }).then(function () { live.expenses = live.expenses.filter(function (e) { return e.id !== id; }); changed(); });
       return promise(function () { var d = ddb(); d.expenses = d.expenses.filter(function (e) { return e.id !== id; }); dsave(); });
+    },
+    // ------------------------------------------------------------- table service (cashier / manager)
+    openTables: function () { return clone(LIVE ? live.openTables : ddb().openTables); },
+    isOpen: function (t) { return DB.openTables().some(function (x) { return x.table === String(t); }); },
+    setTable: function (t, open) {
+      t = String(t);
+      if (LIVE) return rpc('qm_set_table', { p_pin: pin, p_table: t, p_open: !!open }).then(function (d) {
+        live.openTables = d.open_tables || [];
+        if (!open) live.orders.forEach(function (o) { if (o.table === t && o.status === 'pending') o.status = 'rejected'; });
+        changed();
+      });
+      return promise(function () {
+        var d = ddb();
+        if (open) { if (!d.openTables.some(function (x) { return x.table === t; })) d.openTables.push({ table: t, opened_at: iso(), opened_by: DB.whoName() || 'Owner' }); }
+        else {
+          d.openTables = d.openTables.filter(function (x) { return x.table !== t; });
+          d.orders.forEach(function (o) { if (o.table === t && o.status === 'pending') o.status = 'rejected'; });
+        }
+        dsave();
+      });
     },
     // ------------------------------------------------------------- team (owner only)
     team: function () { return clone(LIVE ? live.team : ddb().members.map(function (m) { var c = Object.assign({}, m); delete c.pin; return c; })); },
