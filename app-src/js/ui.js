@@ -86,6 +86,32 @@
     }
   };
   // Apply the restaurant's brand colour
+  // Plan theme for the staff screens: Starter = cream waves, Growth = sage leaves, Pro = dark green and gold.
+  // The demo can show any of them with ?theme=starter|growth|pro.
+  UI.theme = function (page) {
+    var q = (location.search.match(/[?&]theme=(starter|growth|pro)/) || [])[1];
+    var plan = q || (window.QM_CONFIG && window.QM_CONFIG.plan) || 'growth';
+    if (['starter', 'growth', 'pro'].indexOf(plan) < 0) plan = 'growth';
+    var img = 'url(/img/theme-' + plan + '.jpg)';
+    var T = {
+      starter: { bg: '#f4efe6', card: '#fffdf9', line: '#e4dccf', head: 'rgba(38,44,36,.72)', bodyFade: 'rgba(246,241,233,.86)', accent: '#5f7a5a', nav: 'rgba(255,253,249,.92)' },
+      growth: { bg: '#eef1e6', card: '#fdfefb', line: '#dbe2d0', head: 'rgba(32,58,44,.70)', bodyFade: 'rgba(238,242,230,.88)', accent: '#3f6b51', nav: 'rgba(250,252,246,.92)' },
+      pro: { bg: '#f3f0e6', card: '#fffdf7', line: '#e3dcc8', head: 'rgba(8,24,14,.15)', bodyFade: 'rgba(245,241,231,.90)', accent: '#b8913a', nav: 'rgba(255,253,247,.94)' }
+    }[plan];
+    var css = page === 'kitchen'
+      ? 'body{background:linear-gradient(rgba(14,18,14,.86),rgba(14,18,14,.92)),' + img + ' center/cover fixed}' +
+        'header{background:linear-gradient(rgba(10,20,14,.55),rgba(10,20,14,.75)),' + img + ' center/cover}'
+      : ':root{--bg:' + T.bg + ';--card:' + T.card + ';--line:' + T.line + ';--accent:' + T.accent + '}' +
+        (plan === 'pro' ? 'html,body{min-height:100%}body{background:radial-gradient(ellipse at top,#fbf8ef,' + T.bg + ') fixed}' : 'body{background:linear-gradient(' + T.bodyFade + ',' + T.bodyFade + '),' + img + ' center/cover fixed}') +
+        'header{background:linear-gradient(' + T.head + ',' + T.head + '),' + img + ' center 40%/cover !important;color:#fff}' +
+        'nav{background:' + T.nav + ';backdrop-filter:blur(8px)}' +
+        'nav button.on{border-bottom-color:' + T.accent + '}' +
+        '.tbl.closed{--top:rgba(255,255,255,.62);--c:#cbc2b4}.tbl.closed .st{background:rgba(255,255,255,.8)}' +
+        (plan === 'pro' ? 'header{box-shadow:inset 0 -2px 0 #b8913a}header .who{background:rgba(184,145,58,.25);color:#f3dfa6}' : '');
+    var st = document.createElement('style'); st.id = 'plan-theme'; st.textContent = css;
+    document.head.appendChild(st);
+    document.documentElement.setAttribute('data-plan', plan);
+  };
   UI.brand = function (s) {
     if (s && /^#[0-9a-f]{6}$/i.test(s.color)) document.documentElement.style.setProperty('--brand', s.color);
   };

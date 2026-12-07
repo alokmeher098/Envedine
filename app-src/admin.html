@@ -195,6 +195,7 @@
 <script>
 (function () {
   'use strict';
+  UI.theme('admin');
   var esc = UI.esc, S = DB.settings(), tab = location.hash.slice(1) || 'home', range = 'today', billFilter = 'today';
   var expMonth = monthStart(), repMonth = monthStart(), staffDay = DB.dayKey(), repData = null, repKey = '';
   var app = document.getElementById('app'), layer = document.getElementById('layer');

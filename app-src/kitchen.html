@@ -93,6 +93,7 @@
 <script>
 (function () {
   'use strict';
+  UI.theme('kitchen');
   var esc = UI.esc, S = DB.settings(), orders = [], seen = null, pick = {}, tab = 'new', sound = UI.local('qm-sound') !== false, audio = false, tickT, remindT, unsub;
   var PREPS = [5, 10, 15, 20, 25, 30, 45];
   var app = document.getElementById('app');
