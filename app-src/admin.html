@@ -53,6 +53,8 @@
   .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 10px; }
   /* Each table is drawn from above: a table top with chairs around it. Colour shows its state. */
   .tbl { --c: #d9d2c8; --top: #fbf8f4; --ink: var(--muted); background: transparent; border: 0; padding: 6px 4px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; border-radius: 14px; cursor: pointer; font: inherit; color: inherit; }
+  .spbtn { filter: grayscale(1); opacity: .45; } .spbtn.on { filter: none; opacity: 1; background: #fff6d6; border-color: #f0c46a; }
+  .sp-tag { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 800; color: #7a4d00; background: #fff1c7; padding: 2px 7px; border-radius: 6px; vertical-align: 1px; }
   .tbl:hover { background: rgba(0,0,0,.03); }
   .tbl svg { width: 100%; max-width: 150px; height: auto; display: block; }
   .tbl svg .chair { fill: var(--c); }
@@ -377,12 +379,14 @@
     var menu = DB.menu(), cats = DB.categories();
     var own = DB.can('admin');
     main().innerHTML = '<div class="bar"><h2>Menu · ' + menu.length + ' dishes</h2>' + (own ? '<button class="btn brand" id="add">+ Add dish</button>' : '') + '</div>' +
-      '<p class="muted" style="margin-top:-6px">Use the switch when a dish runs out. Guests see it as sold out instantly.</p>' +
+      '<p class="muted" style="margin-top:-6px">Use the switch when a dish runs out. Guests see it as sold out instantly. Tap ⭐ to make a dish <b>today\u2019s special</b>: it shows at the top of the guest menu until midnight.</p>' +
+      (menu.some(function (i) { return i.special; }) ? '<p style="margin:0 0 12px;font-size:14px"><b>⭐ Today\u2019s special:</b> ' + menu.filter(function (i) { return i.special; }).map(function (i) { return esc(i.name); }).join(', ') + '</p>' : '') +
       cats.map(function (c) {
         return '<div class="cat"><h3>' + esc(c) + '</h3>' + menu.filter(function (i) { return i.category === c; }).map(function (i) {
           return '<div class="row' + (i.available ? '' : ' off') + '"><div class="ph">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="">' : esc(i.emoji || '🍽️')) + '</div>' +
-            '<div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + (i.bestseller ? ' <span style="color:#b7791f">★</span>' : '') + '</b><small>' + money(i.price) + ' · ' + i.prep + ' min' + (i.available ? '' : ' · <b style="display:inline;color:#a5281b">Sold out</b>') + '</small></div>' +
+            '<div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + (i.bestseller ? ' <span style="color:#b7791f">★</span>' : '') + (i.special ? ' <span class="sp-tag">Today\u2019s special</span>' : '') + '</b><small>' + money(i.price) + ' · ' + i.prep + ' min' + (i.available ? '' : ' · <b style="display:inline;color:#a5281b">Sold out</b>') + '</small></div>' +
             (own ? '<button class="icon mv" data-up="' + i.id + '" aria-label="Move up">↑</button><button class="icon mv" data-down="' + i.id + '" aria-label="Move down">↓</button>' : '') +
+            '<button class="icon spbtn' + (i.special ? ' on' : '') + '" data-special="' + i.id + '" aria-pressed="' + !!i.special + '" title="Today\u2019s special" aria-label="Today\u2019s special: ' + esc(i.name) + '">⭐</button>' +
             '<button class="switch' + (i.available ? ' on' : '') + '" data-avail="' + i.id + '" aria-label="Available"></button>' + (own ? '<button class="icon" data-edit="' + i.id + '" aria-label="Edit">✏️</button>' : '') + '</div>';
         }).join('') + '</div>';
       }).join('');
@@ -932,6 +936,10 @@
     if (d.avail) {
       var it = DB.menu().find(function (i) { return i.id === d.avail; }); b.disabled = true;
       return DB.setAvailable(it.id, !it.available).then(function () { rMenu(); UI.toast(it.name + (it.available ? ' marked sold out' : ' is available again')); }, fail);
+    }
+    if (d.special) {
+      var sp = DB.menu().find(function (i) { return i.id === d.special; }); b.disabled = true;
+      return DB.setSpecial(sp.id, !sp.special).then(function () { rMenu(); UI.toast(sp.special ? sp.name + ' is no longer today\u2019s special' : '⭐ ' + sp.name + ' is today\u2019s special'); }, fail);
     }
     if (d.up || d.down) { b.disabled = true; return DB.moveItem(d.up || d.down, d.up ? -1 : 1).then(rMenu, fail); }
     if (b.id === 'printqr') return printHtml('<div class="qrs">' + qrCards() + '</div>');

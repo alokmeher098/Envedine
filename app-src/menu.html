@@ -52,6 +52,9 @@
   .item .price { font-weight: 800; }
   .item .desc { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
   .item .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .spec { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 800; color: #7a4d00; background: #fff1c7; padding: 2px 7px; border-radius: 6px; vertical-align: 1px; }
+  section.specials { background: linear-gradient(180deg, #fff8e1, transparent); border-radius: 16px; padding: 4px 12px 0; margin: 0 -12px; }
+  section.specials h2 { color: #7a4d00; }
   .best { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 800; color: var(--gold); background: #fdf1dc; padding: 2px 7px; border-radius: 6px; vertical-align: 1px; }
   .mark { display: inline-grid; place-items: center; width: 15px; height: 15px; border: 1.5px solid currentColor; border-radius: 3px; vertical-align: -2px; flex: none; }
   .mark::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
@@ -217,7 +220,7 @@
       '</div></header>' +
       '<div class="tools"><div class="wrap"><div class="box"><div class="search"><input id="q" type="search" placeholder="Search dishes" value="' + esc(query) + '" aria-label="Search the menu">' +
       '<button class="vegt" id="veg" aria-pressed="' + vegOnly + '"><span class="mark veg"></span>Veg only</button></div>' +
-      '<div class="cats" id="cats">' + cats().map(function (c) { return '<button data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div></div></div>' +
+      '<div class="cats" id="cats">' + (specials().length ? '<button data-cat="__special">⭐ Today\u2019s special</button>' : '') + cats().map(function (c) { return '<button data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div></div></div>' +
       '<main class="wrap" id="list">' + listHtml() + '</main><div class="dock"><div class="in" id="dock"></div></div>';
     var q = document.getElementById('q');
     q.oninput = function () { query = q.value.trim(); document.getElementById('list').innerHTML = listHtml(); spy(); };
@@ -225,11 +228,13 @@
     renderDock(); spy();
     if (keep) window.scrollTo(0, y);
   }
+  function specials() { return menu.filter(function (i) { return i.special && visible(i); }); }
   function listHtml() {
-    var out = '';
+    var out = '', sp = specials();
+    if (sp.length) out += '<section class="specials" data-cat="__special"><h2>⭐ Today\u2019s special</h2>' + sp.map(function (i) { return itemHtml(i, 'sp-'); }).join('') + '</section>';
     cats().forEach(function (c) {
       var list = menu.filter(function (i) { return i.category === c && visible(i); });
-      if (list.length) out += '<section data-cat="' + esc(c) + '"><h2>' + esc(c) + '</h2>' + list.map(itemHtml).join('') + '</section>';
+      if (list.length) out += '<section data-cat="' + esc(c) + '"><h2>' + esc(c) + '</h2>' + list.map(function (i) { return itemHtml(i); }).join('') + '</section>';
     });
     return (out || '<div class="empty">No dishes match your search.</div>') + menuFooter();
   }
@@ -242,13 +247,13 @@
       '<div>Your order, table number and optional name are used only to serve you and make your bill. Names and notes are deleted after 90 days.' + priv + '</div>' +
       (DB.live ? '<div style="margin-top:6px">Powered by Envedine</div>' : '') + '</footer>';
   }
-  function itemHtml(i) {
+  function itemHtml(i, pre) {
     var q = cart[i.id] || 0;
     var ctl = !i.available ? '<button class="addbtn" disabled>SOLD OUT</button>' :
       q ? '<div class="stepper"><button data-dec="' + i.id + '" aria-label="Remove one ' + esc(i.name) + '">−</button><span>' + q + '</span><button data-inc="' + i.id + '" aria-label="Add one ' + esc(i.name) + '">+</button></div>' :
           '<button class="addbtn" data-inc="' + i.id + '" aria-label="Add ' + esc(i.name) + '">ADD</button>';
-    return '<div class="item' + (i.available ? '' : ' off') + '" id="it-' + i.id + '"><div class="info"><span class="mark ' + (i.veg ? 'veg' : 'non') + '" title="' + (i.veg ? 'Veg' : 'Non-veg') + '"></span>' +
-      (i.bestseller ? '<span class="best">★ Bestseller</span>' : '') +
+    return '<div class="item' + (i.available ? '' : ' off') + '" id="' + (pre || 'it-') + i.id + '"><div class="info"><span class="mark ' + (i.veg ? 'veg' : 'non') + '" title="' + (i.veg ? 'Veg' : 'Non-veg') + '"></span>' +
+      (i.special ? '<span class="spec">⭐ Today\u2019s special</span>' : '') + (i.bestseller ? '<span class="best">★ Bestseller</span>' : '') +
       '<h3>' + esc(i.name) + '</h3><div class="price">' + money(i.price) + '</div>' +
       (i.description ? '<p class="desc">' + esc(i.description) + '</p>' : '') + '<div class="meta">⏱ about ' + i.prep + ' min</div></div>' +
       '<div class="thumb"><div class="img">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="' + esc(i.name) + '">' : esc(i.emoji || '🍽️')) + '</div>' + ctl + '</div></div>';
@@ -258,8 +263,10 @@
     var q = (cart[id] || 0) + d;
     if (q <= 0) delete cart[id]; else cart[id] = Math.min(50, q);
     saveCart();
-    var el = document.getElementById('it-' + id);
-    if (el) { var t = document.createElement('div'); t.innerHTML = itemHtml(it); el.replaceWith(t.firstChild); }
+    ['it-', 'sp-'].forEach(function (pre) {
+      var el = document.getElementById(pre + id);
+      if (el) { var t = document.createElement('div'); t.innerHTML = itemHtml(it, pre); el.replaceWith(t.firstChild); }
+    });
     renderDock();
     if (navigator.vibrate) navigator.vibrate(8);
   }

@@ -123,6 +123,8 @@ alter table {{S}}.qm_settings add column if not exists confirm_orders boolean no
 alter table {{S}}.qm_orders drop constraint if exists qm_orders_status_check;
 alter table {{S}}.qm_orders add constraint qm_orders_status_check check (status in ('pending','placed','preparing','ready','served','rejected'));
 drop function if exists {{S}}.qm_place_order(text, jsonb, text, text);
+-- Today's special: the day a dish is the special. It stops being special by itself the next day.
+alter table {{S}}.qm_items add column if not exists special_day date;
 -- Table service: QR orders are only accepted from a table that staff (cashier or manager) have opened
 -- because guests sat down there. When the guests leave, staff close it again.
 alter table {{S}}.qm_settings add column if not exists table_service boolean not null default true;
@@ -639,6 +641,18 @@ begin
   update {{S}}.qm_items set available = coalesce(p_on, true) where id = p_id;
   update {{S}}.qm_settings set menu_version = menu_version + 1 where id = 1;
   return jsonb_build_object('ok', true);
+end $$;
+
+-- Manager marks a dish as today's special (or takes it off).
+create or replace function {{S}}.qm_set_special(p_pin text, p_id uuid, p_on boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('manage', p_pin); tz text := coalesce((select tz from {{S}}.qm_settings where id = 1), 'Asia/Kolkata');
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  update {{S}}.qm_items set special_day = case when p_on then (now() at time zone tz)::date end where id = p_id;
+  if not found then return jsonb_build_object('error', 'Dish not found.'); end if;
+  update {{S}}.qm_settings set menu_version = menu_version + 1 where id = 1;
+  return jsonb_build_object('ok', true, 'special_day', (select special_day from {{S}}.qm_items where id = p_id));
 end $$;
 
 create or replace function {{S}}.qm_delete_item(p_pin text, p_id uuid)

@@ -324,6 +324,8 @@
     menu: function () {
       var list = clone(C().items);
       if (LIVE) list.forEach(function (i) { i.recipe = live.recipes[i.id] || []; });
+      var today = dayKey();
+      list.forEach(function (i) { i.special = !!i.special_day && String(i.special_day).slice(0, 10) === today; });
       return list.sort(function (a, b) { return a.sort - b.sort || (a.name < b.name ? -1 : 1); }); },
     categories: function () { var c = []; DB.menu().forEach(function (i) { if (c.indexOf(i.category) < 0) c.push(i.category); }); return c; },
     order: function (id) { return clone(C().orders.find(function (o) { return o.id === id; }) || null); },
@@ -509,6 +511,10 @@
     setAvailable: function (id, on) {
       if (LIVE) return rpc('qm_set_available', { p_pin: pin, p_id: id, p_on: !!on }).then(function () { var i = live.items.find(function (x) { return x.id === id; }); if (i) i.available = !!on; live.mv++; changed(); });
       return promise(function () { var i = ddb().items.find(function (x) { return x.id === id; }); if (i) { i.available = !!on; dsave(); } });
+    },
+    setSpecial: function (id, on) {
+      if (LIVE) return rpc('qm_set_special', { p_pin: pin, p_id: id, p_on: !!on }).then(function (d) { var i = live.items.find(function (x) { return x.id === id; }); if (i) i.special_day = d.special_day || null; live.mv++; changed(); });
+      return promise(function () { var i = ddb().items.find(function (x) { return x.id === id; }); if (i) { i.special_day = on ? dayKey() : null; dsave(); } });
     },
     deleteItem: function (id) {
       if (LIVE) return rpc('qm_delete_item', { p_pin: pin, p_id: id }).then(function () { live.items = live.items.filter(function (i) { return i.id !== id; }); live.mv++; changed(); });
