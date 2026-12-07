@@ -108,6 +108,19 @@
         'nav button.on{border-bottom-color:' + T.accent + '}' +
         '.tbl.closed{--top:rgba(255,255,255,.62);--c:#cbc2b4}.tbl.closed .st{background:rgba(255,255,255,.8)}' +
         (plan === 'pro' ? 'header{box-shadow:inset 0 -2px 0 #b8913a}header .who{background:rgba(184,145,58,.25);color:#f3dfa6}' : '');
+    // Frosted glass on cards, lists, pop-ups and bars, so the theme shows through softly. Browsers without
+    // backdrop-filter keep the solid look.
+    var bf = function (b) { return 'backdrop-filter:' + b + ';-webkit-backdrop-filter:' + b + ';'; };
+    var glass = page === 'kitchen'
+      ? '.ticket{background:rgba(38,34,29,.58);' + bf('blur(16px) saturate(1.3)') + 'border:1px solid rgba(255,255,255,.08);box-shadow:0 10px 30px rgba(0,0,0,.35)}' +
+        'header{' + bf('blur(10px)') + '}.empty,.col .empty{background:rgba(255,255,255,.03);' + bf('blur(6px)') + '}'
+      : '.card,.row,.item,.pend,.tabs,.login form{background:rgba(255,255,255,.6);' + bf('blur(16px) saturate(1.4)') + 'border-color:rgba(255,255,255,.75);box-shadow:0 6px 24px rgba(28,40,30,.08)}' +
+        '.modal{background:rgba(255,255,255,.8);' + bf('blur(24px) saturate(1.5)') + 'border:1px solid rgba(255,255,255,.85);box-shadow:0 24px 60px rgba(10,20,14,.25)}' +
+        '.scrim{background:rgba(18,26,20,.3);' + bf('blur(6px)') + '}' +
+        '.field{background:rgba(255,255,255,.78)}.ord{background:rgba(255,255,255,.5)}' +
+        'nav{' + bf('blur(14px) saturate(1.4)') + '}' +
+        (plan === 'pro' ? '.card,.row,.item,.pend{border-color:rgba(184,145,58,.22)}' : '');
+    css += '@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){' + glass + '}';
     var st = document.createElement('style'); st.id = 'plan-theme'; st.textContent = css;
     document.head.appendChild(st);
     document.documentElement.setAttribute('data-plan', plan);
