@@ -123,6 +123,23 @@ alter table {{S}}.qm_settings add column if not exists confirm_orders boolean no
 alter table {{S}}.qm_orders drop constraint if exists qm_orders_status_check;
 alter table {{S}}.qm_orders add constraint qm_orders_status_check check (status in ('pending','placed','preparing','ready','served','rejected'));
 drop function if exists {{S}}.qm_place_order(text, jsonb, text, text);
+-- Loyalty points (Pro plan): the guest gives their mobile number at billing and earns 1 point when the bill is
+-- paid (at most 1 a day). At loyalty_goal points the reward set by the manager unlocks and can be used on a bill.
+alter table {{S}}.qm_settings add column if not exists loyalty_on boolean not null default false;
+alter table {{S}}.qm_settings add column if not exists loyalty_goal int not null default 3 check (loyalty_goal between 2 and 20);
+alter table {{S}}.qm_settings add column if not exists loyalty_pct numeric(5,2) not null default 10 check (loyalty_pct between 0 and 100);
+alter table {{S}}.qm_settings add column if not exists loyalty_text text not null default '' check (char_length(loyalty_text) <= 60);
+alter table {{S}}.qm_bills add column if not exists phone text not null default '' check (phone = '' or phone ~ '^[6-9][0-9]{9}$');
+alter table {{S}}.qm_bills add column if not exists reward text not null default '' check (char_length(reward) <= 80);
+alter table {{S}}.qm_bills add column if not exists points int;
+create table if not exists {{S}}.qm_customers (
+  phone text primary key check (phone ~ '^[6-9][0-9]{9}$'),
+  points int not null default 0 check (points >= 0),
+  visits int not null default 0,
+  last_visit date,
+  created_at timestamptz not null default now()
+);
+drop function if exists {{S}}.qm_create_bill(text, text, numeric, text);
 -- Today's special: the day a dish is the special. It stops being special by itself the next day.
 alter table {{S}}.qm_items add column if not exists special_day date;
 -- Table service: QR orders are only accepted from a table that staff (cashier or manager) have opened
@@ -357,7 +374,7 @@ begin
   end if;
   return {{S}}.qm_versions() || jsonb_build_object(
     'orders', coalesce((select jsonb_agg(to_jsonb(o)) from {{S}}.qm_orders o where o.id = any(ids)), '[]'::jsonb),
-    'bills', coalesce((select jsonb_agg(to_jsonb(b)) from {{S}}.qm_bills b
+    'bills', coalesce((select jsonb_agg(to_jsonb(b) - 'phone' || jsonb_build_object('loyal', b.phone <> '')) from {{S}}.qm_bills b
                         where b.id in (select bill_id from {{S}}.qm_orders where id = any(ids))), '[]'::jsonb),
     'fb', coalesce((select jsonb_agg(order_id) from {{S}}.qm_feedback where order_id = any(ids)), '[]'::jsonb));
 end $$;
@@ -519,6 +536,7 @@ begin
     'attendance', coalesce((select jsonb_agg(to_jsonb(a)) from {{S}}.qm_attendance a where a.day >= d0 or a.at >= since), '[]'::jsonb),
     'stock', coalesce((select jsonb_agg(to_jsonb(k) order by k.name) from {{S}}.qm_stock k), '[]'::jsonb),
     'stock_log', coalesce((select jsonb_agg(to_jsonb(g) order by g.at desc) from (select * from {{S}}.qm_stock_log order by at desc limit 80) g), '[]'::jsonb),
+    'customers', coalesce((select jsonb_agg(to_jsonb(c) order by c.last_visit desc nulls last) from (select * from {{S}}.qm_customers order by last_visit desc nulls last limit 500) c), '[]'::jsonb),
     'recipes', coalesce((select jsonb_object_agg(i.id, i.recipe) from {{S}}.qm_items i where i.recipe <> '[]'::jsonb), '{}'::jsonb)) end;
 end $$;
 
@@ -569,6 +587,10 @@ begin
     upi_id = coalesce(left(btrim(d->>'upiId'), 60), upi_id),
     upi_name = coalesce(left(d->>'upiName', 60), upi_name),
     bill_footer = coalesce(left(d->>'billFooter', 120), bill_footer),
+    loyalty_on = case when d ? 'loyaltyOn' then coalesce((d->>'loyaltyOn')::boolean, loyalty_on) else loyalty_on end,
+    loyalty_goal = case when nullif(d->>'loyaltyGoal', '') is null then loyalty_goal else greatest(2, least(20, (d->>'loyaltyGoal')::int)) end,
+    loyalty_pct = case when nullif(d->>'loyaltyPct', '') is null then loyalty_pct else greatest(0, least(100, (d->>'loyaltyPct')::numeric)) end,
+    loyalty_text = coalesce(left(btrim(d->>'loyaltyText'), 60), loyalty_text),
     table_service = case when d ? 'tableService' then coalesce((d->>'tableService')::boolean, table_service) else table_service end,
     confirm_orders = case when d ? 'confirmOrders' then coalesce((d->>'confirmOrders')::boolean, confirm_orders) else confirm_orders end,
     tables = case when nullif(d->>'tables', '') is null then tables else greatest(1, least(200, (d->>'tables')::int)) end,
@@ -688,9 +710,40 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
-create or replace function {{S}}.qm_create_bill(p_pin text, p_table text, p_discount numeric, p_customer text)
+-- Loyalty is on only when the owner turned it on and the restaurant is on the Pro plan.
+create or replace function {{S}}.qm_loyal(s {{S}}.qm_settings)
+returns boolean language sql stable set search_path = '' as $$
+  select s.loyalty_on and coalesce(current_setting('envedine.plan', true), '') = 'pro';
+$$;
+create or replace function {{S}}.qm_reward_label(s {{S}}.qm_settings)
+returns text language sql immutable set search_path = '' as $$
+  select coalesce(nullif(btrim(s.loyalty_text), ''), trim(trailing '.' from trim(trailing '0' from s.loyalty_pct::text)) || '% off');
+$$;
+-- Mobile number as 10 digits ('' when empty), or null when it is not a valid Indian mobile number.
+create or replace function {{S}}.qm_phone(p text)
+returns text language sql immutable set search_path = '' as $$
+  select case when d = '' then '' when d ~ '^[6-9][0-9]{9}$' then d end
+  from (select right(regexp_replace(coalesce(p, ''), '[^0-9]', '', 'g'), 10) d) x;
+$$;
+
+-- Cashier looks up a guest's points while making the bill.
+create or replace function {{S}}.qm_customer(p_pin text, p_phone text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare err text := {{S}}.qm_pin_error('billing', p_pin); s {{S}}.qm_settings; o record; l jsonb; k text;
+declare err text := {{S}}.qm_pin_error('billing', p_pin); s {{S}}.qm_settings; ph text := {{S}}.qm_phone(p_phone); c {{S}}.qm_customers;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  select * into s from {{S}}.qm_settings where id = 1;
+  if not {{S}}.qm_loyal(s) then return jsonb_build_object('error', 'Loyalty points are not turned on.'); end if;
+  if ph is null or ph = '' then return jsonb_build_object('error', 'Please enter a 10-digit mobile number.'); end if;
+  select * into c from {{S}}.qm_customers where phone = ph;
+  return jsonb_build_object('phone', ph, 'new', c.phone is null, 'points', coalesce(c.points, 0), 'visits', coalesce(c.visits, 0),
+    'goal', s.loyalty_goal, 'unlocked', coalesce(c.points, 0) >= s.loyalty_goal, 'reward', {{S}}.qm_reward_label(s),
+    'today', c.last_visit = (now() at time zone s.tz)::date);
+end $$;
+
+create or replace function {{S}}.qm_create_bill(p_pin text, p_table text, p_discount numeric, p_customer text, p_phone text default '', p_reward boolean default false)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('billing', p_pin); s {{S}}.qm_settings; o record; l jsonb; k text; ph text := {{S}}.qm_phone(p_phone); rw text := ''; cp int;
   agg jsonb := '{}'::jsonb; pos int := 0; ids jsonb := '[]'::jsonb; sub numeric := 0; disc numeric; taxable numeric; half numeric; exact numeric; total numeric;
   b {{S}}.qm_bills; n int;
 begin
@@ -710,20 +763,29 @@ begin
     end loop;
   end loop;
   if jsonb_array_length(ids) = 0 then return jsonb_build_object('error', 'Table ' || coalesce(p_table, '') || ' has no orders to bill.'); end if;
+  if not {{S}}.qm_loyal(s) then ph := ''; p_reward := false; end if;
+  if ph is null then return jsonb_build_object('error', 'Please enter a 10-digit mobile number, or leave it empty.'); end if;
   sub := round(sub, 2);
   disc := least(sub, greatest(0, round(coalesce(p_discount, 0), 2)));
+  if coalesce(p_reward, false) then
+    select points into cp from {{S}}.qm_customers where phone = ph for update;
+    if ph = '' or coalesce(cp, 0) < s.loyalty_goal then return jsonb_build_object('error', 'No reward is unlocked for this mobile number yet.'); end if;
+    update {{S}}.qm_customers set points = points - s.loyalty_goal where phone = ph;
+    disc := least(sub, disc + round(sub * s.loyalty_pct / 100, 2));
+    rw := {{S}}.qm_reward_label(s);
+  end if;
   taxable := sub - disc;
   half := round(taxable * s.gst_rate / 200, 2);
   exact := taxable + half * 2;
   total := round(exact);
   n := s.bill_counter + 1;
   update {{S}}.qm_settings set bill_counter = n where id = 1;
-  insert into {{S}}.qm_bills (number, table_no, order_ids, lines, subtotal, discount, taxable, gst_rate, cgst, sgst, round_off, total, customer)
+  insert into {{S}}.qm_bills (number, table_no, order_ids, lines, subtotal, discount, taxable, gst_rate, cgst, sgst, round_off, total, customer, phone, reward)
   values (n, p_table, ids,
           (select coalesce(jsonb_agg(jsonb_build_object('name', v->>'name', 'price', (v->>'price')::numeric, 'qty', (v->>'qty')::int,
                     'amount', round((v->>'price')::numeric * (v->>'qty')::int, 2)) order by (v->>'pos')::int), '[]'::jsonb)
              from jsonb_each(agg) as e(key, v)),
-          sub, disc, taxable, s.gst_rate, half, half, total - exact, total, left(btrim(coalesce(p_customer, '')), 60))
+          sub, disc, taxable, s.gst_rate, half, half, total - exact, total, left(btrim(coalesce(p_customer, '')), 60), ph, rw)
   returning * into b;
   update {{S}}.qm_orders set bill_id = b.id where id in (select (x #>> '{}')::uuid from jsonb_array_elements(ids) x);
   update {{S}}.qm_calls set done = true where table_no = p_table and type = 'bill';
@@ -732,12 +794,23 @@ end $$;
 
 create or replace function {{S}}.qm_pay_bill(p_pin text, p_id uuid, p_method text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare err text := {{S}}.qm_pin_error('billing', p_pin); b {{S}}.qm_bills;
+declare err text := {{S}}.qm_pin_error('billing', p_pin); b {{S}}.qm_bills; s {{S}}.qm_settings; d date; p int;
 begin
   if err is not null then return jsonb_build_object('error', err); end if;
   if p_method not in ('UPI', 'Cash', 'Card') then return jsonb_build_object('error', 'Unknown payment method.'); end if;
   update {{S}}.qm_bills set status = 'paid', method = p_method, paid_at = now() where id = p_id and status = 'unpaid' returning * into b;
   if not found then return jsonb_build_object('error', 'This bill is already paid or cancelled.'); end if;
+  select * into s from {{S}}.qm_settings where id = 1;
+  if b.phone <> '' and {{S}}.qm_loyal(s) then
+    d := (now() at time zone s.tz)::date;
+    insert into {{S}}.qm_customers as c (phone, points, visits, last_visit) values (b.phone, 1, 1, d)
+    on conflict (phone) do update set points = c.points + (c.last_visit is distinct from d)::int,
+                                      visits = c.visits + (c.last_visit is distinct from d)::int, last_visit = d
+    returning c.points into p;
+    update {{S}}.qm_bills set points = p where id = b.id returning * into b;
+    -- Data minimisation (DPDP): forget guests who have not visited for a year.
+    delete from {{S}}.qm_customers where last_visit < d - 365;
+  end if;
   return to_jsonb(b);
 end $$;
 
@@ -763,11 +836,14 @@ end $$;
 
 create or replace function {{S}}.qm_cancel_bill(p_pin text, p_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare err text := {{S}}.qm_pin_error('manage', p_pin);
+declare err text := {{S}}.qm_pin_error('manage', p_pin); b {{S}}.qm_bills;
 begin
   if err is not null then return jsonb_build_object('error', err); end if;
-  update {{S}}.qm_bills set status = 'cancelled' where id = p_id and status = 'unpaid';
+  update {{S}}.qm_bills set status = 'cancelled' where id = p_id and status = 'unpaid' returning * into b;
   if not found then return jsonb_build_object('error', 'A paid bill cannot be cancelled.'); end if;
+  if b.reward <> '' then
+    update {{S}}.qm_customers set points = points + (select loyalty_goal from {{S}}.qm_settings where id = 1) where phone = b.phone;
+  end if;
   update {{S}}.qm_orders set bill_id = null where bill_id = p_id;
   return jsonb_build_object('ok', true);
 end $$;

@@ -29,6 +29,8 @@
   function dayKey(t) { var d = new Date(t == null ? Date.now() : t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function dayStart(t) { var d = new Date(t == null ? Date.now() : t); d.setHours(0, 0, 0, 0); return d.getTime(); }
   function emit() { listeners.slice().forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } }); }
+  // 10-digit Indian mobile number, '' when empty, null when not valid.
+  function phone10(p) { var d = String(p || '').replace(/\D/g, '').slice(-10); return !d ? '' : /^[6-9]\d{9}$/.test(d) ? d : null; }
   function promise(fn) { return new Promise(function (res) { res(fn()); }); }
   function pinStore(r, v) {
     try { if (v === undefined) return sessionStorage.getItem('qm-pin-' + r) || ''; if (v === null) sessionStorage.removeItem('qm-pin-' + r); else sessionStorage.setItem('qm-pin-' + r, v); }
@@ -66,7 +68,7 @@
       settings: {
         name: 'Midtown Cafe', tagline: 'Coffee, comfort food & more', logo: '', color: '#17171C', currency: '₹',
         address: '12 MG Road, Bhubaneswar 751001', phone: '+91 98765 43210', gstin: '21ABCDE1234F1Z5', fssai: '12345678901234',
-        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', confirmOrders: true, tableService: true
+        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', confirmOrders: true, tableService: true, loyaltyOn: true, loyaltyGoal: 3, loyaltyPct: 10, loyaltyText: ''
       },
       items: items, orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], members: demoTeam(), billCounter: 0, sample: true
     };
@@ -157,7 +159,7 @@
     ];
     return d;
   }
-  function makeBill(d, orders, discount, customer) {
+  function makeBill(d, orders, discount, customer, phone, reward) {
     var lines = {}, keys = [], sub = 0;
     orders.forEach(function (o) {
       o.items.forEach(function (l) {
@@ -173,7 +175,7 @@
     var b = { id: uid(), number: d.billCounter, table: orders[0].table, order_ids: orders.map(function (o) { return o.id; }),
               lines: keys.map(function (k) { var l = lines[k]; l.amount = r2(l.price * l.qty); return l; }),
               subtotal: sub, discount: disc, taxable: taxable, gst_rate: rate, cgst: half, sgst: half, round_off: r2(total - exact), total: total,
-              customer: String(customer || '').trim().slice(0, 60), status: 'unpaid', method: '', created_at: iso(), paid_at: null };
+              customer: String(customer || '').trim().slice(0, 60), phone: phone || '', reward: reward || '', points: null, status: 'unpaid', method: '', created_at: iso(), paid_at: null };
     orders.forEach(function (o) { o.bill_id = b.id; });
     d.bills.push(b);
     return b;
@@ -206,6 +208,8 @@
     if (!demoDb || !demoDb.settings) { demoDb = seed(); dsave(true); }
     ['expenses', 'staff', 'attendance', 'stock', 'stockLog'].forEach(function (k) { if (!demoDb[k]) demoDb[k] = []; });
     if (!demoDb.members) demoDb.members = demoTeam();
+    if (demoDb.settings.loyaltyGoal == null) Object.assign(demoDb.settings, { loyaltyOn: true, loyaltyGoal: 3, loyaltyPct: 10, loyaltyText: '' });
+    if (!demoDb.customers) demoDb.customers = {};
     if (!demoDb.openTables) {
       // Tables with guests still eating start open, so the sample looks real.
       demoDb.openTables = [];
@@ -222,7 +226,7 @@
   if (!LIVE) window.addEventListener('storage', function (e) { if (e.key === KEY || e.key === null) { demoDb = null; emit(); } });
 
   // =================================================================== LIVE DATA (Envedine server)
-  var live = { settings: null, items: [], orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], recipes: {}, team: [], openTables: [], role: '', fb: {}, sv: 0, mv: 0 };
+  var live = { settings: null, items: [], orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], recipes: {}, team: [], openTables: [], customers: [], role: '', fb: {}, sv: 0, mv: 0 };
   var track = [], pollT = null, lastSig = '', online = true;
 
   function rpc(fn, args) {
@@ -251,7 +255,7 @@
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
-             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, confirmOrders: s.confirm_orders !== false, tableService: s.table_service !== false,
+             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, confirmOrders: s.confirm_orders !== false, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
              hasManager: !!s.has_manager, hasCashier: !!s.has_cashier };
   }
   function upsert(list, rows) {
@@ -290,7 +294,7 @@
         live.feedback.sort(function (a, b) { return Date.parse(b.created_at) - Date.parse(a.created_at); });
         live.calls = (d.calls || []).map(norm);
         upsert(live.expenses, d.expenses); live.staff = d.staff || []; upsert(live.attendance, d.attendance);
-        live.stock = d.stock || []; live.stockLog = d.stock_log || []; live.recipes = d.recipes || {}; live.team = d.team || []; live.openTables = d.open_tables || [];
+        live.stock = d.stock || []; live.stockLog = d.stock_log || []; live.recipes = d.recipes || {}; live.team = d.team || []; live.openTables = d.open_tables || []; live.customers = d.customers || [];
         if (d.role && d.role !== live.role) { live.role = d.role; pinStore('who', d.role); }
         return versions(d);
       });
@@ -488,6 +492,10 @@
         if (f.gstRate != null && f.gstRate !== '') s.gstRate = Math.max(0, Math.min(28, Number(f.gstRate) || 0));
         if (f.confirmOrders != null) s.confirmOrders = !!f.confirmOrders;
         if (f.tableService != null) s.tableService = !!f.tableService;
+        if (f.loyaltyOn != null) s.loyaltyOn = !!f.loyaltyOn;
+        if (f.loyaltyGoal != null && f.loyaltyGoal !== '') s.loyaltyGoal = Math.max(2, Math.min(20, f.loyaltyGoal | 0));
+        if (f.loyaltyPct != null && f.loyaltyPct !== '') s.loyaltyPct = Math.max(0, Math.min(100, Number(f.loyaltyPct) || 0));
+        if (f.loyaltyText != null) s.loyaltyText = String(f.loyaltyText).trim().slice(0, 60);
         if (f.tables != null && f.tables !== '') s.tables = Math.max(1, Math.min(200, f.tables | 0));
         if (f.adminPin && ddb().members.some(function (m) { return m.pin === String(f.adminPin); })) fail('A team member already uses this PIN. Choose another.');
         if (f.adminPin) { s.adminPin = String(f.adminPin); pinStore(role, s.adminPin); }
@@ -531,8 +539,8 @@
         var t = list[i].sort; list[i].sort = list[j].sort; list[j].sort = t; dsave();
       });
     },
-    createBill: function (table, discount, customer) {
-      if (LIVE) return rpc('qm_create_bill', { p_pin: pin, p_table: String(table), p_discount: r2(discount), p_customer: customer || '' }).then(function (b) {
+    createBill: function (table, discount, customer, phone, useReward) {
+      if (LIVE) return rpc('qm_create_bill', { p_pin: pin, p_table: String(table), p_discount: r2(discount), p_customer: customer || '', p_phone: phone || '', p_reward: !!useReward }).then(function (b) {
         norm(b); upsert(live.bills, [b]);
         live.orders.forEach(function (o) { if (b.order_ids.indexOf(o.id) >= 0) o.bill_id = b.id; });
         live.calls = live.calls.filter(function (c) { return !(c.table === b.table && c.type === 'bill'); });
@@ -542,7 +550,16 @@
         var d = ddb();
         var os = d.orders.filter(function (o) { return o.table === String(table) && !o.bill_id && o.status !== 'rejected' && o.status !== 'pending'; });
         if (!os.length) fail('Table ' + table + ' has no orders to bill.');
-        var b = makeBill(d, os, discount, customer);
+        var L = DB.loyalty(), ph = L.on ? phone10(phone) : '', rw = '';
+        if (ph === null) fail('Please enter a 10-digit mobile number, or leave it empty.');
+        if (useReward) {
+          var c = d.customers[ph];
+          if (!ph || !c || c.points < L.goal) fail('No reward is unlocked for this mobile number yet.');
+          c.points -= L.goal; rw = L.reward;
+          var sub0 = os.reduce(function (s, o) { return s + o.subtotal; }, 0);
+          discount = Math.min(sub0, (Number(discount) || 0) + r2(sub0 * L.pct / 100));
+        }
+        var b = makeBill(d, os, discount, customer, ph, rw);
         d.calls.forEach(function (c) { if (c.table === String(table) && c.type === 'bill') c.done = true; });
         dsave(); return clone(b);
       });
@@ -552,7 +569,13 @@
       return promise(function () {
         var b = ddb().bills.find(function (x) { return x.id === id; }); if (!b) fail('Bill not found.');
         if (b.status !== 'unpaid') fail('This bill is already paid or cancelled.');
-        b.status = 'paid'; b.method = method; b.paid_at = iso(); dsave(); return clone(b);
+        b.status = 'paid'; b.method = method; b.paid_at = iso();
+        if (b.phone && DB.loyalty().on) {
+          var cs = ddb().customers, c = cs[b.phone] || (cs[b.phone] = { phone: b.phone, points: 0, visits: 0, last_visit: null, created_at: iso() }), today = dayKey();
+          if (c.last_visit !== today) { c.points++; c.visits++; c.last_visit = today; }
+          b.points = c.points;
+        }
+        dsave(); return clone(b);
       });
     },
     cancelBill: function (id) {
@@ -564,6 +587,7 @@
         var d = ddb(), b = d.bills.find(function (x) { return x.id === id; }); if (!b) fail('Bill not found.');
         if (b.status !== 'unpaid') fail('A paid bill cannot be cancelled.');
         d.orders.forEach(function (o) { if (o.bill_id === id) o.bill_id = null; });
+        if (b.reward && d.customers[b.phone]) d.customers[b.phone].points += DB.loyalty().goal;
         b.status = 'cancelled'; dsave();
       });
     },
@@ -583,6 +607,26 @@
     deleteExpense: function (id) {
       if (LIVE) return rpc('qm_delete_expense', { p_pin: pin, p_id: id }).then(function () { live.expenses = live.expenses.filter(function (e) { return e.id !== id; }); changed(); });
       return promise(function () { var d = ddb(); d.expenses = d.expenses.filter(function (e) { return e.id !== id; }); dsave(); });
+    },
+    // ------------------------------------------------------------- loyalty points (Pro plan)
+    loyalty: function () {
+      var s = DB.settings();
+      var label = (s.loyaltyText || '').trim() || (+s.loyaltyPct || 0) + '% off';
+      return { pro: !LIVE || CFG.plan === 'pro', on: (!LIVE || CFG.plan === 'pro') && !!s.loyaltyOn, goal: s.loyaltyGoal || 3, pct: +s.loyaltyPct || 0, reward: label };
+    },
+    customer: function (phone) {
+      if (LIVE) return rpc('qm_customer', { p_pin: pin, p_phone: phone || '' });
+      return promise(function () {
+        var L = DB.loyalty(), ph = phone10(phone);
+        if (!L.on) fail('Loyalty points are not turned on.');
+        if (!ph) fail('Please enter a 10-digit mobile number.');
+        var c = ddb().customers[ph];
+        return { phone: ph, new: !c, points: c ? c.points : 0, visits: c ? c.visits : 0, goal: L.goal, unlocked: !!c && c.points >= L.goal, reward: L.reward, today: !!c && c.last_visit === dayKey() };
+      });
+    },
+    customers: function () {
+      var list = LIVE ? live.customers : Object.keys(ddb().customers).map(function (k) { return ddb().customers[k]; });
+      return clone(list).sort(function (a, b) { return String(b.last_visit || '').localeCompare(String(a.last_visit || '')); });
     },
     // ------------------------------------------------------------- table service (cashier / manager)
     openTables: function () { return clone(LIVE ? live.openTables : ddb().openTables); },

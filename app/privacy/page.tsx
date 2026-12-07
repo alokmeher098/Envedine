@@ -26,12 +26,13 @@ export default function Privacy() {
             <tr><td>Subscription plan and payment references (UTR, payment ID)</td><td>Restaurant owner</td><td>Bill you for Envedine and keep tax records</td></tr>
             <tr><td>Staff names, roles, shifts, phone (optional), attendance</td><td>Restaurant staff</td><td>Attendance records the restaurant keeps</td></tr>
             <tr><td>Table number, optional first name, order note, order, feedback rating and comment</td><td>Guests</td><td>Send the order to the kitchen, show its status, make the bill</td></tr>
+            <tr><td>Mobile number, number of visits and loyalty points (only if the guest gives their number)</td><td>Guests of restaurants that use loyalty points</td><td>Count visits and give the restaurant’s loyalty reward</td></tr>
             <tr><td>Name, phone, restaurant, city, message</td><td>People who fill our contact form</td><td>Call you back about a demo</td></tr>
             <tr><td>IP address, time and type of sign-ins and important actions</td><td>Owners and staff logins</td><td>Security: detect and stop misuse (security log)</td></tr>
           </tbody>
         </table>
       </div>
-      <p>We collect only what is needed for these purposes. Guests do not need to give their name or phone number to order. We do not knowingly collect data of children: owner accounts are only for people aged 18 or older.</p>
+      <p>We collect only what is needed for these purposes. Guests do not need to give their name or phone number to order; giving a number for loyalty points is optional. We do not knowingly collect data of children: owner accounts are only for people aged 18 or older.</p>
 
       <h2 id="consent">3. Consent and how to withdraw it</h2>
       <ul>
@@ -59,6 +60,7 @@ export default function Privacy() {
       <ul>
         <li><b>Account and restaurant data:</b> while your account is active. When you delete your account, we erase it straight away.</li>
         <li><b>Guest names and order notes:</b> removed automatically {GUEST_DATA_DAYS} days after the order. Bills (without the guest’s name) stay with the restaurant for its accounts.</li>
+        <li><b>Loyalty points:</b> a guest’s mobile number and points are erased automatically 1 year after their last visit.</li>
         <li><b>Inactive accounts:</b> if an account is not used for 3 years, we will warn the owner at least 48 hours before erasing it.</li>
         <li><b>Payment and invoice records:</b> kept for as long as tax law requires (usually 8 years), without other personal data.</li>
         <li><b>Contact-form requests:</b> up to 1 year. <b>Security logs:</b> at least 1 year.</li>

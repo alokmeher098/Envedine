@@ -109,7 +109,10 @@
       (b.gst_rate ? '<div class="r-row"><span>CGST @ ' + b.gst_rate / 2 + '%</span><span>' + m(b.cgst) + '</span></div><div class="r-row"><span>SGST @ ' + b.gst_rate / 2 + '%</span><span>' + m(b.sgst) + '</span></div>' : '') +
       (b.round_off ? '<div class="r-row"><span>Round off</span><span>' + (b.round_off > 0 ? '+' : '') + b.round_off.toFixed(2) + '</span></div>' : '') +
       '<div class="r-row r-total"><span>TOTAL</span><span>' + m(b.total) + '</span></div>' +
+      (b.reward ? '<div class="r-row r-small"><span>Loyalty reward used</span><span>' + e(b.reward) + '</span></div>' : '') +
       (b.status === 'paid' ? '<div class="r-paid">PAID · ' + e(b.method) + '</div>' : '') +
+      (b.points != null && s.loyaltyGoal ? '<div class="r-small" style="margin-top:6px">⭐ Loyalty points: ' + b.points + ' of ' + s.loyaltyGoal + (b.points >= s.loyaltyGoal ? '<br>🎁 Reward unlocked for your next visit!' : '<br>' + (s.loyaltyGoal - b.points) + ' more visit' + (s.loyaltyGoal - b.points > 1 ? 's' : '') + ' to unlock your reward') + '</div>' :
+        b.status === 'unpaid' && (b.phone || b.loyal) ? '<div class="r-small" style="margin-top:6px">⭐ You earn 1 loyalty point when you pay this bill</div>' : '') +
       (upi ? '<div class="r-upi">' + UI.qrSvg(upi) + '<div class="r-small">Scan with any UPI app to pay ' + m(b.total) + '<br>' + e(s.upiId) + '</div></div>' : '') +
       (!b.gst_rate && s.gstin ? '<div class="r-small" style="margin-top:6px">Composition taxable person, not eligible to collect tax on supplies</div>' : '') +
       '<div class="r-small r-foot">' + e(s.billFooter || '') + '</div></div>';

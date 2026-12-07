@@ -55,6 +55,7 @@
   .tbl { --c: #d9d2c8; --top: #fbf8f4; --ink: var(--muted); background: transparent; border: 0; padding: 6px 4px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; border-radius: 14px; cursor: pointer; font: inherit; color: inherit; }
   .spbtn { filter: grayscale(1); opacity: .45; } .spbtn.on { filter: none; opacity: 1; background: #fff6d6; border-color: #f0c46a; }
   .sp-tag { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 800; color: #7a4d00; background: #fff1c7; padding: 2px 7px; border-radius: 6px; vertical-align: 1px; }
+  .loy { margin-top: 6px; font-size: 14px; } .loy .err { color: var(--bad, #a5281b); } .loy-on { background: #fff6d6; border: 1px solid #f0c46a; border-radius: 10px; padding: 8px 10px; }
   .tbl:hover { background: rgba(0,0,0,.03); }
   .tbl svg { width: 100%; max-width: 150px; height: auto; display: block; }
   .tbl svg .chair { fill: var(--c); }
@@ -220,20 +221,20 @@
     };
   }
 
-  var ALL_TABS = [['home', 'Dashboard'], ['live', 'Tables'], ['bills', 'Bills'], ['menu', 'Menu'], ['stock', 'Stock'], ['expenses', 'Expenses'], ['staff', 'Attendance'], ['reports', 'Monthly report'], ['feedback', 'Feedback'], ['qr', 'QR codes'], ['team', 'Team'], ['settings', 'Settings']];
+  var ALL_TABS = [['home', 'Dashboard'], ['live', 'Tables'], ['bills', 'Bills'], ['menu', 'Menu'], ['stock', 'Stock'], ['expenses', 'Expenses'], ['staff', 'Attendance'], ['reports', 'Monthly report'], ['feedback', 'Feedback'], ['loyalty', 'Loyalty'], ['qr', 'QR codes'], ['team', 'Team'], ['settings', 'Settings']];
   function boot() {
     app.innerHTML = '<div class="login"><p class="muted">Loading…</p></div>';
     DB.init('admin').then(draw, function (e) { login(e.userMessage); });
   }
   // Which tabs each login sees. The database checks every action again, so hiding is only for clarity.
-  var ACCESS = { owner: null, manager: ['live', 'bills', 'menu', 'stock', 'expenses', 'staff', 'feedback', 'qr'], cashier: ['live', 'bills'] };
+  var ACCESS = { owner: null, manager: ['live', 'bills', 'menu', 'stock', 'expenses', 'staff', 'feedback', 'loyalty', 'qr'], cashier: ['live', 'bills'] };
   var TABS = ALL_TABS, WHO_LABEL = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier' };
   // Envedine plan: Starter has no stock, expenses, staff or monthly report (the server checks this too).
   var CFG = window.QM_CONFIG || {}, STARTER = CFG.plan === 'starter', PLAN_HIDE = ['stock', 'expenses', 'staff', 'reports'];
   function draw() {
     S = DB.settings(); UI.brand(S); document.title = 'Admin · ' + S.name;
     var who = DB.who();
-    TABS = ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0); });
+    TABS = ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
     app.innerHTML = '<header><div class="wrap">' + (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '</h1>' +
       (CFG.ownerSession ? '<a href="/account">← Account</a>' : '') + '<span class="who">' + esc(who === 'owner' ? 'Owner' : (DB.whoName('admin') || WHO_LABEL[who] || who)) + '</span>' + (STARTER ? '' : '<a href="waiter.html" target="_blank">Waiter ↗</a>') + '<a href="kitchen.html" target="_blank">Kitchen ↗</a><a href="menu.html?t=1" target="_blank">Customer menu ↗</a><button id="out">Lock</button></div></header>' +
       '<nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav><main class="wrap" id="main"></main>';
@@ -270,7 +271,7 @@
     tab = t;
     if (!quiet) { history.replaceState(null, '', '#' + t); window.scrollTo(0, 0); }
     [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.tab === t); });
-    ({ home: rHome, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, team: rTeam, feedback: rFeedback, reports: rReports, qr: rQr, settings: rSettings })[t]();
+    ({ home: rHome, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, team: rTeam, feedback: rFeedback, loyalty: rLoyalty, reports: rReports, qr: rQr, settings: rSettings })[t]();
     badges();
   }
   function sampleNote() {
@@ -343,11 +344,25 @@
       html += '<div class="card" style="background:var(--bg);margin-top:12px"><b>Make the bill</b> <span class="muted">· items total ' + money(sub) + '</span>' +
         '<div class="grid2"><div><label class="l" for="disc">Discount</label><div style="display:flex;gap:6px"><input class="field" id="disc" type="number" min="0" step="1" value="0"><select class="field" id="dtype" style="width:80px"><option value="amt">' + esc(S.currency) + '</option><option value="pct">%</option></select></div></div>' +
         '<div><label class="l" for="cust">Customer name (optional)</label><input class="field" id="cust" maxlength="60"></div></div>' +
+        (DB.loyalty().on ? '<div style="margin-top:10px"><label class="l" for="lph">⭐ Customer mobile for loyalty points (optional)</label><input class="field" id="lph" type="tel" inputmode="numeric" maxlength="14" placeholder="10-digit mobile number" autocomplete="off"><div id="lst" class="loy" aria-live="polite"></div></div>' : '') +
         (s.orders.some(function (o) { return o.status !== 'served'; }) ? '<p class="muted" style="font-size:13px;margin:10px 0 0">Some food is still being cooked. You can still make the bill.</p>' : '') +
         '<button class="btn brand full" id="mkbill" data-t="' + esc(t) + '">Generate bill</button></div>';
     }
     modal(html);
     layer.dataset.table = t;
+    var lph = document.getElementById('lph');
+    if (lph) lph.oninput = function () {
+      var v = lph.value.replace(/\D/g, ''), box = document.getElementById('lst');
+      if (v.length < 10) { box.innerHTML = ''; return; }
+      DB.customer(v).then(function (c) {
+        if (lph.value.replace(/\D/g, '') !== v) return;
+        if (c.error) { box.innerHTML = '<span class="err">' + esc(c.error) + '</span>'; return; }
+        box.innerHTML = c.unlocked
+          ? '<div class="loy-on">🎁 <b>Reward unlocked: ' + esc(c.reward) + '</b> · ' + c.points + ' points<label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:700"><input type="checkbox" id="lrw" checked> Use the reward on this bill</label></div>'
+          : c.new ? '<span class="muted">New customer. They get their first point when this bill is paid.</span>'
+          : '<span>⭐ <b>' + c.points + ' of ' + c.goal + '</b> points · ' + c.visits + ' visit' + (c.visits === 1 ? '' : 's') + (c.today ? ' <span class="muted">(already got today\u2019s point)</span>' : '') + '</span>';
+      }, function (er) { box.innerHTML = '<span class="err">' + esc(er.userMessage || 'Could not check points') + '</span>'; });
+    };
   }
 
   // ---------------- bills ----------------
@@ -438,6 +453,19 @@
   }
 
   // ---------------- feedback ----------------
+  // ---------------- loyalty (Pro) ----------------
+  function rLoyalty() {
+    var L = DB.loyalty(), cs = DB.customers(), mask = function (p) { return p.slice(0, 2) + '••••' + p.slice(-4); };
+    var ready = cs.filter(function (c) { return c.points >= L.goal; }).length;
+    main().innerHTML = sampleNote() + '<div class="bar"><h2>Loyalty points</h2></div>' +
+      '<p class="muted" style="margin-top:-6px">Guests give their mobile number when you make the bill. Each paid visit gives 1 point (once a day). At <b>' + L.goal + ' points</b> they unlock <b>' + esc(L.reward) + '</b>.' + (DB.can('admin') ? ' Change this in <b>Settings</b>.' : '') + '</p>' +
+      (L.on ? '' : '<div class="card" style="background:var(--warn-soft)">Loyalty points are turned off. ' + (DB.can('admin') ? 'Turn them on in <b>Settings</b>.' : 'Ask the owner to turn them on.') + '</div>') +
+      '<div class="stats"><div class="card stat"><b>' + cs.length + '</b><span>Customers</span></div><div class="card stat"><b>' + ready + '</b><span>Reward unlocked</span></div>' +
+      '<div class="card stat"><b>' + cs.reduce(function (s, c) { return s + c.visits; }, 0) + '</b><span>Visits counted</span></div></div>' +
+      '<div class="card"><b>Customers</b>' + (cs.length ? '<table class="t"><thead><tr><th>Mobile</th><th>Points</th><th>Visits</th><th>Last visit</th></tr></thead><tbody>' +
+        cs.slice(0, 300).map(function (c) { return '<tr><td>' + esc(mask(c.phone)) + '</td><td><b>' + c.points + '</b> / ' + L.goal + (c.points >= L.goal ? ' 🎁' : '') + '</td><td>' + c.visits + '</td><td>' + esc(c.last_visit || '—') + '</td></tr>'; }).join('') + '</tbody></table>'
+        : '<p class="muted">No customers yet. Add a mobile number when you make a bill.</p>') + '</div>';
+  }
   function rFeedback() {
     var fb = DB.feedback();
     var avg = function (k) { return fb.length ? fb.reduce(function (s, f) { return s + f[k]; }, 0) / fb.length : 0; };
@@ -867,6 +895,12 @@
       '<span>Staff must confirm QR orders before the kitchen sees them. <span class="muted">Stops fake orders from someone who took a photo of the table QR code. Orders taken by waiters go straight to the kitchen.</span></span></label>' +
       '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:14px"><input type="checkbox" id="s-tsvc"' + (S.tableService !== false ? ' checked' : '') + ' style="margin-top:3px">' +
       '<span>Table service: the cashier or manager opens a table when guests sit down, and closes it when they leave. <span class="muted">QR orders from a closed table are blocked.</span></span></label></div>' +
+      (DB.loyalty().pro ? '<div class="card"><b>⭐ Loyalty points</b> <span class="muted" style="font-size:13px">Pro plan</span>' +
+        '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="s-loy"' + (S.loyaltyOn ? ' checked' : '') + ' style="margin-top:3px"><span>Give guests 1 point for each paid visit (once a day). <span class="muted">The cashier types the guest\u2019s mobile number when making the bill.</span></span></label>' +
+        '<div class="grid2" style="margin-top:8px"><div><label class="l" for="s-lgoal">Points needed for the reward</label><input class="field" id="s-lgoal" type="number" min="2" max="20" value="' + esc(S.loyaltyGoal || 3) + '"></div>' +
+        '<div><label class="l" for="s-lpct">Reward: discount %</label><input class="field" id="s-lpct" type="number" min="0" max="100" step="1" value="' + esc(S.loyaltyPct != null ? S.loyaltyPct : 10) + '"></div></div>' +
+        '<label class="l" for="s-ltxt">Reward name shown to guests (optional)</label><input class="field" id="s-ltxt" maxlength="60" placeholder="e.g. 10% off, Free dessert" value="' + esc(S.loyaltyText || '') + '"><p class="muted" style="font-size:12px;margin:4px 0 0">For a free item, set the discount to 0 and write the reward name. The cashier then gives it by hand.</p></div>'
+      : '<div class="card"><b>⭐ Loyalty points</b> <span class="muted" style="font-size:13px">Guests earn a point each visit and unlock your offer. Part of the Pro plan.</span></div>') +
       '<div class="card"><b>Owner PIN</b> <span class="muted" style="font-size:13px">Your own PIN for this page. Leave empty to keep it. Your team\u2019s logins are in the <b>Team</b> tab.</span>' +
       '<div class="grid2">' + pinField('s-apin', 'Owner', 'everything', true) + '</div></div>' +
       '<div class="err" id="serr" style="margin:0"></div><div><button class="btn brand" type="submit">Save settings</button></div></form>' +
@@ -881,8 +915,8 @@
       var v = function (id) { return document.getElementById(id).value.trim(); };
       var ap = v('s-apin'), ok = function (x) { return !x || /^\d{4,8}$/.test(x); };
       if (!ok(ap)) { document.getElementById('serr').textContent = 'PINs must be 4 to 8 digits.'; return; }
-      DB.saveSettings({ name: v('s-name'), tagline: v('s-tag'), color: v('s-color'), logo: logo, address: v('s-addr'), phone: v('s-phone'), gstin: v('s-gstin').toUpperCase(),
-        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, tableService: document.getElementById('s-tsvc').checked, adminPin: ap }).then(function (s2) {
+      DB.saveSettings(Object.assign({ name: v('s-name'), tagline: v('s-tag'), color: v('s-color'), logo: logo, address: v('s-addr'), phone: v('s-phone'), gstin: v('s-gstin').toUpperCase(),
+        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, tableService: document.getElementById('s-tsvc').checked, adminPin: ap }, document.getElementById('s-loy') ? { loyaltyOn: document.getElementById('s-loy').checked, loyaltyGoal: v('s-lgoal'), loyaltyPct: v('s-lpct'), loyaltyText: v('s-ltxt') } : {})).then(function (s2) {
         S = s2; draw(); show('settings'); UI.toast('Settings saved');
       }, function (er) { document.getElementById('serr').textContent = er.userMessage || er.message; });
     };
@@ -966,7 +1000,8 @@
       var t = d.t, sub = DB.unbilled(t).reduce(function (s, o) { return s + o.subtotal; }, 0), x = Number(document.getElementById('disc').value) || 0;
       var disc = document.getElementById('dtype').value === 'pct' ? sub * Math.min(100, x) / 100 : x;
       b.disabled = true;
-      DB.createBill(t, disc, document.getElementById('cust').value).then(function (bill) { billModal(bill.id); UI.toast('Bill created. The guest can see it on their phone.'); },
+      var lp = document.getElementById('lph'), lr = document.getElementById('lrw');
+      DB.createBill(t, disc, document.getElementById('cust').value, lp ? lp.value : '', !!(lr && lr.checked)).then(function (bill) { billModal(bill.id); UI.toast('Bill created. The guest can see it on their phone.'); },
         function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not make the bill'); });
       return;
     }
