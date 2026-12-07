@@ -379,14 +379,14 @@
     var menu = DB.menu(), cats = DB.categories();
     var own = DB.can('admin');
     main().innerHTML = '<div class="bar"><h2>Menu · ' + menu.length + ' dishes</h2>' + (own ? '<button class="btn brand" id="add">+ Add dish</button>' : '') + '</div>' +
-      '<p class="muted" style="margin-top:-6px">Use the switch when a dish runs out. Guests see it as sold out instantly. Tap ⭐ to make a dish <b>today\u2019s special</b>: it shows at the top of the guest menu until midnight.</p>' +
+      '<p class="muted" style="margin-top:-6px">Use the switch when a dish runs out. Guests see it as sold out instantly. ' + (STARTER ? '<span class="muted"> Today\u2019s special (⭐) is part of the Growth plan.</span>' : 'Tap ⭐ to make a dish <b>today\u2019s special</b>: it shows at the top of the guest menu until midnight.') + '</p>' +
       (menu.some(function (i) { return i.special; }) ? '<p style="margin:0 0 12px;font-size:14px"><b>⭐ Today\u2019s special:</b> ' + menu.filter(function (i) { return i.special; }).map(function (i) { return esc(i.name); }).join(', ') + '</p>' : '') +
       cats.map(function (c) {
         return '<div class="cat"><h3>' + esc(c) + '</h3>' + menu.filter(function (i) { return i.category === c; }).map(function (i) {
           return '<div class="row' + (i.available ? '' : ' off') + '"><div class="ph">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="">' : esc(i.emoji || '🍽️')) + '</div>' +
             '<div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + (i.bestseller ? ' <span style="color:#b7791f">★</span>' : '') + (i.special ? ' <span class="sp-tag">Today\u2019s special</span>' : '') + '</b><small>' + money(i.price) + ' · ' + i.prep + ' min' + (i.available ? '' : ' · <b style="display:inline;color:#a5281b">Sold out</b>') + '</small></div>' +
             (own ? '<button class="icon mv" data-up="' + i.id + '" aria-label="Move up">↑</button><button class="icon mv" data-down="' + i.id + '" aria-label="Move down">↓</button>' : '') +
-            '<button class="icon spbtn' + (i.special ? ' on' : '') + '" data-special="' + i.id + '" aria-pressed="' + !!i.special + '" title="Today\u2019s special" aria-label="Today\u2019s special: ' + esc(i.name) + '">⭐</button>' +
+            (STARTER ? '' : '<button class="icon spbtn' + (i.special ? ' on' : '') + '" data-special="' + i.id + '" aria-pressed="' + !!i.special + '" title="Today\u2019s special" aria-label="Today\u2019s special: ' + esc(i.name) + '">⭐</button>') +
             '<button class="switch' + (i.available ? ' on' : '') + '" data-avail="' + i.id + '" aria-label="Available"></button>' + (own ? '<button class="icon" data-edit="' + i.id + '" aria-label="Edit">✏️</button>' : '') + '</div>';
         }).join('') + '</div>';
       }).join('');

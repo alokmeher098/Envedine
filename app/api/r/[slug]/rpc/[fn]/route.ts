@@ -17,7 +17,7 @@ const ALLOWED = new Set([
   'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range',
   'qm_save_stock', 'qm_stock_move', 'qm_delete_stock', 'qm_save_member', 'qm_delete_member', 'qm_set_table', 'qm_set_special',
 ]);
-const GROWTH_ONLY = new Set(['qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range', 'qm_save_stock', 'qm_stock_move', 'qm_delete_stock']);
+const GROWTH_ONLY = new Set(['qm_set_special', 'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range', 'qm_save_stock', 'qm_stock_move', 'qm_delete_stock']);
 
 // Argument names and types of each function (the same for every restaurant).
 const argTypes = new Map<string, Record<string, string>>();

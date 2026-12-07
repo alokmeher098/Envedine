@@ -4,11 +4,11 @@ export type Billing = 'monthly' | 'yearly';
 export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number; yearly: number; popular?: boolean; lead: string; items: string[] }> = {
   starter: {
     name: 'Starter', desc: 'For cafes and small restaurants', monthly: 999, yearly: 9999, lead: 'Includes',
-    items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'GST bills with UPI QR', 'Daily sales report', 'Fake order protection: staff confirm QR orders', 'Table service: open a table when guests sit down, close it when they leave', 'Today’s special: tap ⭐ and it shows first on the menu until midnight', 'Up to 15 tables', 'Team of 3: kitchen and cashier-manager logins'],
+    items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'GST bills with UPI QR', 'Daily sales report', 'Fake order protection: staff confirm QR orders', 'Table service: open a table when guests sit down, close it when they leave', 'Up to 15 tables', 'Team of 3: kitchen and cashier-manager logins'],
   },
   growth: {
     name: 'Growth', desc: 'For busy restaurants with staff', monthly: 1999, yearly: 19999, popular: true, lead: 'Everything in Starter, plus',
-    items: ['Waiter ordering app', 'Team of 15: you choose each person’s panels (kitchen, waiter, cashier, manager)', 'Stock with recipes and low-stock alerts', 'Expenses and profit dashboard', 'Staff attendance', 'Monthly reports and Excel download', 'Unlimited tables'],
+    items: ['Waiter ordering page', 'Today’s special: tap ⭐ and it shows first on the menu until midnight', 'Team of 15: you choose each person’s panels (kitchen, waiter, cashier, manager)', 'Stock with recipes and low-stock alerts', 'Expenses and profit dashboard', 'Staff attendance', 'Monthly reports and Excel download', 'Unlimited tables'],
   },
   pro: {
     name: 'Pro', desc: 'We set it up for you, online', monthly: 2499, yearly: 24999, lead: 'Everything in Growth, plus',

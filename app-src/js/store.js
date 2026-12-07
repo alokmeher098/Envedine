@@ -325,7 +325,8 @@
       var list = clone(C().items);
       if (LIVE) list.forEach(function (i) { i.recipe = live.recipes[i.id] || []; });
       var today = dayKey();
-      list.forEach(function (i) { i.special = !!i.special_day && String(i.special_day).slice(0, 10) === today; });
+      var noSpecial = CFG.plan === 'starter'; // Today's special is part of the Growth plan
+      list.forEach(function (i) { i.special = !noSpecial && !!i.special_day && String(i.special_day).slice(0, 10) === today; });
       return list.sort(function (a, b) { return a.sort - b.sort || (a.name < b.name ? -1 : 1); }); },
     categories: function () { var c = []; DB.menu().forEach(function (i) { if (c.indexOf(i.category) < 0) c.push(i.category); }); return c; },
     order: function (id) { return clone(C().orders.find(function (o) { return o.id === id; }) || null); },
