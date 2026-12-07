@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { PLANS, inr, type PlanId } from '@/lib/plans';
+import { COMPARE, PLANS, inr, type PlanId } from '@/lib/plans';
 import { Check } from './Logo';
 
 export default function Pricing() {
@@ -18,7 +18,7 @@ export default function Pricing() {
           const p = PLANS[id];
           return (
             <div key={id} className={'plan' + (p.popular ? ' popular' : '')}>
-              <div className="plan-top"><h3>{p.name}</h3>{p.popular && <span className="badge">Most popular</span>}</div>
+              <div className="plan-top"><h3>{p.name}</h3>{p.popular && <span className="badge">Most popular</span>}{id === 'pro' && <span className="badge badge-ink">All features</span>}</div>
               <p className="muted" style={{ margin: '6px 0 0', fontSize: 15 }}>{p.desc}</p>
               <div className="price"><b>{inr(yearly ? p.yearly : p.monthly)}</b><span className="muted">{yearly ? '/ year' : '/ month'}</span></div>
               <p className="muted" style={{ margin: '0 0 20px', fontSize: 13 }}>{yearly ? `Save ${inr(p.monthly * 12 - p.yearly)} compared to monthly` : 'Billed monthly. Cancel any time.'}</p>
@@ -28,6 +28,23 @@ export default function Pricing() {
             </div>
           );
         })}
+      </div>
+      <p className="center all-note"><Check /><span>Every higher plan includes <b>all</b> the features of the plans below it. <b>Pro has everything</b> in Starter and Growth, plus more.</span></p>
+      <div className="compare">
+        <h3 className="center">Compare plans</h3>
+        <div className="compare-box" role="region" aria-label="Plan comparison" tabIndex={0}>
+          <table>
+            <thead><tr><th scope="col">Feature</th>{(Object.keys(PLANS) as PlanId[]).map((id) => <th key={id} scope="col" className={id === 'pro' ? 'pro' : ''}>{PLANS[id].name}</th>)}</tr></thead>
+            <tbody>
+              {COMPARE.map(([name, v]) => (
+                <tr key={name}>
+                  <th scope="row">{name}</th>
+                  {v.map((x, i) => <td key={i} className={i === 2 ? 'pro' : ''}>{x === true ? <span className="yes" aria-label="Included"><Check /></span> : x === false ? <span className="no" aria-label="Not included">—</span> : <b>{x}</b>}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
       <p className="center muted small" style={{ marginTop: 24 }}>Prices are per restaurant and exclude GST. Pay by UPI AutoPay, card or net banking, or by UPI QR. Guests’ UPI payments always go straight to you.</p>
     </>

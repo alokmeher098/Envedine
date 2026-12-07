@@ -11,7 +11,7 @@ export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number
     items: ['Waiter ordering page', 'Today’s special: tap ⭐ and it shows first on the menu until midnight', 'Team of 15: you choose each person’s panels (kitchen, waiter, cashier, manager)', 'Stock with recipes and low-stock alerts', 'Expenses and profit dashboard', 'Staff attendance', 'Monthly reports and Excel download', 'Unlimited tables'],
   },
   pro: {
-    name: 'Pro', desc: 'We set it up for you, online', monthly: 2499, yearly: 24999, lead: 'Everything in Growth, plus',
+    name: 'Pro', desc: 'We set it up for you, online', monthly: 2499, yearly: 24999, lead: 'Every feature in Starter and Growth, plus',
     items: ['Unlimited team members', 'Loyalty points: guests earn a point each visit by mobile number and unlock your offer', 'Send a photo of your menu — we enter it all for you', 'Setup and staff help on a video call', 'QR table card design with your logo (you print it at any shop)', 'Priority WhatsApp support'],
   },
 };
@@ -61,3 +61,30 @@ export function access(r: RestaurantRow, now = Date.now()): Access {
   if (now < end) return { ok: true, state: 'grace', plan: paid ? r.plan : 'growth', until: end, daysLeft: days(end) };
   return { ok: false, state: 'expired', plan: paid ? r.plan : 'growth', until: null, daysLeft: 0 };
 }
+
+// Plan comparison on the pricing page. true = included, false = not included, text = included with a limit.
+// Each higher plan has every feature of the plans below it.
+export const COMPARE: [string, (boolean | string)[]][] = [
+  ['QR menu with photos and ordering from the table', [true, true, true]],
+  ['Live order tracking for guests', [true, true, true]],
+  ['Kitchen screen with sound', [true, true, true]],
+  ['GST bills with UPI QR', [true, true, true]],
+  ['Daily sales report', [true, true, true]],
+  ['Customer feedback and ratings', [true, true, true]],
+  ['Fake order protection (staff confirm QR orders)', [true, true, true]],
+  ['Table service (open and close tables)', [true, true, true]],
+  ['Tables', ['Up to 15', 'Unlimited', 'Unlimited']],
+  ['Team members with their own PIN', ['3', '15', 'Unlimited']],
+  ['Waiter ordering page', [false, true, true]],
+  ['Separate cashier, waiter and manager logins', [false, true, true]],
+  ['Today’s special', [false, true, true]],
+  ['Stock with recipes and low-stock alerts', [false, true, true]],
+  ['Expenses and profit dashboard', [false, true, true]],
+  ['Staff attendance', [false, true, true]],
+  ['Monthly reports and Excel download', [false, true, true]],
+  ['Loyalty points for regular guests', [false, false, true]],
+  ['We enter your whole menu from a photo', [false, false, true]],
+  ['Setup and staff help on a video call', [false, false, true]],
+  ['QR table card design with your logo', [false, false, true]],
+  ['Priority WhatsApp support', [false, false, true]],
+];
