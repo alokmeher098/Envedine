@@ -61,8 +61,13 @@
       ['Beverages', 'Fresh Lime Soda', 'Sweet, salted or mixed', 80, true, 3, '🍋', false],
       ['Beverages', 'Cold Coffee', 'Blended with vanilla ice cream', 140, true, 5, '🧋', true]
     ];
+    // Dishes that also come as a half plate: [half price, full quantity, half quantity]
+    var HALF = { 'Paneer Tikka': [160, '8 pcs · 250 g', '4 pcs · 125 g'], 'Chicken 65': [150, '10 pcs · 300 g', '5 pcs · 150 g'], 'Butter Chicken': [200, '6 pcs · 450 g', '3 pcs · 250 g'],
+                 'Chicken Dum Biryani': [190, '750 g', '400 g'], 'Veg Biryani': [160, '750 g', '400 g'] };
     var items = M.map(function (r, i) {
-      return { id: uid(), category: r[0], name: r[1], description: r[2], price: r[3], veg: r[4], prep: r[5], emoji: r[6], bestseller: r[7], photo: '', available: true, sort: i };
+      var H = HALF[r[1]];
+      return { id: uid(), category: r[0], name: r[1], description: r[2], price: r[3], veg: r[4], prep: r[5], emoji: r[6], bestseller: r[7], photo: '', available: true, sort: i,
+               half_price: H ? H[0] : null, full_qty: H ? H[1] : '', half_qty: H ? H[2] : '' };
     });
     var d = {
       settings: {
@@ -188,7 +193,7 @@
       var it = d.items.find(function (i) { return i.id === l.id; });
       ((it && it.recipe) || []).forEach(function (r) {
         var k = d.stock.find(function (x) { return x.id === r.s; }); if (!k) return;
-        var amt = Math.round(r.q * l.qty * 1000) / 1000;
+        var amt = Math.round(r.q * l.qty * (l.half ? 0.5 : 1) * 1000) / 1000;
         k.qty = Math.round((k.qty - amt) * 1000) / 1000; k.updated_at = iso();
         d.stockLog.push({ id: uid(), stock_id: k.id, change: -amt, qty_after: k.qty, kind: 'sale', note: 'Order #' + o.number + ' · ' + l.qty + ' × ' + l.name, at: iso() });
       });
@@ -402,7 +407,7 @@
 
     // ------------------------------------------------------------- guest actions
     placeOrder: function (table, cart, note, name) {
-      if (LIVE) return rpc('qm_place_order', { p_table: String(table || ''), p_items: cart.map(function (c) { return { id: c.id, qty: c.qty }; }), p_note: note || '', p_name: name || '', p_pin: pin || '' })
+      if (LIVE) return rpc('qm_place_order', { p_table: String(table || ''), p_items: cart.map(function (c) { return c.half ? { id: c.id, qty: c.qty, half: true } : { id: c.id, qty: c.qty }; }), p_note: note || '', p_name: name || '', p_pin: pin || '' })
         .then(function (o) { norm(o); upsert(live.orders, [o]); if (track.indexOf(o.id) < 0) track.unshift(o.id); changed(); return clone(o); });
       return promise(function () {
         var d = ddb();
@@ -417,7 +422,10 @@
           var it = d.items.find(function (i) { return i.id === c.id; });
           if (!it || !it.available) fail((it ? it.name : 'A dish') + ' has just sold out. Please remove it from your cart.');
           var q = Math.max(1, Math.min(50, c.qty | 0));
-          lines.push({ id: it.id, name: it.name, price: it.price, qty: q, veg: it.veg, prep: it.prep }); sub += it.price * q;
+          if (c.half) {
+            if (it.half_price == null) fail(it.name + ' is not available as a half plate any more. Please update your cart.');
+            lines.push({ id: it.id, name: it.name + ' (Half)', price: it.half_price, qty: q, veg: it.veg, prep: it.prep, half: true }); sub += it.half_price * q;
+          } else { lines.push({ id: it.id, name: it.name, price: it.price, qty: q, veg: it.veg, prep: it.prep }); sub += it.price * q; }
         });
         var t0 = dayStart();
         var num = d.orders.filter(function (o) { return Date.parse(o.created_at) >= t0; }).reduce(function (m, o) { return Math.max(m, o.number); }, 0) + 1;
@@ -508,10 +516,13 @@
         var d = ddb(), ex = it.id && d.items.find(function (i) { return i.id === it.id; });
         var c = { name: String(it.name || '').trim().slice(0, 80), description: String(it.description || '').trim().slice(0, 300), category: String(it.category || '').trim().slice(0, 40) || 'Menu',
                   price: Math.max(0, r2(it.price)), veg: !!it.veg, bestseller: !!it.bestseller, prep: Math.max(1, Math.min(120, it.prep | 0 || 10)),
-                  emoji: String(it.emoji || '').slice(0, 8), photo: it.photo || '', available: it.available !== false };
+                  emoji: String(it.emoji || '').slice(0, 8), photo: it.photo || '', available: it.available !== false,
+                  half_price: it.half_price === '' || it.half_price == null ? null : Math.max(0, r2(it.half_price)),
+                  full_qty: String(it.full_qty || '').trim().slice(0, 30), half_qty: String(it.half_qty || '').trim().slice(0, 30) };
         if (it.recipe) c.recipe = it.recipe.filter(function (r) { return r.q > 0 && d.stock.some(function (k) { return k.id === r.s; }); }).slice(0, 20).map(function (r) { return { s: r.s, q: Math.round(r.q * 1000) / 1000 }; });
         if (!c.name) fail('Please give the dish a name.');
         if (it.price === '' || it.price == null || !(Number(it.price) >= 0)) fail('Please enter a price.');
+        if (c.half_price != null && c.half_price >= c.price) fail('The half plate price must be less than the full plate price.');
         if (ex) Object.assign(ex, c);
         else { ex = Object.assign({ id: uid(), sort: d.items.reduce(function (m, i) { return Math.max(m, i.sort); }, 0) + 1 }, c); d.items.push(ex); }
         dsave(); return clone(ex);

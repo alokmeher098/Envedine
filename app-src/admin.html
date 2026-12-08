@@ -400,7 +400,7 @@
       cats.map(function (c) {
         return '<div class="cat"><h3>' + esc(c) + '</h3>' + menu.filter(function (i) { return i.category === c; }).map(function (i) {
           return '<div class="row' + (i.available ? '' : ' off') + '"><div class="ph">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="">' : esc(i.emoji || '🍽️')) + '</div>' +
-            '<div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + (i.bestseller ? ' <span style="color:#b7791f">★</span>' : '') + (i.special ? ' <span class="sp-tag">Today\u2019s special</span>' : '') + '</b><small>' + money(i.price) + ' · ' + i.prep + ' min' + (i.available ? '' : ' · <b style="display:inline;color:#a5281b">Sold out</b>') + '</small></div>' +
+            '<div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + (i.bestseller ? ' <span style="color:#b7791f">★</span>' : '') + (i.special ? ' <span class="sp-tag">Today\u2019s special</span>' : '') + '</b><small>' + (i.half_price != null ? 'Full ' + money(i.price) + ' · Half ' + money(i.half_price) : money(i.price)) + ' · ' + i.prep + ' min' + (i.available ? '' : ' · <b style="display:inline;color:#a5281b">Sold out</b>') + '</small></div>' +
             (own ? '<button class="icon mv" data-up="' + i.id + '" aria-label="Move up">↑</button><button class="icon mv" data-down="' + i.id + '" aria-label="Move down">↓</button>' : '') +
             (STARTER ? '' : '<button class="icon spbtn' + (i.special ? ' on' : '') + '" data-special="' + i.id + '" aria-pressed="' + !!i.special + '" title="Today\u2019s special" aria-label="Today\u2019s special: ' + esc(i.name) + '">⭐</button>') +
             '<button class="switch' + (i.available ? ' on' : '') + '" data-avail="' + i.id + '" aria-label="Available"></button>' + (own ? '<button class="icon" data-edit="' + i.id + '" aria-label="Edit">✏️</button>' : '') + '</div>';
@@ -415,16 +415,22 @@
     modal('<form id="itf"><div class="bar"><h2>' + (it.id ? 'Edit dish' : 'New dish') + '</h2><button type="button" class="icon" data-close="1" aria-label="Close">×</button></div>' +
       '<div class="photo"><div class="ph" id="iph"></div><div><label class="btn line sm" for="i-file" style="cursor:pointer">📷 Upload photo</label><input id="i-file" type="file" accept="image/*" hidden> <button type="button" class="btn line sm" id="i-rm">Remove</button><div class="muted" style="font-size:12px;margin-top:6px">Square or landscape photo works best.</div></div></div>' +
       '<label class="l" for="i-name">Dish name</label><input class="field" id="i-name" required maxlength="80" value="' + esc(it.name) + '">' +
-      '<div class="grid3"><div><label class="l" for="i-price">Price (' + esc(S.currency) + ')</label><input class="field" id="i-price" type="number" min="0" step="0.5" required value="' + esc(it.price) + '"></div>' +
+      '<div class="grid3"><div><label class="l" for="i-price">Price, full plate (' + esc(S.currency) + ')</label><input class="field" id="i-price" type="number" min="0" step="0.5" required value="' + esc(it.price) + '"></div>' +
       '<div><label class="l" for="i-cat">Category</label><input class="field" id="i-cat" list="catl" maxlength="40" value="' + esc(it.category) + '"><datalist id="catl">' + cats.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></div>' +
       '<div><label class="l" for="i-prep">Cooking time (min)</label><input class="field" id="i-prep" type="number" min="1" max="120" value="' + esc(it.prep) + '"></div></div>' +
+      '<div class="grid2"><div><label class="l" for="i-fqty">Quantity, full plate <span style="font-weight:500">· pieces and grams, optional</span></label><input class="field" id="i-fqty" maxlength="30" placeholder="e.g. 8 pcs · 500 g" value="' + esc(it.full_qty || '') + '"></div></div>' +
+      '<label class="check"><input type="checkbox" id="i-half"' + (it.half_price != null ? ' checked' : '') + '>Also sold as a <b>half plate</b></label>' +
+      '<div class="grid2" id="i-hbox"' + (it.half_price != null ? '' : ' hidden') + '><div><label class="l" for="i-hprice">Price, half plate (' + esc(S.currency) + ')</label><input class="field" id="i-hprice" type="number" min="0" step="0.5" value="' + esc(it.half_price != null ? it.half_price : '') + '"></div>' +
+      '<div><label class="l" for="i-hqty">Quantity, half plate <span style="font-weight:500">· pieces and grams</span></label><input class="field" id="i-hqty" maxlength="30" placeholder="e.g. 4 pcs · 250 g" value="' + esc(it.half_qty || '') + '"></div></div>' +
       '<label class="l" for="i-desc">Description</label><textarea class="field" id="i-desc" rows="2" maxlength="300">' + esc(it.description) + '</textarea>' +
       '<label class="l" for="i-emoji">Emoji when there is no photo</label><input class="field" id="i-emoji" maxlength="8" value="' + esc(it.emoji) + '" placeholder="🍛" style="width:100px">' +
-      '<label class="l">Uses from stock (per plate) <span style="font-weight:500">· stock goes down by itself when the kitchen accepts the order</span></label>' + recipeRows(it.recipe || []) +
+      '<label class="l">Uses from stock (per full plate) <span style="font-weight:500">· stock goes down by itself when the kitchen accepts the order. A half plate uses half.</span></label>' + recipeRows(it.recipe || []) +
       '<label class="check"><input type="checkbox" id="i-veg"' + (it.veg ? ' checked' : '') + '><span class="mark veg"></span>Vegetarian</label>' +
       '<label class="check"><input type="checkbox" id="i-best"' + (it.bestseller ? ' checked' : '') + '>Show "Bestseller" tag</label>' +
       '<label class="check"><input type="checkbox" id="i-av"' + (it.available ? ' checked' : '') + '>Available now</label>' +
       '<div class="err" id="ierr"></div><div style="display:flex;gap:10px">' + (it.id ? '<button type="button" class="btn line danger" id="i-del">Delete</button>' : '') + '<span style="flex:1"></span><button type="submit" class="btn brand">Save dish</button></div></form>');
+    var hc = document.getElementById('i-half');
+    hc.onchange = function () { document.getElementById('i-hbox').hidden = !hc.checked; if (hc.checked) document.getElementById('i-hprice').focus(); };
     var ra = document.getElementById('rcp-add');
     if (ra) ra.onclick = function () { document.getElementById('rcp').insertAdjacentHTML('beforeend', recipeRow(DB.stock())); };
     var rc = document.getElementById('rcp');
@@ -444,8 +450,11 @@
     document.getElementById('itf').onsubmit = function (e) {
       e.preventDefault();
       var v = function (id) { return document.getElementById(id).value; };
+      var half = document.getElementById('i-half').checked;
+      if (half && v('i-hprice') === '') { document.getElementById('ierr').textContent = 'Please enter the half plate price, or untick half plate.'; return; }
       var btn = e.submitter || document.querySelector('#itf [type=submit]'); btn.disabled = true;
       DB.saveItem({ id: it.id, name: v('i-name'), price: v('i-price'), category: v('i-cat'), prep: v('i-prep'), description: v('i-desc'), emoji: v('i-emoji'), photo: photo,
+        half_price: half ? v('i-hprice') : '', full_qty: v('i-fqty'), half_qty: half ? v('i-hqty') : '',
         recipe: document.getElementById('rcp') ? readRecipe() : undefined, veg: document.getElementById('i-veg').checked, bestseller: document.getElementById('i-best').checked, available: document.getElementById('i-av').checked }).then(function () {
         closeModal(); rMenu(); UI.toast('Saved');
       }, function (er) { btn.disabled = false; document.getElementById('ierr').textContent = er.userMessage || er.message; });

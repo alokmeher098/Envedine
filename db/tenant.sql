@@ -142,6 +142,13 @@ create table if not exists {{S}}.qm_customers (
 drop function if exists {{S}}.qm_create_bill(text, text, numeric, text);
 -- Today's special: the day a dish is the special. It stops being special by itself the next day.
 alter table {{S}}.qm_items add column if not exists special_day date;
+-- Half plate: null = this dish has no half plate.
+alter table {{S}}.qm_items add column if not exists half_price numeric(10,2) check (half_price is null or half_price >= 0);
+-- Quantity of each plate, shown to guests, e.g. "8 pcs" / "4 pcs" or "500 ml" / "250 ml".
+alter table {{S}}.qm_items add column if not exists full_qty text not null default '' check (char_length(full_qty) <= 30);
+alter table {{S}}.qm_items add column if not exists half_qty text not null default '' check (char_length(half_qty) <= 30);
+alter table {{S}}.qm_items drop constraint if exists qm_items_full_qty_check, drop constraint if exists qm_items_half_qty_check;
+alter table {{S}}.qm_items add constraint qm_items_full_qty_check check (char_length(full_qty) <= 30), add constraint qm_items_half_qty_check check (char_length(half_qty) <= 30);
 -- Table service: QR orders are only accepted from a table that staff (cashier or manager) have opened
 -- because guests sat down there. When the guests leave, staff close it again.
 alter table {{S}}.qm_settings add column if not exists table_service boolean not null default true;
@@ -346,8 +353,16 @@ begin
       return jsonb_build_object('error', coalesce(it.name, 'A dish') || ' has just sold out. Please remove it from your cart.');
     end if;
     q := greatest(1, least(50, coalesce((e->>'qty')::int, 1)));
-    lines := lines || jsonb_build_object('id', it.id, 'name', it.name, 'price', it.price, 'qty', q, 'veg', it.veg, 'prep', it.prep);
-    sub := sub + it.price * q;
+    if coalesce((e->>'half')::boolean, false) then
+      if it.half_price is null then
+        return jsonb_build_object('error', it.name || ' is not available as a half plate any more. Please update your cart.');
+      end if;
+      lines := lines || jsonb_build_object('id', it.id, 'name', it.name || ' (Half)', 'price', it.half_price, 'qty', q, 'veg', it.veg, 'prep', it.prep, 'half', true);
+      sub := sub + it.half_price * q;
+    else
+      lines := lines || jsonb_build_object('id', it.id, 'name', it.name, 'price', it.price, 'qty', q, 'veg', it.veg, 'prep', it.prep);
+      sub := sub + it.price * q;
+    end if;
   end loop;
   perform pg_advisory_xact_lock(hashtext('{{S}}.qm_order_number'));
   select coalesce(max(number), 0) + 1 into num from {{S}}.qm_orders
@@ -358,7 +373,7 @@ begin
   values (num, p_table, left(coalesce(p_name, ''), 40), left(coalesce(p_note, ''), 300), lines, sub, st)
   returning * into o;
   return to_jsonb(o);
-exception when invalid_text_representation then
+exception when invalid_text_representation or invalid_parameter_value then
   return jsonb_build_object('error', 'Your cart has a dish that no longer exists. Please refresh the menu.');
 end $$;
 
@@ -447,7 +462,7 @@ begin
     if rec is null or jsonb_typeof(rec) <> 'array' then continue; end if;
     for r in select * from jsonb_array_elements(rec) loop
       begin
-        amt := round((r->>'q')::numeric * (l->>'qty')::int, 3);
+        amt := round((r->>'q')::numeric * (l->>'qty')::int * case when coalesce((l->>'half')::boolean, false) then 0.5 else 1 end, 3);
         update {{S}}.qm_stock set qty = qty - amt, updated_at = now() where id = (r->>'s')::uuid returning * into st;
         if found and amt <> 0 then
           insert into {{S}}.qm_stock_log (stock_id, change, qty_after, kind, note)
@@ -626,12 +641,14 @@ end $$;
 create or replace function {{S}}.qm_save_item(p_pin text, p_item jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare err text := {{S}}.qm_pin_error('admin', p_pin); it {{S}}.qm_items; d jsonb := coalesce(p_item, '{}'::jsonb);
-  nm text := btrim(left(coalesce(d->>'name', ''), 80)); pr numeric;
+  nm text := btrim(left(coalesce(d->>'name', ''), 80)); pr numeric; hp numeric;
 begin
   if err is not null then return jsonb_build_object('error', err); end if;
   if nm = '' then return jsonb_build_object('error', 'Please give the dish a name.'); end if;
   pr := nullif(d->>'price', '')::numeric;
   if pr is null or pr < 0 then return jsonb_build_object('error', 'Please enter a price.'); end if;
+  hp := nullif(btrim(coalesce(d->>'half_price', '')), '')::numeric;
+  if hp is not null and (hp < 0 or hp >= pr) then return jsonb_build_object('error', 'The half plate price must be less than the full plate price.'); end if;
   if char_length(coalesce(d->>'photo', '')) > 400000 then return jsonb_build_object('error', 'That photo is too large. Please choose a smaller one.'); end if;
   if nullif(d->>'id', '') is not null and exists (select 1 from {{S}}.qm_items where id = (d->>'id')::uuid) then
     update {{S}}.qm_items set name = nm, description = left(btrim(coalesce(d->>'description', '')), 300),
@@ -639,14 +656,18 @@ begin
       veg = coalesce((d->>'veg')::boolean, true), bestseller = coalesce((d->>'bestseller')::boolean, false),
       available = coalesce((d->>'available')::boolean, true), prep = greatest(1, least(120, coalesce(nullif(d->>'prep', '')::int, 10))),
       emoji = left(coalesce(d->>'emoji', ''), 8), photo = {{S}}.qm_img(d->>'photo'),
-      recipe = case when d ? 'recipe' then {{S}}.qm_clean_recipe(d->'recipe') else recipe end
+      recipe = case when d ? 'recipe' then {{S}}.qm_clean_recipe(d->'recipe') else recipe end,
+      half_price = case when d ? 'half_price' then round(hp, 2) else half_price end,
+      full_qty = case when d ? 'full_qty' then btrim(left(coalesce(d->>'full_qty', ''), 30)) else full_qty end,
+      half_qty = case when d ? 'half_qty' then btrim(left(coalesce(d->>'half_qty', ''), 30)) else half_qty end
     where id = (d->>'id')::uuid returning * into it;
   else
-    insert into {{S}}.qm_items (name, description, category, price, veg, bestseller, available, prep, emoji, photo, sort, recipe)
+    insert into {{S}}.qm_items (name, description, category, price, veg, bestseller, available, prep, emoji, photo, sort, recipe, half_price, full_qty, half_qty)
     values (nm, left(btrim(coalesce(d->>'description', '')), 300), coalesce(nullif(btrim(left(d->>'category', 40)), ''), 'Menu'), round(pr, 2),
             coalesce((d->>'veg')::boolean, true), coalesce((d->>'bestseller')::boolean, false), coalesce((d->>'available')::boolean, true),
             greatest(1, least(120, coalesce(nullif(d->>'prep', '')::int, 10))), left(coalesce(d->>'emoji', ''), 8), {{S}}.qm_img(d->>'photo'),
-            coalesce((select max(sort) + 1 from {{S}}.qm_items), 0), {{S}}.qm_clean_recipe(d->'recipe'))
+            coalesce((select max(sort) + 1 from {{S}}.qm_items), 0), {{S}}.qm_clean_recipe(d->'recipe'), round(hp, 2),
+            btrim(left(coalesce(d->>'full_qty', ''), 30)), btrim(left(coalesce(d->>'half_qty', ''), 30)))
     returning * into it;
   end if;
   update {{S}}.qm_settings set menu_version = menu_version + 1 where id = 1;

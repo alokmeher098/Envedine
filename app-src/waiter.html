@@ -157,19 +157,29 @@
   }
   function drawItems() {
     var list = DB.menu().filter(function (i) { return (!cat || i.category === cat) && (!q || i.name.toLowerCase().indexOf(q) >= 0); });
-    document.getElementById('items').innerHTML = list.length ? list.map(function (i) {
-      var n = cart[i.id] || 0;
-      return '<div class="item' + (i.available ? '' : ' off') + '"><div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + '</b><small>' + money(i.price) + (i.available ? '' : ' · Sold out') + '</small></div>' +
-        (!i.available ? '' : n ? '<div class="qty"><button data-dec="' + i.id + '" aria-label="Less">−</button><span>' + n + '</span><button data-inc="' + i.id + '" aria-label="More">+</button></div>' : '<button class="add" data-inc="' + i.id + '">ADD</button>') + '</div>';
+    // A dish with a half plate shows two rows: full and half. Cart keys: id (full) or id + ':h' (half).
+    var rows = [];
+    list.forEach(function (i) {
+      rows.push({ i: i, k: i.id, name: i.name + (i.half_price != null ? ' (Full)' : ''), price: i.price, qn: i.full_qty });
+      if (i.half_price != null) rows.push({ i: i, k: i.id + ':h', name: i.name + ' (Half)', price: Number(i.half_price), qn: i.half_qty });
+    });
+    document.getElementById('items').innerHTML = rows.length ? rows.map(function (r) {
+      var i = r.i, n = cart[r.k] || 0;
+      return '<div class="item' + (i.available ? '' : ' off') + '"><div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(r.name) + '</b><small>' + money(r.price) + (r.qn ? ' · ' + esc(r.qn) : '') + (i.available ? '' : ' · Sold out') + '</small></div>' +
+        (!i.available ? '' : n ? '<div class="qty"><button data-dec="' + r.k + '" aria-label="Less">−</button><span>' + n + '</span><button data-inc="' + r.k + '" aria-label="More">+</button></div>' : '<button class="add" data-inc="' + r.k + '" aria-label="Add ' + esc(r.name) + '">ADD</button>') + '</div>';
     }).join('') : '<div class="empty">No dish found</div>';
   }
   function cartLines() {
     var menu = DB.menu();
-    return Object.keys(cart).map(function (id) { var it = menu.find(function (i) { return i.id === id; }); return it && it.available ? { it: it, qty: cart[id] } : null; }).filter(Boolean);
+    return Object.keys(cart).map(function (k) {
+      var id = k.split(':')[0], half = /:h$/.test(k), it = menu.find(function (i) { return i.id === id; });
+      if (!it || !it.available || (half && it.half_price == null)) return null;
+      return { it: it, key: k, half: half, qty: cart[k], price: half ? Number(it.half_price) : it.price, name: it.name + (half ? ' (Half)' : '') };
+    }).filter(Boolean);
   }
   function drawBar() {
     var bar = document.getElementById('bar'); if (!bar) return;
-    var ls = cartLines(), n = ls.reduce(function (s, l) { return s + l.qty; }, 0), tot = ls.reduce(function (s, l) { return s + l.qty * l.it.price; }, 0);
+    var ls = cartLines(), n = ls.reduce(function (s, l) { return s + l.qty; }, 0), tot = ls.reduce(function (s, l) { return s + l.qty * l.price; }, 0);
     bar.innerHTML = tab === 'order' && n ? '<div class="bar"><div class="in"><div class="sum">' + (table ? 'Table ' + esc(table) : '<span style="color:#a5281b;font-weight:800">Choose a table</span>') + '<b>' + n + ' item' + (n > 1 ? 's' : '') + ' · ' + money(tot) + '</b></div>' +
       '<button class="btn" id="review">Review →</button></div></div>' : '';
   }
@@ -177,15 +187,15 @@
     var ls = cartLines();
     if (!table) { UI.toast('Choose the table first'); window.scrollTo(0, 0); return; }
     layer.innerHTML = '<div class="scrim" data-close="1"></div><div class="sheet"><div class="in"><h2>Table ' + esc(table) + '</h2>' +
-      ls.map(function (l) { return '<div class="line"><span class="nm"><span class="mark ' + (l.it.veg ? 'veg' : 'non') + '"></span>' + esc(l.it.name) + '</span><div class="qty"><button data-dec="' + l.it.id + '">−</button><span>' + l.qty + '</span><button data-inc="' + l.it.id + '">+</button></div><b style="min-width:64px;text-align:right">' + money(l.qty * l.it.price) + '</b></div>'; }).join('') +
+      ls.map(function (l) { return '<div class="line"><span class="nm"><span class="mark ' + (l.it.veg ? 'veg' : 'non') + '"></span>' + esc(l.name) + '</span><div class="qty"><button data-dec="' + l.key + '" aria-label="Less">−</button><span>' + l.qty + '</span><button data-inc="' + l.key + '" aria-label="More">+</button></div><b style="min-width:64px;text-align:right">' + money(l.qty * l.price) + '</b></div>'; }).join('') +
       '<textarea id="note" rows="2" maxlength="300" placeholder="Note for the kitchen (less spicy, no onion…)">' + esc(review.note || '') + '</textarea>' +
-      '<div style="display:flex;gap:10px;margin-top:12px"><button class="btn line" data-close="1">Back</button><button class="btn ok" id="send" style="flex:1">Send to kitchen · ' + money(ls.reduce(function (s, l) { return s + l.qty * l.it.price; }, 0)) + '</button></div></div></div>';
+      '<div style="display:flex;gap:10px;margin-top:12px"><button class="btn line" data-close="1">Back</button><button class="btn ok" id="send" style="flex:1">Send to kitchen · ' + money(ls.reduce(function (s, l) { return s + l.qty * l.price; }, 0)) + '</button></div></div></div>';
   }
   function send(btn) {
     var ls = cartLines(); if (!ls.length) return;
     btn.disabled = true; btn.textContent = 'Sending…';
     review.note = document.getElementById('note').value;
-    DB.placeOrder(table, ls.map(function (l) { return { id: l.it.id, qty: l.qty }; }), review.note, 'Waiter').then(function (o) {
+    DB.placeOrder(table, ls.map(function (l) { return { id: l.it.id, qty: l.qty, half: l.half }; }), review.note, 'Waiter').then(function (o) {
       layer.innerHTML = ''; cart = {}; review.note = ''; UI.toast('✓ Sent to kitchen · Table ' + o.table + ' · Order #' + o.number); table = ''; q = ''; drawOrder(); drawBar(); window.scrollTo(0, 0);
     }, function (er) { btn.disabled = false; btn.textContent = 'Send to kitchen'; UI.toast(er.userMessage || 'Could not send. Try again.'); });
   }

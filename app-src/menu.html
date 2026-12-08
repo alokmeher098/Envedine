@@ -47,9 +47,18 @@
   section h2 { font-size: 18px; margin: 26px 0 6px; }
   .item { display: flex; gap: 14px; padding: 16px 0 20px; border-bottom: 1px solid var(--line); }
   .item:last-child { border-bottom: 0; }
-  .item .info { flex: 1; }
+  .item .info { flex: 1; min-width: 0; }
+  .item.two { flex-wrap: wrap; }
   .item h3 { margin: 4px 0 2px; font-size: 16px; }
   .item .price { font-weight: 800; }
+  .item .price .qn { font-weight: 500; color: var(--muted); }
+  .sizes { flex: 1 0 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+  .size { padding: 8px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,.7); }
+  .size { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+  .size .sz { flex: 1; min-width: 0; } .size .sz small { color: var(--muted); }
+  .size .sp { min-width: 56px; text-align: right; }
+  .addbtn.sm, .stepper.sm { position: static; transform: none; height: 36px; flex: none; }
+  .addbtn.sm { min-width: 76px; } .stepper.sm { min-width: 92px; justify-content: space-between; }
   .item .desc { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
   .item .meta { color: var(--muted); font-size: 12px; margin-top: 6px; }
   .spec { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 800; color: #7a4d00; background: #fff1c7; padding: 2px 7px; border-radius: 6px; vertical-align: 1px; }
@@ -176,13 +185,19 @@
   function addMine(o) { var m = mine(); m.unshift({ id: o.id, at: Date.now(), n: o.number }); UI.local(MINE, m.slice(0, 20)); }
   function saveCart() { UI.local(CART_KEY, cart); }
   function item(id) { return menu.find(function (i) { return i.id === id; }); }
+  // Cart keys: the dish id for a full plate, id + ':h' for a half plate.
+  function kId(k) { return k.split(':')[0]; }
+  function kHalf(k) { return /:h$/.test(k); }
+  function kItem(k) { var it = item(kId(k)); return it && (!kHalf(k) || it.half_price != null) ? it : null; }
+  function kPrice(k) { var it = kItem(k); return it ? (kHalf(k) ? Number(it.half_price) : it.price) : 0; }
+  function kName(k) { var it = kItem(k); return it ? it.name + (kHalf(k) ? ' (Half)' : '') : ''; }
 
   app.innerHTML = '<div class="empty" style="padding-top:120px">Loading the menu…</div>';
   DB.init('guest', { track: (UI.local(MINE) || []).map(function (m) { return m.id; }) }).then(function () {
     S = DB.settings(); menu = DB.menu();
     UI.brand(S);
     document.title = S.name + ' · Menu';
-    Object.keys(cart).forEach(function (id) { if (!item(id)) delete cart[id]; });
+    Object.keys(cart).forEach(function (k) { if (!kItem(k)) delete cart[k]; });
     DB.onChange(function () {
       S = DB.settings(); menu = DB.menu(); UI.brand(S);
       if (current) refreshTracker(); else if (!layer.innerHTML) renderMenu(true); else renderDock();
@@ -208,7 +223,7 @@
     return (i.name + ' ' + i.description + ' ' + i.category).toLowerCase().indexOf(query.toLowerCase()) >= 0;
   }
   function count() { return Object.keys(cart).reduce(function (s, k) { return s + cart[k]; }, 0); }
-  function subtotal() { return Object.keys(cart).reduce(function (s, k) { var it = item(k); return s + (it ? it.price * cart[k] : 0); }, 0); }
+  function subtotal() { return Object.keys(cart).reduce(function (s, k) { return s + kPrice(k) * cart[k]; }, 0); }
 
   function renderMenu(keep) {
     var y = window.scrollY, active = mine();
@@ -254,21 +269,30 @@
       '<div>Your order, table number and optional name are used only to serve you and make your bill. Names and notes are deleted after 90 days.' + priv + '</div>' +
       (DB.live ? '<div style="margin-top:6px">Powered by Envedine</div>' : '') + '</footer>';
   }
+  function sizeCtl(i, k, label) {
+    var q = cart[k] || 0;
+    return q ? '<div class="stepper sm"><button data-dec="' + k + '" aria-label="Remove one ' + label + '">−</button><span>' + q + '</span><button data-inc="' + k + '" aria-label="Add one ' + label + '">+</button></div>' :
+      '<button class="addbtn sm" data-inc="' + k + '" aria-label="Add ' + label + '">ADD</button>';
+  }
   function itemHtml(i, pre) {
-    var q = cart[i.id] || 0;
-    var ctl = !i.available ? '<button class="addbtn" disabled>SOLD OUT</button>' :
+    var q = cart[i.id] || 0, two = i.half_price != null;
+    var sizes = two ? '<div class="sizes">' + [[i.id, 'Full', i.price, i.full_qty], [i.id + ':h', 'Half', i.half_price, i.half_qty]].map(function (z) {
+      return '<div class="size"><span class="sz"><b>' + z[1] + '</b>' + (z[3] ? ' <small>' + esc(z[3]) + '</small>' : '') + '</span><b class="sp">' + money(z[2]) + '</b>' +
+        (i.available ? sizeCtl(i, z[0], z[1].toLowerCase() + ' plate of ' + esc(i.name)) : '') + '</div>';
+    }).join('') + '</div>' : '';
+    var ctl = !i.available ? '<button class="addbtn" disabled>SOLD OUT</button>' : two ? '' :
       q ? '<div class="stepper"><button data-dec="' + i.id + '" aria-label="Remove one ' + esc(i.name) + '">−</button><span>' + q + '</span><button data-inc="' + i.id + '" aria-label="Add one ' + esc(i.name) + '">+</button></div>' :
           '<button class="addbtn" data-inc="' + i.id + '" aria-label="Add ' + esc(i.name) + '">ADD</button>';
-    return '<div class="item' + (i.available ? '' : ' off') + '" id="' + (pre || 'it-') + i.id + '"><div class="info"><span class="mark ' + (i.veg ? 'veg' : 'non') + '" title="' + (i.veg ? 'Veg' : 'Non-veg') + '"></span>' +
+    return '<div class="item' + (i.available ? '' : ' off') + (two ? ' two' : '') + '" id="' + (pre || 'it-') + i.id + '"><div class="info"><span class="mark ' + (i.veg ? 'veg' : 'non') + '" title="' + (i.veg ? 'Veg' : 'Non-veg') + '"></span>' +
       (i.special ? '<span class="spec">⭐ Today\u2019s special</span>' : '') + (i.bestseller ? '<span class="best">★ Bestseller</span>' : '') +
-      '<h3>' + esc(i.name) + '</h3><div class="price">' + money(i.price) + '</div>' +
+      '<h3>' + esc(i.name) + '</h3>' + (two ? '' : '<div class="price">' + money(i.price) + (i.full_qty ? ' <small class="qn">· ' + esc(i.full_qty) + '</small>' : '') + '</div>') +
       (i.description ? '<p class="desc">' + esc(i.description) + '</p>' : '') + '<div class="meta">⏱ about ' + i.prep + ' min</div></div>' +
-      '<div class="thumb"><div class="img">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="' + esc(i.name) + '">' : esc(i.emoji || '🍽️')) + '</div>' + ctl + '</div></div>';
+      '<div class="thumb"><div class="img">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="' + esc(i.name) + '">' : esc(i.emoji || '🍽️')) + '</div>' + ctl + '</div>' + sizes + '</div>';
   }
-  function change(id, d) {
-    var it = item(id); if (!it || (!it.available && d > 0)) return;
-    var q = (cart[id] || 0) + d;
-    if (q <= 0) delete cart[id]; else cart[id] = Math.min(50, q);
+  function change(k, d) {
+    var it = kItem(k), id = kId(k); if (!it || (!it.available && d > 0)) return;
+    var q = (cart[k] || 0) + d;
+    if (q <= 0) delete cart[k]; else cart[k] = Math.min(50, q);
     saveCart();
     ['it-', 'sp-'].forEach(function (pre) {
       var el = document.getElementById(pre + id);
@@ -341,9 +365,10 @@
     var sub = subtotal(), gst = Math.round(sub * (S.gstRate || 0)) / 100, draft = UI.local('qm-draft') || {};
     sheet('<h2>Your order <button class="x" data-close="1" aria-label="Close">×</button></h2>' + (err ? '<div class="err">' + esc(err) + '</div>' : '') +
       '<div class="panel">' + ids.map(function (id) {
-        var it = item(id); if (!it) return '';
-        return '<div class="line"><span class="mark ' + (it.veg ? 'veg' : 'non') + '"></span><div class="n"><b>' + esc(it.name) + '</b><br><small style="color:var(--muted)">' + money(it.price) + '</small></div>' +
-          '<div class="qty"><button data-dec="' + id + '" aria-label="Remove one">−</button><span>' + cart[id] + '</span><button data-inc="' + id + '" aria-label="Add one">+</button></div><div class="amt">' + money(it.price * cart[id]) + '</div></div>';
+        var it = kItem(id); if (!it) return '';
+        var qn = kHalf(id) ? it.half_qty : it.full_qty;
+        return '<div class="line"><span class="mark ' + (it.veg ? 'veg' : 'non') + '"></span><div class="n"><b>' + esc(kName(id)) + '</b><br><small style="color:var(--muted)">' + money(kPrice(id)) + (qn ? ' · ' + esc(qn) : '') + '</small></div>' +
+          '<div class="qty"><button data-dec="' + id + '" aria-label="Remove one">−</button><span>' + cart[id] + '</span><button data-inc="' + id + '" aria-label="Add one">+</button></div><div class="amt">' + money(kPrice(id) * cart[id]) + '</div></div>';
       }).join('') + '</div>' +
       (TABLE ? '' : '<label class="f" for="tbl">Table number</label><input class="field" id="tbl" inputmode="numeric" maxlength="12" placeholder="e.g. 7" style="margin-bottom:12px">') +
       '<label class="f" for="note">Cooking instructions (optional)</label><textarea class="field" id="note" rows="2" maxlength="300" placeholder="e.g. less spicy, no onion">' + esc(draft.note || '') + '</textarea>' +
@@ -368,7 +393,7 @@
     UI.unlockAudio();
     btn.disabled = true; btn.textContent = 'Sending to the kitchen…';
     var nm = document.getElementById('nm').value.trim();
-    DB.placeOrder(table, Object.keys(cart).map(function (id) { return { id: id, qty: cart[id] }; }), document.getElementById('note').value.trim(), nm).then(function (o) {
+    DB.placeOrder(table, Object.keys(cart).map(function (k) { return { id: kId(k), qty: cart[k], half: kHalf(k) }; }), document.getElementById('note').value.trim(), nm).then(function (o) {
       if (!TABLE) { TABLE = table; UI.session('qm-table', table); }
       addMine(o); cart = {}; saveCart(); UI.local('qm-draft', { name: nm });
       closeSheet(); location.hash = 'order-' + o.id;
