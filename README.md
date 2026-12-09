@@ -34,7 +34,7 @@ Have a lawyer review the Terms, Privacy notice and Refund policy before launch.
 
 ## Hosting on Netlify + Supabase (testing)
 
-1. Supabase: run `db/platform.sql` once (restaurant schemas are created on sign-up).
+1. Supabase: nothing to run by hand. Every Netlify build runs `scripts/migrate.mjs` first.
 2. Netlify: import the repo; set `DATABASE_URL` (Supabase *Transaction pooler* link, port 6543),
    `APP_URL`, `SUPERADMIN_EMAILS`, `SUPERADMIN_KEY` (16+ characters), `ENVEDINE_UPI_ID`, `COMPANY_NAME`.
 3. After changing a variable, deploy again so the website picks it up.

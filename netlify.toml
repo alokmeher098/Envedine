@@ -1,5 +1,6 @@
 [build]
-  command = "npm run build"
+  # Updates the database (safe to run every time), then builds the website.
+  command = "node scripts/migrate.mjs && npm run build"
   publish = ".next"
 
 [build.environment]
