@@ -4,7 +4,7 @@ export type Billing = 'monthly' | 'yearly';
 export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number; yearly: number; popular?: boolean; lead: string; items: string[] }> = {
   starter: {
     name: 'Starter', desc: 'For cafes and small restaurants', monthly: 999, yearly: 9999, lead: 'Includes',
-    items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'POS billing screen with printed KOT and bill (80 mm printer)', 'Takeaway orders with token numbers', 'Split bill by items or equally', 'Half and full plates', 'GST bills with UPI QR', 'Daily sales report', 'Customer feedback: food and service ratings with comments', 'Fake order protection: staff confirm QR orders', 'Table service: open a table when guests sit down, close it when they leave', 'Up to 15 tables', 'Team of 3: kitchen and cashier-manager logins'],
+    items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'POS billing screen with printed KOT and bill (80 mm printer)', 'Takeaway orders with token numbers', 'Split bill, move and merge tables', 'Half and full plates', 'GST bills with UPI QR', 'Daily sales report', 'Customer feedback: food and service ratings with comments', 'Fake order protection: staff confirm QR orders', 'Table service: open a table when guests sit down, close it when they leave', 'Up to 15 tables', 'Team of 3: kitchen and cashier-manager logins'],
   },
   growth: {
     name: 'Growth', desc: 'For busy restaurants with staff', monthly: 1999, yearly: 19999, popular: true, lead: 'Everything in Starter, plus',
@@ -71,7 +71,7 @@ export const COMPARE: [string, (boolean | string)[]][] = [
   ['POS billing with printed KOT and bill', [true, true, true]],
   ['Half and full plates', [true, true, true]],
   ['Takeaway orders with token numbers', [true, true, true]],
-  ['Split bill by items or equally', [true, true, true]],
+  ['Split bill, move and merge tables', [true, true, true]],
   ['GST bills with UPI QR', [true, true, true]],
   ['Daily sales report', [true, true, true]],
   ['Customer feedback and ratings', [true, true, true]],

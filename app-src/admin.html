@@ -509,7 +509,7 @@
         '<div><label class="l" for="cust">Customer name (optional)</label><input class="field" id="cust" maxlength="60"></div></div>' +
         (DB.loyalty().on ? '<div style="margin-top:10px"><label class="l" for="lph">⭐ Customer mobile for loyalty points (optional)</label><input class="field" id="lph" type="tel" inputmode="numeric" maxlength="14" placeholder="10-digit mobile number" autocomplete="off"><div id="lst" class="loy" aria-live="polite"></div></div>' : '') +
         (s.orders.some(function (o) { return o.status !== 'served'; }) ? '<p class="muted" style="font-size:13px;margin:10px 0 0">Some food is still being cooked. You can still make the bill.</p>' : '') +
-        (!s.bills.length ? '<button class="btn line sm" id="splitopen" data-t="' + esc(t) + '" style="margin-top:12px">✂ Split bill by items</button>' : '') +
+        (!s.bills.length ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn line sm" id="splitopen" data-t="' + esc(t) + '">✂ Split bill by items</button><button class="btn line sm" id="mergeopen" data-t="' + esc(t) + '">⇄ Move or merge table</button></div>' : '') +
         '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn line full" id="mkbill" data-t="' + esc(t) + '" style="flex:1">Generate bill</button><button class="btn brand full" id="mkbill2" data-t="' + esc(t) + '" style="flex:1">Generate &amp; print</button></div></div>';
     }
     modal(html);
@@ -564,6 +564,25 @@
       '<label class="l" for="spto">Name of the new bill</label><input class="field" id="spto" maxlength="12" value="' + esc(to) + '" style="max-width:200px">' +
       '<div class="err" id="sperr"></div>' +
       '<div style="display:flex;gap:10px"><button class="btn line" id="splitback" data-t="' + esc(t) + '">Back</button><span style="flex:1"></span><button class="btn brand" id="splitgo" data-t="' + esc(t) + '">Move to new bill</button></div>');
+  }
+  // Move or merge: every item on this table goes to another table, so they share one bill.
+  function mergeModal(t) {
+    var list = [], seen = {}; seen[t] = 1;
+    var add = function (x) { if (!seen[x]) { seen[x] = 1; list.push(x); } };
+    for (var i = 1; i <= (S.tables || 12); i++) add(String(i));
+    DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (!o.bill_id && o.status !== 'rejected' && o.status !== 'pending') add(o.table); });
+    var unpaid = {}; DB.bills(DB.dayStart() - 864e5).forEach(function (b) { if (b.status === 'unpaid') unpaid[b.table] = 1; });
+    var n = DB.unbilled(t).reduce(function (a, o) { return a + o.items.reduce(function (c, l) { return c + l.qty; }, 0); }, 0);
+    delete layer.dataset.table;
+    modal('<div class="bar"><h2>Move or merge · ' + esc(UI.tableLabel(t)) + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>' +
+      '<p class="muted" style="margin-top:0">All ' + n + ' items on ' + esc(UI.tableLabel(t)) + ' go to the table you choose.<br><b>Free table:</b> the guests moved. <b>Table with orders:</b> the two tables are merged into one bill.</p>' +
+      '<label class="l" for="mgto">Move to</label><select class="field" id="mgto" style="max-width:380px"><option value="">Choose…</option>' +
+      list.map(function (x) {
+        var os = DB.unbilled(x), amt = os.reduce(function (a, o) { return a + o.subtotal; }, 0);
+        return '<option value="' + esc(x) + '"' + (unpaid[x] ? ' disabled' : '') + '>' + esc(UI.tableLabel(x)) + (unpaid[x] ? ' · bill already made' : os.length ? ' · has orders ' + money(amt) + ' (merge)' : ' · free') + '</option>';
+      }).join('') + '</select>' +
+      '<div class="err" id="mgerr"></div>' +
+      '<div style="display:flex;gap:10px"><button class="btn line" id="splitback" data-t="' + esc(t) + '">Back</button><span style="flex:1"></span><button class="btn brand" id="mergego" data-t="' + esc(t) + '">Move all items</button></div>');
   }
   // Split equally: one slip per person with their share and a UPI QR for that amount.
   function shareSlips(id, n, print) {
@@ -1203,6 +1222,19 @@
     if (d.openbill) return billModal(d.openbill);
     if (b.id === 'splitopen') return splitModal(d.t);
     if (b.id === 'splitback') return tableModal(d.t);
+    if (b.id === 'mergeopen') return mergeModal(d.t);
+    if (b.id === 'mergego') {
+      var into = document.getElementById('mgto').value;
+      if (!into) { document.getElementById('mgerr').textContent = 'Choose the table.'; return; }
+      var all = [];
+      DB.unbilled(d.t).forEach(function (o) { o.items.forEach(function (l, i) { all.push({ o: o.id, i: i, q: l.qty }); }); });
+      b.disabled = true;
+      var opn = /^\d+$/.test(into) && S.tableService !== false && !DB.isOpen(into) ? DB.setTable(into, true) : Promise.resolve();
+      return opn.then(function () { return DB.splitTable(d.t, into, all); }).then(function () {
+        UI.toast(UI.tableLabel(d.t) + ' moved to ' + UI.tableLabel(into) + ' · one bill');
+        if (tab === 'live') show('live', true); tableModal(into);
+      }, function (er) { b.disabled = false; document.getElementById('mgerr').textContent = er.userMessage || 'Could not move'; });
+    }
     if (b.id === 'splitgo') {
       var mv = [].map.call(layer.querySelectorAll('[data-so]'), function (x) { return { o: x.dataset.so, i: +x.dataset.si, q: Math.max(0, Math.min(+x.max, x.value | 0)) }; }).filter(function (m) { return m.q > 0; });
       if (!mv.length) { document.getElementById('sperr').textContent = 'Choose at least one item to move.'; return; }

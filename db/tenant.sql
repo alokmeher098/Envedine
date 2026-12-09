@@ -870,6 +870,9 @@ begin
   if exists (select 1 from {{S}}.qm_bills where table_no = p_table and status = 'unpaid') then
     return jsonb_build_object('error', 'This table already has an unpaid bill. Cancel it first to split.');
   end if;
+  if exists (select 1 from {{S}}.qm_bills where table_no = p_to and status = 'unpaid') then
+    return jsonb_build_object('error', p_to || ' already has an unpaid bill. Cancel that bill first, or choose another table.');
+  end if;
   for o in select * from {{S}}.qm_orders where table_no = p_table and bill_id is null and status not in ('rejected', 'pending') order by created_at for update loop
     moved := '[]'::jsonb; kept := '[]'::jsonb; msub := 0; ksub := 0;
     for l, idx in select e, (ord - 1)::int from jsonb_array_elements(o.items) with ordinality as x(e, ord) loop

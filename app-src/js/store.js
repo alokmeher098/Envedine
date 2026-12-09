@@ -653,6 +653,7 @@
         if (!to || to.length > 12) fail('Please give the new bill a short name, like ' + t + '-B.');
         if (to === t) fail('Choose a different name for the new bill.');
         if (d.bills.some(function (b) { return b.table === t && b.status === 'unpaid'; })) fail('This table already has an unpaid bill. Cancel it first to split.');
+        if (d.bills.some(function (b) { return b.table === to && b.status === 'unpaid'; })) fail(to + ' already has an unpaid bill. Cancel that bill first, or choose another table.');
         d.orders.filter(function (o) { return o.table === t && !o.bill_id && o.status !== 'rejected' && o.status !== 'pending'; }).forEach(function (o) {
           var moved = [], kept = [];
           o.items.forEach(function (l, i) {
