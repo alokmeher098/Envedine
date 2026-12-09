@@ -31,3 +31,10 @@ Sign up at http://localhost:3000/signup with an email listed in `SUPERADMIN_EMAI
 Built for the Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025: itemised privacy notice, separate optional consent, consent records, self-service data download, correction, consent withdrawal and account erasure, grievance requests with a 30-day reply log, guest names removed after 90 days, a one-year security log, and Grievance Officer details on the website. Bills follow GST rules (tax invoice / bill of supply, CGST + SGST, SAC 996331) and show the FSSAI licence number.
 
 Have a lawyer review the Terms, Privacy notice and Refund policy before launch.
+
+## Hosting on Netlify + Supabase (testing)
+
+1. Supabase: run `db/platform.sql` once (restaurant schemas are created on sign-up).
+2. Netlify: import the repo; set `DATABASE_URL` (Supabase *Transaction pooler* link, port 6543),
+   `APP_URL`, `SUPERADMIN_EMAILS`, `SUPERADMIN_KEY` (16+ characters), `ENVEDINE_UPI_ID`, `COMPANY_NAME`.
+3. After changing a variable, deploy again so the website picks it up.
