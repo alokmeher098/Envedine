@@ -34,7 +34,7 @@ export default function SiteHeader({ loggedIn = false }: { loggedIn?: boolean })
       <nav className={'mobile-nav' + (open ? ' open' : '')} aria-label="Mobile">
         {LINKS.map(([href, label]) => <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>)}
         <a href="/staff">Staff login</a>
-        {!loggedIn && <a href="/login">Owner account</a>}
+        {!loggedIn && <a href="/login">Login</a>}
       </nav>
     </header>
   );
