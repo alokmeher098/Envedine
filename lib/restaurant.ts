@@ -25,6 +25,15 @@ export async function ownedBy(accountId: string): Promise<RestaurantRow[]> {
   return q<RestaurantRow>(`select ${COLS} from restaurants where owner_id = $1 and deleted_at is null order by created_at`, [accountId]);
 }
 
+// The outlet chosen with ?o=<slug>, or the owner's first outlet.
+export function pickOutlet(list: RestaurantRow[], slug?: string | null) {
+  return list.find((r) => r.slug === slug) || list[0];
+}
+// The owner's first (oldest) outlet pays full price; every other outlet gets the multi-outlet discount.
+export function isExtraOutlet(list: RestaurantRow[], r: RestaurantRow) {
+  return list.length > 1 && list[0].id !== r.id;
+}
+
 export function canManage(a: Account | null, r: RestaurantRow) {
   return !!a && (a.id === r.owner_id || a.is_superadmin);
 }

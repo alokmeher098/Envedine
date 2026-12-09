@@ -29,8 +29,12 @@ export const TEAM: Record<PlanId, { max: number; panels: readonly string[] }> = 
 export const GRACE_DAYS = 3;
 export const STARTER_TABLES = 15;
 
-export function price(plan: PlanId, billing: Billing) {
-  return billing === 'yearly' ? PLANS[plan].yearly : PLANS[plan].monthly;
+// Every outlet after an owner's first one is this much cheaper (percent).
+export const OUTLET_DISCOUNT = 10;
+
+export function price(plan: PlanId, billing: Billing, extraOutlet = false) {
+  const p = billing === 'yearly' ? PLANS[plan].yearly : PLANS[plan].monthly;
+  return extraOutlet ? Math.round(p * (100 - OUTLET_DISCOUNT) / 100) : p;
 }
 
 export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');

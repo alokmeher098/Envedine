@@ -7,9 +7,9 @@ declare global {
   interface Window { qrcode?: (t: number, l: string) => { addData(s: string): void; make(): void; createSvgTag(o: { cellSize: number; margin: number; scalable: boolean }): string } }
 }
 
-type Props = { current: { plan: PlanId; billing: Billing; state: string }; restaurant: string; upiId: string; upiName: string; hasPending: boolean };
+type Props = { current: { plan: PlanId; billing: Billing; state: string }; restaurant: string; outlet: string; extra: boolean; upiId: string; upiName: string; hasPending: boolean };
 
-export default function BillingClient({ current, restaurant, upiId, upiName, hasPending }: Props) {
+export default function BillingClient({ current, restaurant, outlet, extra, upiId, upiName, hasPending }: Props) {
   const [plan, setPlan] = useState<PlanId>(current.plan);
   const [billing, setBilling] = useState<Billing>(current.billing);
   const [qr, setQr] = useState('');
@@ -17,7 +17,7 @@ export default function BillingClient({ current, restaurant, upiId, upiName, has
   const [utr, setUtr] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const amount = price(plan, billing);
+  const amount = price(plan, billing, extra);
   const note = `Envedine ${PLANS[plan].name} ${billing} - ${restaurant}`.slice(0, 60);
   const upiLink = upiId ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(upiName)}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note)}` : '';
 
@@ -31,7 +31,7 @@ export default function BillingClient({ current, restaurant, upiId, upiName, has
     e.preventDefault();
     setBusy(true); setMsg(null);
     try {
-      const r = await fetch('/api/billing/upi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan, billing, utr }) });
+      const r = await fetch('/api/billing/upi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ plan, billing, utr, outlet }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || 'Could not send. Please try again.');
       setMsg({ ok: true, text: 'Thank you! We are checking your payment. Your plan updates as soon as it is approved.' });
@@ -50,7 +50,7 @@ export default function BillingClient({ current, restaurant, upiId, upiName, has
         <div className="plan-pick" role="radiogroup" aria-label="Plan">
           {(Object.keys(PLANS) as PlanId[]).map((id) => (
             <button key={id} type="button" role="radio" aria-checked={plan === id} className={'opt' + (plan === id ? ' on' : '')} onClick={() => setPlan(id)}>
-              <b>{PLANS[id].name}</b><span className="small">{inr(price(id, billing))} / {billing === 'yearly' ? 'year' : 'month'}</span>
+              <b>{PLANS[id].name}</b><span className="small">{inr(price(id, billing, extra))} / {billing === 'yearly' ? 'year' : 'month'}</span>
             </button>
           ))}
         </div>

@@ -34,7 +34,10 @@ export default async function SuperAdmin() {
     `select id, kind, details, email, created_at from data_requests where status = 'open' order by created_at`);
   const rows = rs.map((r) => ({ ...r, acc: access(r) }));
   const paying = rows.filter((r) => r.acc.state === 'active');
-  const mrr = paying.reduce((s, r) => s + (r.billing === 'yearly' ? price(r.plan, 'yearly') / 12 : price(r.plan, 'monthly')), 0);
+  // An owner's first outlet pays full price; their other outlets get the multi-outlet discount.
+  const firstOf: Record<string, { id: string; t: number }> = {};
+  rows.forEach((r) => { const t = new Date(r.created_at).getTime(), f = firstOf[r.owner_id]; if (!f || t < f.t) firstOf[r.owner_id] = { id: r.id, t }; });
+  const mrr = paying.reduce((s, r) => { const x = firstOf[r.owner_id]?.id !== r.id; return s + (r.billing === 'yearly' ? price(r.plan, 'yearly', x) / 12 : price(r.plan, 'monthly', x)); }, 0);
   return (
     <>
       <AppHeader name={me.name} />

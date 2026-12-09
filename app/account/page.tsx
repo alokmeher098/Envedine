@@ -3,8 +3,9 @@ import AppHeader from '@/components/AppHeader';
 import { Check } from '@/components/Logo';
 import { currentAccount } from '@/lib/auth';
 import { one } from '@/lib/db';
-import { ownedBy } from '@/lib/restaurant';
-import { access, inr, PLANS, price } from '@/lib/plans';
+import { isExtraOutlet, ownedBy, pickOutlet } from '@/lib/restaurant';
+import { outletStats } from '@/lib/outlets';
+import { access, inr, OUTLET_DISCOUNT, PLANS, price } from '@/lib/plans';
 import { site } from '@/lib/site';
 
 export const metadata = { title: 'Your account' };
@@ -12,25 +13,21 @@ export const dynamic = 'force-dynamic';
 
 const day = (t: number | null) => (t ? new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '–');
 
-export default async function AccountPage() {
+export default async function AccountPage({ searchParams }: { searchParams: Promise<{ o?: string }> }) {
   const me = await currentAccount();
   if (!me) redirect('/login');
-  const r = (await ownedBy(me.id))[0];
+  const outlets = await ownedBy(me.id);
+  const r = pickOutlet(outlets, (await searchParams).o);
   if (!r) {
     return (<><AppHeader name={me.name} superadmin={me.is_superadmin} /><main className="wrap app-main"><h1>No restaurant yet</h1><p className="muted">This account has no restaurant. {me.is_superadmin && <a href="/superadmin">Open super-admin</a>}</p></main></>);
   }
   const a = access(r);
-  const s = `"${r.schema_name}"`;
-  const st = await one<{ sales: string; orders: string; unpaid: string; low: string; items: string; team: string; upi: string }>(
-    `with d as (select (date_trunc('day', now() at time zone tz)) at time zone tz as t0 from ${s}.qm_settings where id = 1)
-     select (select coalesce(sum(total), 0) from ${s}.qm_bills, d where status = 'paid' and created_at >= d.t0) as sales,
-            (select count(*) from ${s}.qm_orders, d where created_at >= d.t0 and status <> 'rejected') as orders,
-            (select count(*) from ${s}.qm_bills where status = 'unpaid') as unpaid,
-            (select count(*) from ${s}.qm_stock where qty <= low_at) as low,
-            (select count(*) from ${s}.qm_items) as items,
-            (select count(*) from ${s}.qm_members) as team,
-            (select upi_id from ${s}.qm_settings where id = 1) as upi`,
-  );
+  const all = await Promise.all(outlets.map(async (o) => ({ o, st: await outletStats(o.schema_name).catch(() => null), a: access(o) })));
+  const st = all.find((x) => x.o.id === r.id)?.st;
+  const multi = outlets.length > 1, extra = isExtraOutlet(outlets, r);
+  const tot = all.reduce((t, x) => ({ sales: t.sales + (x.st?.sales || 0), orders: t.orders + (x.st?.orders || 0), unpaid: t.unpaid + (x.st?.unpaid || 0), low: t.low + (x.st?.low || 0) }), { sales: 0, orders: 0, unpaid: 0, low: 0 });
+  const q = multi ? `?o=${r.slug}` : '';
+
   const base = `/r/${r.slug}`;
   const pending = await one<{ amount: string }>(`select amount from payments where restaurant_id = $1 and status = 'pending'`, [r.id]);
   const banner =
@@ -57,21 +54,57 @@ export default async function AccountPage() {
     <>
       <AppHeader name={me.name} superadmin={me.is_superadmin} />
       <main className="wrap app-main">
+        {multi ? (
+          <section className="card outlets">
+            <div className="outlets-head">
+              <div><h2 style={{ fontSize: 22, margin: 0 }}>All outlets · today</h2><p className="muted small" style={{ margin: '2px 0 0' }}>{outlets.length} outlets on this account</p></div>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><a href="/account/reports" className="btn btn-line btn-sm">Combined report</a><a href="/account/outlets/new" className="btn btn-lime btn-sm">+ Add outlet</a></div>
+            </div>
+            <div className="table-box">
+              <table className="t">
+                <thead><tr><th>Outlet</th><th className="r">Sales today</th><th className="r">Orders</th><th className="r">Unpaid bills</th><th className="r">Low stock</th><th className="r">Rating (30 days)</th><th>Plan</th><th><span className="sr">Open</span></th></tr></thead>
+                <tbody>
+                  {all.map(({ o, st: x, a: oa }) => (
+                    <tr key={o.id} className={o.id === r.id ? 'on' : ''}>
+                      <th scope="row"><a href={`/account?o=${o.slug}`}>{o.name}</a>{o.city ? <div className="muted small">{o.city}</div> : null}</th>
+                      <td className="r"><b>{inr(x?.sales || 0)}</b></td>
+                      <td className="r">{x?.orders ?? '–'}</td>
+                      <td className="r">{x?.unpaid ? <b style={{ color: 'var(--bad)' }}>{x.unpaid}</b> : 0}</td>
+                      <td className="r">{x?.low ? <b style={{ color: 'var(--bad)' }}>{x.low}</b> : 0}</td>
+                      <td className="r">{x?.rating != null ? `${x.rating} ★ · ${x.reviews}` : '–'}</td>
+                      <td><span className={'tag ' + oa.state}>{oa.state === 'trial' ? 'Trial' : oa.state === 'grace' ? 'Payment due' : oa.state === 'active' ? PLANS[o.plan].name : oa.state[0].toUpperCase() + oa.state.slice(1)}</span></td>
+                      <td className="r"><a href={`/r/${o.slug}/admin.html`} target="_blank" className="btn btn-line btn-sm">Admin ↗</a></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot><tr><th scope="row">Total</th><td className="r"><b>{inr(tot.sales)}</b></td><td className="r"><b>{tot.orders}</b></td><td className="r"><b>{tot.unpaid}</b></td><td className="r"><b>{tot.low}</b></td><td colSpan={3}></td></tr></tfoot>
+              </table>
+            </div>
+          </section>
+        ) : null}
         {pending && <div className="banner good"><div><b>Payment received, checking it now</b><div className="small">We are confirming your UPI payment of {inr(Number(pending.amount))}. Your plan updates as soon as it is approved.</div></div></div>}
         {banner && (
           <div className={'banner ' + banner.cls}>
             <div><b>{banner.title}</b><div className="small">{banner.text}</div></div>
-            {a.state !== 'suspended' && a.state !== 'cancelled' && <a href="/account/billing" className="btn btn-lime btn-sm">{a.state === 'active' ? 'Renew' : 'Choose a plan'}</a>}
+            {a.state !== 'suspended' && a.state !== 'cancelled' && <a href={`/account/billing${q}`} className="btn btn-lime btn-sm">{a.state === 'active' ? 'Renew' : 'Choose a plan'}</a>}
           </div>
         )}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16, flexWrap: 'wrap' }}>
           <div>
-            <p className="muted small" style={{ margin: '0 0 4px' }}>Your restaurant</p>
+            <p className="muted small" style={{ margin: '0 0 4px' }}>{multi ? 'Outlet details' : 'Your restaurant'}</p>
             <h1 style={{ fontSize: 'clamp(28px, 4vw, 36px)', margin: 0 }}>{r.name}</h1>
             <p className="muted" style={{ margin: '4px 0 0' }}>{r.city ? r.city + ' · ' : ''}Guest menu: <a href={`${base}/menu.html?t=1`} target="_blank">{site.url.replace(/^https?:\/\//, '')}{base}</a></p>
           </div>
-          <a href={`${base}/admin.html`} className="btn btn-dark">Open admin panel ↗</a>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {!multi && <a href="/account/outlets/new" className="btn btn-line">+ Add outlet</a>}
+            <a href={`${base}/admin.html`} className="btn btn-dark">Open admin panel ↗</a>
+          </div>
         </div>
+        {multi && (
+          <nav className="outlet-tabs" aria-label="Choose outlet">
+            {outlets.map((o) => <a key={o.id} href={`/account?o=${o.slug}`} aria-current={o.id === r.id ? 'page' : undefined} className={o.id === r.id ? 'on' : ''}>{o.name}</a>)}
+          </nav>
+        )}
         <div className="cards">
           <div className="card"><b style={{ fontSize: 26, fontFamily: 'var(--display)' }}>{inr(Number(st?.sales || 0))}</b><div className="muted small">Sales today</div></div>
           <div className="card"><b style={{ fontSize: 26, fontFamily: 'var(--display)' }}>{st?.orders || 0}</b><div className="muted small">Orders today</div></div>
@@ -101,10 +134,10 @@ export default async function AccountPage() {
           <section className="card">
             <h2 style={{ fontSize: 20, margin: '0 0 10px' }}>Subscription</h2>
             <div className="kv"><span>Plan</span><b>{a.state === 'trial' ? 'Growth (free trial)' : PLANS[r.plan].name}</b></div>
-            <div className="kv"><span>Price</span><b>{inr(price(r.plan, r.billing))} / {r.billing === 'yearly' ? 'year' : 'month'}</b></div>
+            <div className="kv"><span>Price</span><b>{inr(price(r.plan, r.billing, extra))} / {r.billing === 'yearly' ? 'year' : 'month'}{extra ? ` · ${OUTLET_DISCOUNT}% outlet discount` : ''}</b></div>
             <div className="kv"><span>Status</span><b><span className={'tag ' + a.state}>{a.state === 'grace' ? 'Payment due' : a.state[0].toUpperCase() + a.state.slice(1)}</span></b></div>
             <div className="kv" style={{ marginBottom: 12 }}><span>{a.state === 'trial' ? 'Trial ends' : a.state === 'active' ? 'Paid until' : 'Pay by'}</span><b>{day(a.until)}</b></div>
-            <a href="/account/billing" className="btn btn-dark btn-block">Plans and payments</a>
+            <a href={`/account/billing${q}`} className="btn btn-dark btn-block">Plans and payments</a>
           </section>
         </div>
       </main>

@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { COMPARE, PLANS, inr, type PlanId } from '@/lib/plans';
+import { COMPARE, OUTLET_DISCOUNT, PLANS, inr, type PlanId } from '@/lib/plans';
 import { Check } from './Logo';
 
 export default function Pricing() {
@@ -29,6 +29,7 @@ export default function Pricing() {
           );
         })}
       </div>
+      <p className="center all-note outlet-note"><span><b>More than one outlet?</b> Manage every branch from one account with a combined dashboard and report. Your 2nd outlet onwards is <b>{OUTLET_DISCOUNT}% off</b> any plan.</span></p>
       <p className="center all-note"><Check /><span>Every higher plan includes <b>all</b> the features of the plans below it. <b>Pro has everything</b> in Starter and Growth, plus more.</span></p>
       <div className="compare">
         <h3 className="center">Compare plans</h3>

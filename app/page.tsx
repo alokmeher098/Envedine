@@ -22,6 +22,7 @@ const FEATURES: [string, string, string][] = [
   ['Customer feedback', 'After their meal guests rate the food and service and leave a comment. See your average rating and every review.', 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5'],
   ['Today’s special', 'Tap a star on any dish and it shows first on the guest menu, then turns off by itself at midnight. Growth and Pro.', 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z'],
   ['Loyalty points', 'Guests earn a point each visit with their mobile number. At the number you set, your offer unlocks, like 10% off. Pro.', 'M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H8a2.5 2.5 0 1 1 0-5c3 0 4 5 4 5zM12 7h4a2.5 2.5 0 1 0 0-5c-3 0-4 5-4 5z'],
+  ['Many outlets, one account', 'Add every branch to one account. See sales, orders and ratings of all outlets on one screen, with a combined report. 2nd outlet onwards 10% off.', 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6'],
   ['Your team, your rules', 'Give each person their own PIN and choose what they open: kitchen, waiter, cashier or manager.', 'M6 11h12v10H6zM9 11V8a3 3 0 0 1 6 0v3'],
 ];
 
@@ -29,6 +30,7 @@ const FAQ: [string, string][] = [
   ['Do my guests need to install an app?', 'No. They scan the QR code and the menu opens in their phone browser. Staff use the browser too.'],
   ['What do I need to start?', 'A smartphone or tablet for the kitchen, internet (Wi-Fi or mobile data) and your menu. You print the QR codes for each table from your account.'],
   ['Does the money from guests come to me?', 'Yes. UPI payments go straight to your own UPI ID. Envedine never touches your money and takes no commission.'],
+  ['I have more than one restaurant. Can I manage them together?', 'Yes. Add every outlet to the same account. You see today’s sales, orders, unpaid bills, low stock and ratings of all outlets on one screen, and a combined report with Excel download. Each outlet keeps its own menu, staff, stock and GST details. Your first outlet pays the normal price and every other outlet is 10% off.'],
   ['Which plan should I choose?', 'Starter is enough for a cafe that wants QR ordering and GST bills. Choose Growth if you have waiters, want stock and profit tracking, or want to give staff cashier, waiter or manager access. Growth also adds Today’s special. Pro adds loyalty points for your regular guests, and we set everything up for you online: we enter your menu, design your QR table cards and help your staff on a video call.'],
   ['How do loyalty points work?', 'On the Pro plan, the cashier types the guest’s mobile number when making the bill. Each paid visit gives 1 point. When the guest reaches the number of points you choose, your reward (for example 10% off or a free dessert) unlocks and is applied on the bill with one tap.'],
   ['Can guests give feedback?', 'Yes, on every plan. After the food is served, guests rate the food and service from 1 to 5 stars and can leave a comment. You see the ratings and comments in your Feedback tab.'],
