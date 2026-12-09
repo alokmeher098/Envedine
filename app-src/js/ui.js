@@ -138,7 +138,7 @@
       '<div class="r-small">' + e(s.address) + (s.phone ? '<br>Ph: ' + e(s.phone) : '') + (s.gstin ? '<br>GSTIN: ' + e(s.gstin) : '') + (s.fssai ? '<br>FSSAI: ' + e(s.fssai) : '') + '</div>' +
       '<div class="r-title">' + (b.status === 'cancelled' ? 'CANCELLED BILL' : b.gst_rate && s.gstin ? 'TAX INVOICE' : s.gstin ? 'BILL OF SUPPLY' : 'BILL') + '</div>' +
       (b.gst_rate && s.gstin ? '<div class="r-small">SAC 996331 · Restaurant service</div>' : '') +
-      '<div class="r-row r-small"><span>Bill No: ' + b.number + '</span><span>Table: ' + e(b.table) + '</span></div>' +
+      '<div class="r-row r-small"><span>Bill No: ' + b.number + '</span><span>' + e(UI.isTakeaway(b.table) ? 'TAKEAWAY #' + String(b.table).slice(3) : 'Table: ' + b.table) + '</span></div>' +
       '<div class="r-row r-small"><span>' + UI.dateTime(b.created_at) + '</span><span>' + (b.customer ? e(b.customer) : '') + '</span></div>' +
       '<table class="r-items"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead><tbody>' +
       b.lines.map(function (l) { return '<tr><td>' + e(l.name) + '</td><td>' + l.qty + '</td><td>' + l.price + '</td><td>' + l.amount.toFixed(2) + '</td></tr>'; }).join('') +
@@ -156,13 +156,16 @@
       (!b.gst_rate && s.gstin ? '<div class="r-small" style="margin-top:6px">Composition taxable person, not eligible to collect tax on supplies</div>' : '') +
       '<div class="r-small r-foot">' + e(s.billFooter || '') + '</div></div>';
   };
+  // "TA-5" is takeaway token 5; anything else is a table name.
+  UI.isTakeaway = function (t) { return /^TA-/.test(String(t || '')); };
+  UI.tableLabel = function (t) { t = String(t || ''); return UI.isTakeaway(t) ? 'Takeaway #' + t.slice(3) : 'Table ' + t; };
   // KOT (Kitchen Order Ticket) for an 80 mm thermal printer. Several orders print one after another.
   UI.kot = function (o, s) {
     var e = UI.esc, n = o.items.reduce(function (a, l) { return a + l.qty; }, 0);
     return '<div class="kot">' +
       '<div class="k-name">' + e(s.name || '') + '</div>' +
       '<div class="k-title">KOT · KITCHEN ORDER</div>' +
-      '<div class="k-row"><span>KOT No: <b>' + o.number + '</b></span><span class="k-tbl">Table ' + e(o.table) + '</span></div>' +
+      '<div class="k-row"><span>KOT No: <b>' + o.number + '</b></span><span class="k-tbl">' + e(UI.tableLabel(o.table)) + '</span></div>' +
       '<div class="k-row k-small"><span>' + UI.dateTime(o.created_at) + '</span><span>' + e(o.name || '') + '</span></div>' +
       '<table class="k-items"><thead><tr><th>Qty</th><th>Item</th></tr></thead><tbody>' +
       o.items.map(function (l) { return '<tr><td>' + l.qty + '</td><td>' + e(l.name) + '</td></tr>'; }).join('') + '</tbody></table>' +

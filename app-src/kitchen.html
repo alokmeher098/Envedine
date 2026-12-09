@@ -148,7 +148,7 @@
     load.calls = {}; calls.forEach(function (c) { load.calls[c.id] = 1; });
     render(fresh.map(function (o) { return o.id; }), calls);
     if (fresh.length) {
-      if (sound) UI.beep(3, 990); UI.toast('🔔 New order · Table ' + fresh[0].table);
+      if (sound) UI.beep(3, 990); UI.toast('🔔 New order · ' + UI.tableLabel(fresh[0].table));
       if (autoKot) UI.print(fresh.map(function (o) { return UI.kot(o, S); }).join(''));
     }
     else if (newCall && sound) UI.beep(2, 600);
@@ -163,7 +163,7 @@
       (o.note ? '<div class="t-note">📝 ' + esc(o.note) + '</div>' : '');
   }
   function head(o) {
-    return '<div class="t-head"><div><span class="tb">Table ' + esc(o.table) + '</span> <span class="no">#' + o.number + '</span></div><div class="r"><span class="age" data-age="' + o.id + '"></span><button class="kbtn" data-kot="' + o.id + '" aria-label="Print KOT for order ' + o.number + '">🖨 KOT</button></div></div>' +
+    return '<div class="t-head"><div><span class="tb">' + esc(UI.tableLabel(o.table)) + '</span> <span class="no">#' + o.number + '</span></div><div class="r"><span class="age" data-age="' + o.id + '"></span><button class="kbtn" data-kot="' + o.id + '" aria-label="Print KOT for order ' + o.number + '">🖨 KOT</button></div></div>' +
       (o.name ? '<div class="t-name">👤 ' + esc(o.name) + '</div>' : '');
   }
   function tNew(o, flash) {

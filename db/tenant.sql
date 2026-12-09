@@ -855,6 +855,47 @@ begin
   return jsonb_build_object('ok', true, 'open_tables', coalesce((select jsonb_agg(jsonb_build_object('table', t.table_no, 'opened_at', t.opened_at, 'opened_by', t.opened_by)) from {{S}}.qm_open_tables t), '[]'::jsonb));
 end $$;
 
+-- Split a table's bill by items: moves the chosen quantities to another table name (e.g. "6-B"), which is then
+-- billed on its own. Moving everything moves the whole table. p_moves: [{"o": order id, "i": line index, "q": qty}].
+create or replace function {{S}}.qm_split_table(p_pin text, p_table text, p_to text, p_moves jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('billing', p_pin); o {{S}}.qm_orders; l jsonb; idx int; q int; mq int;
+  moved jsonb; kept jsonb; msub numeric; ksub numeric; n int := 0; ids jsonb := '[]'::jsonb;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  p_to := btrim(coalesce(p_to, ''));
+  if p_to = '' or char_length(p_to) > 12 then return jsonb_build_object('error', 'Please give the new bill a short name, like ' || coalesce(p_table, '') || '-B.'); end if;
+  if p_to = p_table then return jsonb_build_object('error', 'Choose a different name for the new bill.'); end if;
+  if jsonb_typeof(p_moves) is distinct from 'array' then return jsonb_build_object('error', 'Choose the items to move.'); end if;
+  if exists (select 1 from {{S}}.qm_bills where table_no = p_table and status = 'unpaid') then
+    return jsonb_build_object('error', 'This table already has an unpaid bill. Cancel it first to split.');
+  end if;
+  for o in select * from {{S}}.qm_orders where table_no = p_table and bill_id is null and status not in ('rejected', 'pending') order by created_at for update loop
+    moved := '[]'::jsonb; kept := '[]'::jsonb; msub := 0; ksub := 0;
+    for l, idx in select e, (ord - 1)::int from jsonb_array_elements(o.items) with ordinality as x(e, ord) loop
+      q := (l->>'qty')::int;
+      select least(q, greatest(0, coalesce(sum((m->>'q')::int), 0)))::int into mq from jsonb_array_elements(p_moves) m
+       where m->>'o' = o.id::text and (m->>'i')::int = idx;
+      if mq > 0 then moved := moved || jsonb_set(l, '{qty}', to_jsonb(mq)); msub := msub + (l->>'price')::numeric * mq; end if;
+      if q - mq > 0 then kept := kept || jsonb_set(l, '{qty}', to_jsonb(q - mq)); ksub := ksub + (l->>'price')::numeric * (q - mq); end if;
+    end loop;
+    if jsonb_array_length(moved) = 0 then continue; end if;
+    n := n + 1;
+    if jsonb_array_length(kept) = 0 then
+      update {{S}}.qm_orders set table_no = p_to where id = o.id;
+    else
+      update {{S}}.qm_orders set items = kept, subtotal = ksub where id = o.id;
+      insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal, status, prep_minutes, eta, created_at, accepted_at, ready_at, served_at, stock_done)
+      values (o.number, p_to, o.name, '', moved, msub, o.status, o.prep_minutes, o.eta, o.created_at, o.accepted_at, o.ready_at, o.served_at, o.stock_done);
+    end if;
+  end loop;
+  if n = 0 then return jsonb_build_object('error', 'Choose at least one item to move.'); end if;
+  return jsonb_build_object('ok', true, 'orders', coalesce((select jsonb_agg(to_jsonb(x)) from {{S}}.qm_orders x
+    where x.table_no in (p_table, p_to) and x.bill_id is null), '[]'::jsonb), 'removed', '[]'::jsonb);
+exception when invalid_text_representation or numeric_value_out_of_range then
+  return jsonb_build_object('error', 'Please check the quantities.');
+end $$;
+
 create or replace function {{S}}.qm_cancel_bill(p_pin text, p_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare err text := {{S}}.qm_pin_error('manage', p_pin); b {{S}}.qm_bills;

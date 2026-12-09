@@ -172,6 +172,16 @@
   .who { background: rgba(255,255,255,.16); padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; opacity: 1 !important; }
   .pinst { font-size: 12px; font-weight: 800; margin-left: 6px; } .pinst.on { color: var(--ok); } .pinst.off { color: var(--muted); }
   main.wide { max-width: none; }
+  .tas { display: flex; flex-wrap: wrap; gap: 10px; }
+  .ta { display: flex; flex-direction: column; gap: 2px; min-width: 120px; padding: 12px 14px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); text-align: left; font-size: 13px; }
+  .ta b { font-size: 20px; } .ta.cooking { border-color: var(--warn); } .ta.billed { border-color: #c58a12; background: var(--warn-soft); }
+  .splitl { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+  .spl { display: flex; align-items: center; gap: 10px; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+  .spl label { flex: 1; font-weight: 600; }
+  .splitq { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; margin: 0 0 14px; font-size: 14px; }
+  .shares { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-bottom: 14px; }
+  .shares .receipt { width: 220px; } .shares .r-upi svg { width: 120px; height: 120px; }
+  .receipt.share { page-break-after: always; break-after: page; } .receipt.share:last-child { page-break-after: auto; break-after: auto; }
   .pos { display: grid; grid-template-columns: 170px minmax(0, 1fr) 360px; gap: 14px; padding: 14px 0 24px; align-items: start; }
   .pos-cats { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow-y: auto; }
   .pos-cats button { text-align: left; padding: 11px 12px; border-radius: 10px; font-weight: 700; color: var(--muted); background: var(--card); border: 1px solid var(--line); min-height: 44px; }
@@ -188,6 +198,9 @@
   .ptile .phalf { border-top: 1px dashed var(--line); padding: 9px 12px; text-align: left; font-weight: 700; font-size: 13px; color: var(--ok); min-height: 40px; }
   .ptile .pq { position: absolute; top: 6px; right: 6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--ok); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
   .pos-cart { position: sticky; top: 60px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 76px); }
+  .pc-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+  .pc-mode button { min-height: 40px; border-radius: 9px; font-weight: 800; color: var(--muted); }
+  .pc-mode button.on { background: var(--ink); color: #fff; }
   .pc-top { display: flex; align-items: center; gap: 10px; } .pc-top select { flex: 1; font-weight: 800; }
   .pc-sent { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; background: var(--ok-soft); border-radius: 10px; padding: 6px 6px 6px 10px; }
   .pc-lines { overflow-y: auto; flex: 1; min-height: 120px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -315,7 +328,19 @@
   // ---------------- POS billing ----------------
   // Counter screen: pick a table, tap dishes, send a KOT to the kitchen (and print it), then make and print the bill.
   // Cart keys: dish id for a full plate, id + ':h' for a half plate.
-  var pos = { table: '', cart: {}, cat: '', q: '', note: '' };
+  var pos = { mode: 'dine', table: '', cart: {}, cat: '', q: '', note: '', name: '' };
+  // Takeaway orders use the table name "TA-<token>"; tokens start again at 1 every day.
+  function taOpen() {
+    var out = [];
+    DB.orders(DB.dayStart()).forEach(function (o) { if (UI.isTakeaway(o.table) && !o.bill_id && o.status !== 'rejected' && out.indexOf(o.table) < 0) out.push(o.table); });
+    DB.bills(DB.dayStart()).forEach(function (b) { if (UI.isTakeaway(b.table) && b.status === 'unpaid' && out.indexOf(b.table) < 0) out.push(b.table); });
+    return out.sort(function (a, b) { return a.slice(3) - b.slice(3); });
+  }
+  function taNext() {
+    var m = 0, f = function (t) { if (UI.isTakeaway(t)) m = Math.max(m, parseInt(t.slice(3), 10) || 0); };
+    DB.orders(DB.dayStart()).forEach(function (o) { f(o.table); }); DB.bills(DB.dayStart()).forEach(function (b) { f(b.table); });
+    return 'TA-' + (m + 1);
+  }
   function posLine(k) {
     var id = k.split(':')[0], half = /:h$/.test(k), it = DB.menu().find(function (i) { return i.id === id; });
     if (!it || (half && it.half_price == null)) return null;
@@ -325,7 +350,12 @@
     var menu = DB.menu(), cats = DB.categories();
     if (pos.cat && cats.indexOf(pos.cat) < 0) pos.cat = '';
     var list = menu.filter(function (i) { return (!pos.cat || i.category === pos.cat) && (!pos.q || (i.name + ' ' + i.category).toLowerCase().indexOf(pos.q.toLowerCase()) >= 0); });
-    var tbls = []; for (var t = 1; t <= (S.tables || 12); t++) tbls.push(String(t));
+    var tbls = [];
+    if (pos.mode === 'ta') tbls = taOpen();
+    else {
+      for (var t = 1; t <= (S.tables || 12); t++) tbls.push(String(t));
+      DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (!o.bill_id && o.status !== 'rejected' && !UI.isTakeaway(o.table) && tbls.indexOf(o.table) < 0) tbls.push(o.table); });
+    }
     if (pos.table && tbls.indexOf(pos.table) < 0) tbls.push(pos.table);
     main().innerHTML = '<div class="pos">' +
       '<div class="pos-cats" role="toolbar" aria-label="Categories">' + [['', 'All']].concat(cats.map(function (c) { return [c, c]; })).map(function (c) {
@@ -350,11 +380,13 @@
     };
     var ts = document.getElementById('pos-t'); if (ts) ts.onchange = function () { pos.table = ts.value; rPos(); };
     var nt = document.getElementById('pos-note'); if (nt) nt.oninput = function () { pos.note = nt.value; };
+    var nm = document.getElementById('pos-name'); if (nm) nm.oninput = function () { pos.name = nm.value; };
     main().onclick = function (e) {
       var b = e.target.closest('[data-pa]'); if (!b) return;
       e.stopPropagation();
       var a = b.dataset.pa, k = b.dataset.pk;
       if (a === 'cat') { pos.cat = k; return rPos(); }
+      if (a === 'mode') { if (pos.mode !== k) { pos.mode = k; pos.table = ''; } return rPos(); }
       if (a === 'add' || a === 'inc') { pos.cart[k] = Math.min(50, (pos.cart[k] || 0) + 1); return rPos(); }
       if (a === 'dec') { pos.cart[k] = (pos.cart[k] || 0) - 1; if (pos.cart[k] <= 0) delete pos.cart[k]; return rPos(); }
       if (a === 'del') { delete pos.cart[k]; return rPos(); }
@@ -367,8 +399,12 @@
   function posCart(tbls) {
     var ls = Object.keys(pos.cart).map(posLine).filter(Boolean), sub = ls.reduce(function (a, l) { return a + l.qty * l.price; }, 0);
     var sent = pos.table ? DB.unbilled(pos.table) : [], sentAmt = sent.reduce(function (a, o) { return a + o.subtotal; }, 0);
-    return '<div class="pc-top"><label class="l" for="pos-t" style="margin:0">Table</label><select class="field" id="pos-t"><option value="">Choose…</option>' +
-        tbls.map(function (t) { return '<option' + (pos.table === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></div>' +
+    var ta = pos.mode === 'ta';
+    return '<div class="pc-mode" role="group" aria-label="Order type"><button data-pa="mode" data-pk="dine" class="' + (ta ? '' : 'on') + '" aria-pressed="' + !ta + '">🍽 Dine-in</button><button data-pa="mode" data-pk="ta" class="' + (ta ? 'on' : '') + '" aria-pressed="' + ta + '">🥡 Takeaway</button></div>' +
+      '<div class="pc-top"><label class="l" for="pos-t" style="margin:0">' + (ta ? 'Token' : 'Table') + '</label><select class="field" id="pos-t">' +
+        (ta ? '<option value="">New takeaway · #' + taNext().slice(3) + '</option>' : '<option value="">Choose…</option>') +
+        tbls.map(function (t) { return '<option value="' + esc(t) + '"' + (pos.table === t ? ' selected' : '') + '>' + esc(ta ? '#' + t.slice(3) : t) + '</option>'; }).join('') + '</select></div>' +
+      (ta ? '<input class="field" id="pos-name" maxlength="40" placeholder="Customer name (optional)" aria-label="Customer name" value="' + esc(pos.name) + '">' : '') +
       (pos.table && sent.length ? '<div class="pc-sent"><span>Already sent: ' + sent.length + ' KOT' + (sent.length > 1 ? 's' : '') + ' · ' + money(sentAmt) + '</span><button class="btn sm line" data-pa="reprint">🖨 Reprint</button></div>' : '') +
       '<div class="pc-lines">' + (ls.length ? ls.map(function (l) {
         return '<div class="pc-line"><span class="mark ' + (l.it.veg ? 'veg' : 'non') + '"></span><span class="pc-n">' + esc(l.name) + '<small>' + money(l.price) + '</small></span>' +
@@ -385,16 +421,17 @@
       '</div><p class="muted pc-help">KOT sends the order to the kitchen screen. Bill makes the GST bill for the table, which you can print.</p>';
   }
   function posKot(btn, print) {
-    if (!pos.table) { UI.toast('Choose the table first'); var s = document.getElementById('pos-t'); if (s) s.focus(); return; }
+    var ta = pos.mode === 'ta';
+    if (!pos.table && !ta) { UI.toast('Choose the table first'); var s = document.getElementById('pos-t'); if (s) s.focus(); return; }
     var ls = Object.keys(pos.cart).map(posLine).filter(Boolean); if (!ls.length) return;
     btn.disabled = true;
-    var t = pos.table, open = S.tableService !== false && !DB.isOpen(t) ? DB.setTable(t, true) : Promise.resolve();
+    var t = pos.table || (ta ? taNext() : ''), open = !ta && /^\d+$/.test(t) && S.tableService !== false && !DB.isOpen(t) ? DB.setTable(t, true) : Promise.resolve();
     open.then(function () {
-      return DB.placeOrder(t, ls.map(function (l) { return { id: l.it.id, qty: l.qty, half: l.half }; }), pos.note, DB.whoName('admin') || '');
+      return DB.placeOrder(t, ls.map(function (l) { return { id: l.it.id, qty: l.qty, half: l.half }; }), pos.note, (ta && pos.name.trim()) || DB.whoName('admin') || '');
     }).then(function (o) {
       if (print) printHtml(UI.kot(o, S));
-      pos.cart = {}; pos.note = ''; rPos();
-      UI.toast('✓ KOT #' + o.number + ' sent to the kitchen · Table ' + t);
+      pos.cart = {}; pos.note = ''; pos.table = t; rPos();
+      UI.toast('✓ KOT #' + o.number + ' sent to the kitchen · ' + UI.tableLabel(t));
     }, function (er) { btn.disabled = false; UI.toast(er.userMessage || 'Could not send the KOT'); });
   }
 
@@ -422,14 +459,20 @@
       (calls.length ? '<div class="calls">' + calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · Table ' + esc(c.table) + ' <span style="font-weight:500">' + UI.ago(c.created_at) + '</span><button class="btn sm line" data-call="' + c.id + '">Done</button></div>'; }).join('') + '</div>' : '');
     var tables = [], n = S.tables;
     for (var i = 1; i <= n; i++) tables.push(String(i));
-    DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (tables.indexOf(o.table) < 0 && !o.bill_id && o.status !== 'rejected') tables.push(o.table); });
+    var tas = [], add = function (t) { if (UI.isTakeaway(t)) { if (tas.indexOf(t) < 0) tas.push(t); } else if (tables.indexOf(t) < 0) tables.push(t); };
+    DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (!o.bill_id && o.status !== 'rejected' && o.status !== 'pending') add(o.table); });
+    DB.bills(DB.dayStart() - 864e5).forEach(function (b) { if (b.status === 'unpaid') add(b.table); });
     html += '<div class="tables">' + tables.map(function (t) {
       var s = tableState(t), calling = calls.some(function (c) { return c.table === t; });
       return '<button class="tbl ' + s.st + (calling ? ' calling' : '') + '" data-table="' + esc(t) + '" aria-label="Table ' + esc(t) + ', ' + label[s.st] + '">' + tableSvg(t, s.amount ? money(s.amount) : '') +
         '<span class="st">' + label[s.st] + '</span>' +
         (calling ? '<span style="color:var(--call);font-weight:800;font-size:13px">Needs attention</span>' : '') +
         (s.svc && s.open && s.st !== 'seated' ? '<span class="on">● Open</span>' : '') + '</button>';
-    }).join('') + '</div>';
+    }).join('') + '</div>' +
+      (tas.length ? '<h3 style="margin:22px 0 10px;font-size:16px">🥡 Takeaway</h3><div class="tas">' + tas.sort(function (a, b) { return a.slice(3) - b.slice(3); }).map(function (t) {
+        var s = tableState(t);
+        return '<button class="ta ' + s.st + '" data-table="' + esc(t) + '"><b>#' + esc(t.slice(3)) + '</b><span>' + label[s.st].replace('Free', 'Done') + '</span><span>' + money(s.amount) + '</span></button>';
+      }).join('') + '</div>' : '');
     main().innerHTML = html;
   }
   // QR orders waiting for staff to check the guests are really at the table (stops fake orders).
@@ -438,7 +481,7 @@
     if (!ps.length) return '';
     return '<h3 style="margin:0 0 8px;font-size:16px">🔔 New QR orders to confirm (' + ps.length + ')</h3><p class="muted" style="margin:0 0 10px;font-size:13px">Check the guests are at the table, then confirm. Only confirmed orders go to the kitchen.</p>' +
       ps.map(function (o) {
-        return '<div class="pend"><div class="h"><span>Table ' + esc(o.table) + ' · #' + o.number + '</span><span>' + UI.ago(o.created_at) + ' · ' + money(o.subtotal) + '</span></div><ul>' +
+        return '<div class="pend"><div class="h"><span>' + esc(UI.tableLabel(o.table)) + ' · #' + o.number + '</span><span>' + UI.ago(o.created_at) + ' · ' + money(o.subtotal) + '</span></div><ul>' +
           o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' + (o.note ? '<p style="margin:0 0 10px;font-size:13px">📝 ' + esc(o.note) + '</p>' : '') +
           '<div class="acts"><button class="btn sm line" data-reject="' + o.id + '">✕ Reject</button><button class="btn sm brand" data-confirm="' + o.id + '">✓ Confirm · send to kitchen</button></div></div>';
       }).join('');
@@ -447,9 +490,9 @@
     var s = tableState(t);
     layer.dataset.table = t;
     var sub = s.orders.reduce(function (a, o) { return a + o.subtotal; }, 0);
-    var html = '<div class="bar"><h2>Table ' + esc(t) + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>';
+    var html = '<div class="bar"><h2>' + esc(UI.tableLabel(t)) + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>';
     s.bills.forEach(function (b) { html += '<div class="ord" style="border-color:#f0d49a;background:var(--warn-soft)"><div class="h"><span>Bill no. ' + b.number + ' · unpaid</span><span>' + money(b.total) + '</span></div><div style="margin-top:8px"><button class="btn sm" data-openbill="' + b.id + '">Open bill</button></div></div>'; });
-    if (s.svc) {
+    if (s.svc && /^\d+$/.test(t)) {
       var ot = DB.openTables().find(function (x) { return x.table === String(t); });
       html += s.open
         ? '<div class="tsvc"><span><b>● Table open</b> <span class="muted" style="font-size:13px">since ' + UI.time(ot.opened_at) + (ot.opened_by ? ' · by ' + esc(ot.opened_by) : '') + '. Guests can order by QR.</span></span><button class="btn sm line" id="tclose" data-t="' + esc(t) + '">■ Close table</button></div>'
@@ -466,6 +509,7 @@
         '<div><label class="l" for="cust">Customer name (optional)</label><input class="field" id="cust" maxlength="60"></div></div>' +
         (DB.loyalty().on ? '<div style="margin-top:10px"><label class="l" for="lph">⭐ Customer mobile for loyalty points (optional)</label><input class="field" id="lph" type="tel" inputmode="numeric" maxlength="14" placeholder="10-digit mobile number" autocomplete="off"><div id="lst" class="loy" aria-live="polite"></div></div>' : '') +
         (s.orders.some(function (o) { return o.status !== 'served'; }) ? '<p class="muted" style="font-size:13px;margin:10px 0 0">Some food is still being cooked. You can still make the bill.</p>' : '') +
+        (!s.bills.length ? '<button class="btn line sm" id="splitopen" data-t="' + esc(t) + '" style="margin-top:12px">✂ Split bill by items</button>' : '') +
         '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn line full" id="mkbill" data-t="' + esc(t) + '" style="flex:1">Generate bill</button><button class="btn brand full" id="mkbill2" data-t="' + esc(t) + '" style="flex:1">Generate &amp; print</button></div></div>';
     }
     modal(html);
@@ -497,8 +541,44 @@
       '<div class="card stat"><b style="color:var(--warn)">' + money(unpaid.reduce(function (s, b) { return s + b.total; }, 0)) + '</b><span>Unpaid (' + unpaid.length + ')</span></div>' +
       ['UPI', 'Cash', 'Card'].map(function (m) { return '<div class="card stat"><b>' + money(by[m] || 0) + '</b><span>' + m + '</span></div>'; }).join('') + '</div>' +
       '<div class="card scroll"><table class="t"><thead><tr><th>Bill no.</th><th>Time</th><th>Table</th><th>Customer</th><th>Status</th><th class="r">GST</th><th class="r">Total</th></tr></thead><tbody>' +
-      (list.length ? list.map(function (b) { return '<tr class="click" data-openbill="' + b.id + '"><td>' + b.number + '</td><td>' + UI.dateTime(b.created_at) + '</td><td>' + esc(b.table) + '</td><td>' + esc(b.customer || '—') + '</td><td><span class="pill ' + b.status + '">' + (b.status === 'paid' ? 'Paid · ' + esc(b.method) : b.status === 'unpaid' ? 'Unpaid' : 'Cancelled') + '</span></td><td class="r">' + money(b.cgst + b.sgst) + '</td><td class="r"><b>' + money(b.total) + '</b></td></tr>'; }).join('')
+      (list.length ? list.map(function (b) { return '<tr class="click" data-openbill="' + b.id + '"><td>' + b.number + '</td><td>' + UI.dateTime(b.created_at) + '</td><td>' + esc(UI.isTakeaway(b.table) ? 'Takeaway #' + b.table.slice(3) : b.table) + '</td><td>' + esc(b.customer || '—') + '</td><td><span class="pill ' + b.status + '">' + (b.status === 'paid' ? 'Paid · ' + esc(b.method) : b.status === 'unpaid' ? 'Unpaid' : 'Cancelled') + '</span></td><td class="r">' + money(b.cgst + b.sgst) + '</td><td class="r"><b>' + money(b.total) + '</b></td></tr>'; }).join('')
         : '<tr><td colspan="7" class="muted">No bills in this period. Make a bill from the Tables tab.</td></tr>') + '</tbody></table></div>';
+  }
+  // Split by items: choose how many of each dish go to a new bill (e.g. "6-B").
+  function splitModal(t) {
+    var os = DB.unbilled(t), used = {};
+    DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (!o.bill_id) used[o.table] = 1; });
+    var to = t + '-B', L = 'BCDEFGHIJ';
+    for (var k = 0; k < L.length - 1 && used[t + '-' + L[k]]; k++) to = t + '-' + L[k + 1];
+    if (to.length > 12) to = '';
+    delete layer.dataset.table;
+    modal('<div class="bar"><h2>Split bill · ' + esc(UI.tableLabel(t)) + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>' +
+      '<p class="muted" style="margin-top:0">Type how many of each item go on the <b>new bill</b>. Everything else stays on this table.</p>' +
+      '<div class="splitl">' + os.map(function (o) {
+        return o.items.map(function (l, i) {
+          var id = 'sq-' + o.id + '-' + i;
+          return '<div class="spl"><label for="' + id + '"><span class="mark ' + (l.veg ? 'veg' : 'non') + '"></span> ' + esc(l.name) + ' <span class="muted">· ' + l.qty + ' × ' + money(l.price) + '</span></label>' +
+            '<input class="field" id="' + id + '" type="number" min="0" max="' + l.qty + '" value="0" inputmode="numeric" data-so="' + o.id + '" data-si="' + i + '" style="width:80px"></div>';
+        }).join('');
+      }).join('') + '</div>' +
+      '<label class="l" for="spto">Name of the new bill</label><input class="field" id="spto" maxlength="12" value="' + esc(to) + '" style="max-width:200px">' +
+      '<div class="err" id="sperr"></div>' +
+      '<div style="display:flex;gap:10px"><button class="btn line" id="splitback" data-t="' + esc(t) + '">Back</button><span style="flex:1"></span><button class="btn brand" id="splitgo" data-t="' + esc(t) + '">Move to new bill</button></div>');
+  }
+  // Split equally: one slip per person with their share and a UPI QR for that amount.
+  function shareSlips(id, n, print) {
+    var b = DB.bill(id); if (!b || !(n >= 2)) return;
+    var each = Math.floor(b.total / n * 100) / 100, last = Math.round((b.total - each * (n - 1)) * 100) / 100, html = '';
+    for (var i = 1; i <= n; i++) {
+      var amt = i === n ? last : each, upi = UI.upiLink(S, amt, 'Bill ' + b.number + ' share ' + i + '/' + n);
+      html += '<div class="receipt share"><div class="r-name">' + esc(S.name) + '</div><div class="r-title">SHARE ' + i + ' OF ' + n + '</div>' +
+        '<div class="r-row r-small"><span>Bill No: ' + b.number + '</span><span>' + esc(UI.tableLabel(b.table)) + '</span></div>' +
+        '<div class="r-row r-small"><span>Bill total</span><span>' + money(b.total) + '</span></div>' +
+        '<div class="r-row r-total"><span>YOUR SHARE</span><span>' + money(amt) + '</span></div>' +
+        (upi ? '<div class="r-upi">' + UI.qrSvg(upi) + '<div class="r-small">Scan with any UPI app to pay ' + money(amt) + '</div></div>' : '') + '</div>';
+    }
+    if (print) return printHtml(html);
+    document.getElementById('shares').innerHTML = '<div class="shares">' + html + '</div>';
   }
   function billModal(id) {
     var b = DB.bill(id); if (!b) return;
@@ -506,7 +586,10 @@
     modal('<div class="bar"><h2>Bill no. ' + b.number + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;justify-content:center;align-items:center">' +
       (b.status === 'unpaid' ? '<span class="muted" style="font-size:13px">Paid by:</span><button class="btn ok" data-pay="UPI" data-b="' + b.id + '">UPI</button><button class="btn ok" data-pay="Cash" data-b="' + b.id + '">Cash</button><button class="btn ok" data-pay="Card" data-b="' + b.id + '">Card</button>' : '') +
-      '<button class="btn line" data-print="' + b.id + '">🖨 Print</button>' + (b.status === 'unpaid' && DB.can('manage') ? '<button class="btn line danger" data-cancel="' + b.id + '">Cancel bill</button>' : '') + '</div>' + UI.receipt(b, S));
+      '<button class="btn line" data-print="' + b.id + '">🖨 Print</button>' + (b.status === 'unpaid' && DB.can('manage') ? '<button class="btn line danger" data-cancel="' + b.id + '">Cancel bill</button>' : '') + '</div>' +
+      (b.status === 'unpaid' ? '<div class="splitq"><label for="shn"><b>Split equally</b> between</label><select class="field" id="shn" style="width:90px">' + [2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select><span>people</span>' +
+        '<button class="btn sm line" data-shares="1" data-b="' + b.id + '">Show shares</button><button class="btn sm line" data-shares="1" data-pr="1" data-b="' + b.id + '">🖨 Print shares</button></div><div id="shares"></div>' : '') +
+      UI.receipt(b, S));
   }
 
   // ---------------- menu ----------------
@@ -1118,6 +1201,17 @@
     var b = e.target.closest('button'); if (!b) return;
     var d = b.dataset;
     if (d.openbill) return billModal(d.openbill);
+    if (b.id === 'splitopen') return splitModal(d.t);
+    if (b.id === 'splitback') return tableModal(d.t);
+    if (b.id === 'splitgo') {
+      var mv = [].map.call(layer.querySelectorAll('[data-so]'), function (x) { return { o: x.dataset.so, i: +x.dataset.si, q: Math.max(0, Math.min(+x.max, x.value | 0)) }; }).filter(function (m) { return m.q > 0; });
+      if (!mv.length) { document.getElementById('sperr').textContent = 'Choose at least one item to move.'; return; }
+      var to = document.getElementById('spto').value.trim();
+      b.disabled = true;
+      return DB.splitTable(d.t, to, mv).then(function () { UI.toast('Split done · ' + UI.tableLabel(to) + ' has its own bill'); if (tab === 'live') show('live', true); tableModal(to); },
+        function (er) { b.disabled = false; document.getElementById('sperr').textContent = er.userMessage || 'Could not split'; });
+    }
+    if (d.shares) return shareSlips(d.b, +document.getElementById('shn').value, !!d.pr);
     if (b.id === 'topen') return DB.setTable(d.t, true).then(function () { closeModal(); delete layer.dataset.table; show('live', true); UI.toast('Table ' + d.t + ' is open. Guests can order now.'); }, fail);
     if (b.id === 'tclose') {
       var ts = tableState(d.t);

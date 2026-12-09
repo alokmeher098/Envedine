@@ -642,6 +642,35 @@
     // ------------------------------------------------------------- table service (cashier / manager)
     openTables: function () { return clone(LIVE ? live.openTables : ddb().openTables); },
     isOpen: function (t) { return DB.openTables().some(function (x) { return x.table === String(t); }); },
+    // Split by items: moves [{o: order id, i: line index, q: qty}] from table t to table `to`.
+    splitTable: function (t, to, moves) {
+      t = String(t); to = String(to || '').trim();
+      if (LIVE) return rpc('qm_split_table', { p_pin: pin, p_table: t, p_to: to, p_moves: moves }).then(function (d) {
+        (d.orders || []).forEach(norm); upsert(live.orders, d.orders || []); changed();
+      });
+      return promise(function () {
+        var d = ddb(), n = 0;
+        if (!to || to.length > 12) fail('Please give the new bill a short name, like ' + t + '-B.');
+        if (to === t) fail('Choose a different name for the new bill.');
+        if (d.bills.some(function (b) { return b.table === t && b.status === 'unpaid'; })) fail('This table already has an unpaid bill. Cancel it first to split.');
+        d.orders.filter(function (o) { return o.table === t && !o.bill_id && o.status !== 'rejected' && o.status !== 'pending'; }).forEach(function (o) {
+          var moved = [], kept = [];
+          o.items.forEach(function (l, i) {
+            var mq = Math.min(l.qty, moves.filter(function (m) { return m.o === o.id && m.i === i; }).reduce(function (a, m) { return a + Math.max(0, m.q | 0); }, 0));
+            if (mq > 0) moved.push(Object.assign({}, l, { qty: mq }));
+            if (l.qty - mq > 0) kept.push(Object.assign({}, l, { qty: l.qty - mq }));
+          });
+          if (!moved.length) return;
+          n++;
+          var sum = function (ls) { return r2(ls.reduce(function (a, l) { return a + l.price * l.qty; }, 0)); };
+          if (!kept.length) { o.table = to; return; }
+          o.items = kept; o.subtotal = sum(kept);
+          d.orders.push(Object.assign({}, o, { id: uid(), table: to, note: '', items: moved, subtotal: sum(moved) }));
+        });
+        if (!n) fail('Choose at least one item to move.');
+        dsave();
+      });
+    },
     setTable: function (t, open) {
       t = String(t);
       if (LIVE) return rpc('qm_set_table', { p_pin: pin, p_table: t, p_open: !!open }).then(function (d) {
