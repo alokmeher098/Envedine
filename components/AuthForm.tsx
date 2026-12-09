@@ -29,7 +29,7 @@ export default function AuthForm({ mode }: { mode: 'signup' | 'login' }) {
   if (mode === 'login') {
     return (
       <form className="auth-form" onSubmit={submit}>
-        <div><h2>Log in</h2><p className="muted" style={{ margin: 0 }}>New here? <a href="/signup">Start a free trial</a></p></div>
+        <div><h2>Log in</h2><p className="muted" style={{ margin: 0 }}>New here? <a href="/signup">Start a free trial</a></p><p className="muted small" style={{ margin: '4px 0 0' }}>Waiter, chef or cashier? Use <a href="/staff">Staff login</a>.</p></div>
         <label className="field">Email<input name="email" type="email" required autoComplete="email" /></label>
         <label className="field">Password<input name="password" type="password" required autoComplete="current-password" /></label>
         {need2fa && <>

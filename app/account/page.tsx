@@ -113,6 +113,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <div className="card"><b style={{ fontSize: 26, fontFamily: 'var(--display)', color: Number(st?.low) ? 'var(--bad)' : undefined }}>{st?.low || 0}</b><div className="muted small">Stock items running low</div></div>
         </div>
         <h2 style={{ fontSize: 22, margin: '12px 0 0' }}>Open a screen</h2>
+        <p className="muted small" style={{ margin: '-4px 0 0' }}>Staff open their screen from <b>{site.url.replace(/^https?:\/\//, '')}/staff</b> with restaurant code <b>{r.slug}</b> and their screen PIN. They never need your account.</p>
         <div className="cards">
           {screens.map(([t, d, href, kind]) => (
             <a key={t} href={href} target="_blank" className="card card-link screen-tile">

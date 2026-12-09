@@ -318,3 +318,9 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .sp-qr { display: grid; grid-template-columns: repeat(13, 4.5px); gap: 0; }
 .sp-qr i { width: 4.5px; height: 4.5px; }
 .sp-qr i.on { background: #17171c; }
+
+/* Staff login */
+.staff-card { padding: 28px; }
+.staff-screens { display: grid; gap: 10px; }
+.staff-btn { text-align: left; font: inherit; cursor: pointer; background: #fff; gap: 2px; padding: 14px 16px; }
+.staff-btn:disabled { opacity: .6; cursor: wait; }

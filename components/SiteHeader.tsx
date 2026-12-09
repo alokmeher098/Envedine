@@ -22,6 +22,7 @@ export default function SiteHeader({ loggedIn = false }: { loggedIn?: boolean })
         {loggedIn
           ? <a href="/account" className="btn btn-lime btn-sm">My account</a>
           : <>
+              <a href="/staff" className="hide-sm" style={{ fontWeight: 600, textDecoration: 'none', color: 'var(--ink-2)', fontSize: 15 }}>Staff login</a>
               <a href="/login" className="hide-sm" style={{ fontWeight: 600, textDecoration: 'none', color: 'var(--ink-2)', fontSize: 15 }}>Log in</a>
               <a href="/signup" className="btn btn-lime btn-sm">Start free trial</a>
             </>}
@@ -33,7 +34,8 @@ export default function SiteHeader({ loggedIn = false }: { loggedIn?: boolean })
       </div>
       <nav className={'mobile-nav' + (open ? ' open' : '')} aria-label="Mobile">
         {LINKS.map(([href, label]) => <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>)}
-        {!loggedIn && <a href="/login">Log in</a>}
+        <a href="/staff">Staff login</a>
+        {!loggedIn && <a href="/login">Owner log in</a>}
       </nav>
     </header>
   );
