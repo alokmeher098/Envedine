@@ -261,7 +261,11 @@
   function modal(html) { layer.innerHTML = '<div class="scrim" data-close="1"></div><div class="card modal" role="dialog">' + html + '</div>'; }
   function stars(n) { return '<span class="gold">' + '★★★★★'.slice(0, Math.round(n)) + '</span><span style="color:#ddd">' + '★★★★★'.slice(0, 5 - Math.round(n)) + '</span>'; }
 
-  DB.restore('admin').then(function (ok) { if (ok) boot(); else DB.ownerPinSet().then(function (set) { if (!set && CFG.ownerSession) setPin(); else login(set ? '' : 'Owner: log in to your Envedine account on this phone to set your owner PIN.'); }, function () { login(); }); });
+  // Manager and cashier panels: admin.html?as=manager or ?as=cashier opens only that role's screen.
+  var AS = (/[?&]as=(manager|cashier)\b/.exec(location.search) || [])[1] || '', AS_LABEL = { manager: 'Manager', cashier: 'Cashier' };
+  if (AS) document.title = AS_LABEL[AS] + ' panel';
+  function roleOk() { if (!AS || DB.who() === AS) return true; DB.logout('admin'); return false; }
+  DB.restore('admin').then(function (ok) { if (ok && roleOk()) boot(); else if (AS) login(); else DB.ownerPinSet().then(function (set) { if (!set && CFG.ownerSession) setPin(); else login(set ? '' : 'Owner: log in to your Envedine account on this phone to set your owner PIN.'); }, function () { login(); }); });
 
   // Owner signed in on the website: choose (or reset) the owner PIN. Every screen asks for a PIN.
   function setPin(reset) {
@@ -283,15 +287,15 @@
   }
 
   function login(msg) {
-    app.innerHTML = '<div class="login"><form class="card" id="f"><h1>Restaurant admin</h1><p class="muted" style="margin:4px 0 0">' + esc(S.name || '') + '</p>' +
-      '<label class="l" for="pin">Owner, manager or cashier PIN</label><input class="field" id="pin" type="password" inputmode="numeric" required>' +
+    app.innerHTML = '<div class="login"><form class="card" id="f"><h1>' + (AS ? AS_LABEL[AS] + ' panel' : 'Restaurant admin') + '</h1><p class="muted" style="margin:4px 0 0">' + esc(S.name || '') + '</p>' +
+      '<label class="l" for="pin">' + (AS ? AS_LABEL[AS] + ' PIN' : 'Owner, manager or cashier PIN') + '</label><input class="field" id="pin" type="password" inputmode="numeric" required>' +
       '<button class="btn brand full" type="submit">Sign in</button><div class="err" id="err">' + esc(msg || '') + '</div>' + (DB.live && CFG.ownerSession ? '<button type="button" class="btn line full" id="forgot" style="margin-top:8px">Owner: forgot PIN? Set a new one</button>' : '') + (DB.live ? '' : '<p class="muted" style="font-size:12px;margin:6px 0 0">Demo PINs: owner 1234 · manager 5555 · cashier 7777 (see the Team tab)</p>') + '</form></div>';
     document.getElementById('pin').focus();
     var fg = document.getElementById('forgot'); if (fg) fg.onclick = function () { setPin(true); };
     document.getElementById('f').onsubmit = function (e) {
       e.preventDefault();
       document.getElementById('err').textContent = 'Checking…';
-      DB.login('admin', document.getElementById('pin').value).then(boot, function (er) { document.getElementById('err').textContent = er.userMessage || 'Could not sign in.'; });
+      DB.login('admin', document.getElementById('pin').value).then(function () { if (roleOk()) return boot(); document.getElementById('err').textContent = 'This is not a ' + AS + ' PIN. Use the ' + AS + '’s own PIN.'; }, function (er) { document.getElementById('err').textContent = er.userMessage || 'Could not sign in.'; });
     };
   }
 
@@ -301,7 +305,7 @@
     DB.init('admin').then(draw, function (e) { login(e.userMessage); });
   }
   // Which tabs each login sees. The database checks every action again, so hiding is only for clarity.
-  var ACCESS = { owner: null, manager: ['pos', 'live', 'bills', 'menu', 'stock', 'expenses', 'staff', 'feedback', 'loyalty', 'qr'], cashier: ['pos', 'live', 'bills'] };
+  var ACCESS = { owner: null, manager: ['home', 'pos', 'live', 'bills', 'menu', 'stock', 'expenses', 'staff', 'feedback', 'loyalty', 'qr'], cashier: ['home', 'pos', 'live', 'bills'] };
   var TABS = ALL_TABS, WHO_LABEL = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier' };
   // Envedine plan: Starter has no stock, expenses, staff or monthly report (the server checks this too).
   var CFG = window.QM_CONFIG || {}, STARTER = CFG.plan === 'starter', PLAN_HIDE = ['stock', 'expenses', 'staff', 'reports'];
@@ -804,7 +808,55 @@
   }
 
   // ---------------- dashboard ----------------
+  // ---------------- manager and cashier dashboards ----------------
+  function row(k, v) { return '<div class="hbar" style="grid-template-columns:minmax(0,1fr) auto"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>'; }
+  function busyTables() {
+    var ts = []; DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (!o.bill_id && o.status !== 'rejected' && o.status !== 'pending' && ts.indexOf(o.table) < 0) ts.push(o.table); });
+    return ts.map(function (t) { return { t: t, s: tableState(t) }; });
+  }
+  function tblBtns(list, empty) {
+    return list.length ? '<div class="calls" style="margin-top:10px">' + list.map(function (x) { return '<button class="btn sm line" data-table="' + esc(x.t) + '">' + esc(UI.tableLabel(x.t)) + (x.s.amount ? ' · ' + money(x.s.amount) : '') + '</button>'; }).join('') + '</div>' : '<p class="muted">' + empty + '</p>';
+  }
+  function rMgrHome() {
+    var from = DB.dayStart(), paid = DB.bills(from).filter(function (b) { return b.status === 'paid' && Date.parse(b.created_at) >= from; });
+    var orders = DB.orders(from).filter(function (o) { return o.status !== 'rejected'; }), cnt = function (st) { return orders.filter(function (o) { return o.status === st; }).length; };
+    var busy = busyTables(), low = lowStock(), top = topDishes(paid).slice(0, 5), calls = DB.calls();
+    var staff = DB.staff(), present = DB.attendance(DB.dayKey()).filter(function (a) { return a.status === 'present' || a.status === 'half'; }).length;
+    main().innerHTML = sampleNote() + '<div class="bar"><h2>Manager dashboard · ' + dayLabel(DB.dayKey()) + '</h2></div>' +
+      '<div class="stats"><div class="card stat"><b>' + money(sum(paid, 'total')) + '</b><span>Sales today (' + paid.length + ' bills)</span></div>' +
+      '<div class="card stat"><b>' + orders.length + '</b><span>Orders today</span></div>' +
+      '<div class="card stat"><b>' + busy.length + ' / ' + S.tables + '</b><span>Tables with guests</span></div>' +
+      (STARTER ? '<div class="card stat"><b>' + money(sum(DB.bills(from - 864e5).filter(function (b) { return b.status === 'unpaid'; }), 'total')) + '</b><span>Unpaid now</span></div>' : '<div class="card stat"><b class="' + (low.length ? 'loss' : '') + '">' + low.length + '</b><span>Stock items running low</span></div>') + '</div>' +
+      '<div class="grid2" style="align-items:start">' +
+      '<div class="card"><b>Kitchen right now</b>' + row('Waiting to confirm', cnt('pending')) + row('New', cnt('placed')) + row('Cooking', cnt('preparing')) + row('Ready to serve', cnt('ready')) +
+        (calls.length ? row('Tables calling', '<span style="color:var(--call);font-weight:800">' + calls.length + '</span>') : '') + '</div>' +
+      '<div class="card"><b>Busy tables</b>' + tblBtns(busy, 'No guests right now.') + '</div>' +
+      '<div class="card"><b>Top dishes today</b>' + (top.length ? hbars(top.map(function (t) { return { k: t.name, v: t.qty, t: t.qty }; })) : '<p class="muted">No paid bills yet.</p>') + '</div>' +
+      (STARTER ? '' : '<div class="card"><b>Staff and stock</b>' + row('Staff present', present + ' / ' + staff.length + ' <button class="btn sm line" data-go="staff">Attendance</button>') +
+        (low.length ? low.slice(0, 5).map(function (k) { return row('⚠️ ' + esc(k.name), num(k.qty) + ' ' + esc(k.unit)); }).join('') + '<button class="btn sm line" data-go="stock" style="margin-top:8px">Open stock</button>' : row('Stock', 'All fine')) + '</div>') +
+      '</div>';
+  }
+  function rCashHome() {
+    var from = DB.dayStart(), today = DB.bills(from).filter(function (b) { return Date.parse(b.created_at) >= from; });
+    var paid = today.filter(function (b) { return b.status === 'paid'; }), unpaid = DB.bills(from - 864e5).filter(function (b) { return b.status === 'unpaid'; });
+    var by = {}; paid.forEach(function (b) { by[b.method] = (by[b.method] || 0) + b.total; });
+    var toBill = busyTables().filter(function (x) { return !x.s.bills.length; }), asks = DB.calls().filter(function (c) { return c.type === 'bill'; });
+    main().innerHTML = sampleNote() + '<div class="bar"><h2>Cashier dashboard · ' + dayLabel(DB.dayKey()) + '</h2><button class="btn brand" data-go="pos">+ New bill (POS)</button></div>' +
+      '<div class="stats"><div class="card stat"><b>' + money(sum(paid, 'total')) + '</b><span>Collected today (' + paid.length + ' bills)</span></div>' +
+      '<div class="card stat"><b>' + money(sum(unpaid, 'total')) + '</b><span>Waiting for payment (' + unpaid.length + ')</span></div>' +
+      '<div class="card stat"><b>' + toBill.length + '</b><span>Tables to bill</span></div>' +
+      '<div class="card stat"><b style="color:' + (asks.length ? 'var(--call)' : 'inherit') + '">' + asks.length + '</b><span>Guests asking for the bill</span></div></div>' +
+      '<div class="grid2" style="align-items:start">' +
+      '<div class="card"><b>Bills waiting for payment</b>' + (unpaid.length ? '<div class="calls" style="margin-top:10px">' + unpaid.map(function (b) { return '<button class="btn sm line" data-openbill="' + b.id + '">#' + b.number + ' · ' + esc(UI.tableLabel(b.table)) + ' · ' + money(b.total) + '</button>'; }).join('') + '</div>' : '<p class="muted">No unpaid bills. 👍</p>') + '</div>' +
+      '<div class="card"><b>Tables to bill</b> <span class="muted" style="font-size:13px">tap to make the bill</span>' + tblBtns(toBill, 'No tables waiting.') + '</div>' +
+      '<div class="card"><b>Money collected today</b>' + hbars(['Cash', 'UPI', 'Card'].map(function (m) { return { k: m, v: by[m] || 0, t: money(by[m] || 0) }; }), 'var(--ok)') +
+        '<div class="hbar"><span class="k"><b>Total</b></span><span></span><span class="v">' + money(sum(paid, 'total')) + '</span></div></div>' +
+      '</div>';
+  }
   function rHome() {
+    var who = DB.who();
+    if (who === 'manager') return rMgrHome();
+    if (who === 'cashier') return rCashHome();
     var from = since(range), now = DB.now(), fk = DB.dayKey(from), tk = DB.dayKey(now);
     var bills = DB.bills(from).filter(function (b) { return Date.parse(b.created_at) >= from; });
     var paid = bills.filter(function (b) { return b.status === 'paid'; }), unpaid = DB.bills(DB.dayStart() - 864e5).filter(function (b) { return b.status === 'unpaid'; });

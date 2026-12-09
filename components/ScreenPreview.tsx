@@ -4,7 +4,7 @@ const QR = [
   '0000000110000', '1011011101101', '0110100010110', '1101011011011', '0010110100100', '1011001011101',
 ];
 
-export default function ScreenPreview({ kind }: { kind: 'admin' | 'kitchen' | 'waiter' | 'qr' }) {
+export default function ScreenPreview({ kind }: { kind: 'admin' | 'kitchen' | 'waiter' | 'manager' | 'cashier' | 'qr' }) {
   if (kind === 'admin') return (
     <div className="sp" aria-hidden="true">
       <div className="sp-laptop"><div className="sp-scr sp-admin">
@@ -15,6 +15,27 @@ export default function ScreenPreview({ kind }: { kind: 'admin' | 'kitchen' | 'w
         </div>
       </div></div>
       <div className="sp-base" />
+    </div>
+  );
+  if (kind === 'manager') return (
+    <div className="sp" aria-hidden="true">
+      <div className="sp-tablet"><div className="sp-scr sp-admin">
+        <div className="sp-body">
+          <div className="sp-stats"><span><b>38</b>Orders</span><span><b>6/12</b>Tables</span><span><b>2</b>Low stock</span></div>
+          {[['New', 'n'], ['Cooking', 'c'], ['Ready', 'r']].map(([t, c]) => <div key={t} className="sp-row"><span className={'sp-h ' + c}>{t}</span><em className="w">{t.length}</em></div>)}
+        </div>
+      </div></div>
+    </div>
+  );
+  if (kind === 'cashier') return (
+    <div className="sp" aria-hidden="true">
+      <div className="sp-phone"><div className="sp-scr sp-waiter">
+        <div className="sp-top">Bills</div>
+        {[['#12 · T4', '₹640'], ['#13 · T7', '₹1,120'], ['#14 · TA-2', '₹280']].map(([b, v]) => (
+          <div key={b} className="sp-row"><span>{b}</span><em className="w">{v}</em></div>
+        ))}
+        <div className="sp-send">Mark paid · UPI</div>
+      </div></div>
     </div>
   );
   if (kind === 'kitchen') return (

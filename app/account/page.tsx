@@ -41,10 +41,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     : a.state === 'suspended' || a.state === 'cancelled' ? { cls: 'bad', title: 'Account switched off', text: 'Please contact us to switch it back on.' }
     : a.daysLeft <= 5 ? { cls: 'warn', title: `Your plan renews in ${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'}`, text: `Paid until ${day(a.until)}.` }
     : null;
-  const screens: [string, string, string, 'admin' | 'kitchen' | 'waiter' | 'qr'][] = [
+  const screens: [string, string, string, 'admin' | 'kitchen' | 'waiter' | 'manager' | 'cashier' | 'qr'][] = [
     ['Admin', 'Bills, menu, stock, staff, reports', `${base}/admin.html`, 'admin'],
     ['Kitchen', 'For the chef’s phone or tablet', `${base}/kitchen.html`, 'kitchen'],
     ['Waiter', a.plan === 'starter' ? 'Growth plan' : 'Take orders at the table', `${base}/waiter.html`, 'waiter'],
+    ['Manager', 'Live orders, tables, menu and stock', `${base}/admin.html?as=manager`, 'manager'],
+    ['Cashier', a.plan === 'starter' ? 'Growth plan' : 'Bills, payments and POS', `${base}/admin.html?as=cashier`, 'cashier'],
     ['QR codes', 'Print one for every table', `${base}/admin.html#qr`, 'qr'],
   ];
   const todo: [string, boolean, string][] = [

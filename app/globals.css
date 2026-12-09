@@ -312,6 +312,7 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .sp-tabs i.on { background: #17171c; }
 .sp-row { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #f0ebe2; padding: 1px 0; font-size: 5.5px; }
 .sp-row em { font-style: normal; font-weight: 700; background: #c6f432; border-radius: 3px; width: 8px; text-align: center; }
+.sp-row em.w { width: auto; padding: 0 2px; background: #eef7d6; }
 .sp-send { margin-top: auto; background: #17171c; color: #fff; border-radius: 4px; text-align: center; padding: 2px; font-size: 5.5px; }
 .sp-qrcard { background: #fff; border-radius: 8px; padding: 8px 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; box-shadow: 0 2px 6px rgba(0,0,0,.1); transform: rotate(-3deg); }
 .sp-qrcard b { font-size: 9px; } .sp-qrcard span { font-size: 6.5px; color: #6b665e; }
