@@ -286,7 +286,7 @@
     return '<div class="item' + (i.available ? '' : ' off') + (two ? ' two' : '') + '" id="' + (pre || 'it-') + i.id + '"><div class="info"><span class="mark ' + (i.veg ? 'veg' : 'non') + '" title="' + (i.veg ? 'Veg' : 'Non-veg') + '"></span>' +
       (i.special ? '<span class="spec">⭐ Today\u2019s special</span>' : '') + (i.bestseller ? '<span class="best">★ Bestseller</span>' : '') +
       '<h3>' + esc(i.name) + '</h3>' + (two ? '' : '<div class="price">' + money(i.price) + (i.full_qty ? ' <small class="qn">· ' + esc(i.full_qty) + '</small>' : '') + '</div>') +
-      (i.description ? '<p class="desc">' + esc(i.description) + '</p>' : '') + '<div class="meta">⏱ about ' + i.prep + ' min</div></div>' +
+      (i.description ? '<p class="desc">' + esc(i.description) + '</p>' : '') + '</div>' +
       '<div class="thumb"><div class="img">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="' + esc(i.name) + '">' : esc(i.emoji || '🍽️')) + '</div>' + ctl + '</div>' + sizes + '</div>';
   }
   function change(k, d) {

@@ -226,6 +226,14 @@
     .qr { border: 1.5px dashed #999; }
     .qr a { display: none; }
   }
+  .combo { position: relative; }
+  .combo .field { padding-right: 44px; }
+  .combo-btn { position: absolute; right: 4px; top: 4px; bottom: 4px; width: 38px; border: 0; border-radius: 8px; background: transparent; font-size: 16px; cursor: pointer; color: var(--ink, #17171c); }
+  .combo-btn:hover { background: rgba(0,0,0,.05); }
+  .combo-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid var(--line, #e7e1d6); border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.14); padding: 6px; }
+  .combo-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; font: inherit; font-size: 14px; cursor: pointer; color: #17171c; }
+  .combo-list button:hover { background: #f3efe7; }
+  .combo-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #8a847b; padding: 8px 10px 4px; }
 </style>
 <style id="rcss"></style>
 </head>
@@ -641,7 +649,7 @@
       cats.map(function (c) {
         return '<div class="cat"><h3>' + esc(c) + '</h3>' + menu.filter(function (i) { return i.category === c; }).map(function (i) {
           return '<div class="row' + (i.available ? '' : ' off') + '"><div class="ph">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="">' : esc(i.emoji || '🍽️')) + '</div>' +
-            '<div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + (i.bestseller ? ' <span style="color:#b7791f">★</span>' : '') + (i.special ? ' <span class="sp-tag">Today\u2019s special</span>' : '') + '</b><small>' + (i.half_price != null ? 'Full ' + money(i.price) + ' · Half ' + money(i.half_price) : money(i.price)) + ' · ' + i.prep + ' min' + (i.available ? '' : ' · <b style="display:inline;color:#a5281b">Sold out</b>') + '</small></div>' +
+            '<div class="nm"><b><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + (i.bestseller ? ' <span style="color:#b7791f">★</span>' : '') + (i.special ? ' <span class="sp-tag">Today\u2019s special</span>' : '') + '</b><small>' + (i.half_price != null ? 'Full ' + money(i.price) + ' · Half ' + money(i.half_price) : money(i.price)) + (i.available ? '' : ' · <b style="display:inline;color:#a5281b">Sold out</b>') + '</small></div>' +
             (own ? '<button class="icon mv" data-up="' + i.id + '" aria-label="Move up">↑</button><button class="icon mv" data-down="' + i.id + '" aria-label="Move down">↓</button>' : '') +
             (STARTER ? '' : '<button class="icon spbtn' + (i.special ? ' on' : '') + '" data-special="' + i.id + '" aria-pressed="' + !!i.special + '" title="Today\u2019s special" aria-label="Today\u2019s special: ' + esc(i.name) + '">⭐</button>') +
             '<button class="switch' + (i.available ? ' on' : '') + '" data-avail="' + i.id + '" aria-label="Available"></button>' + (own ? '<button class="icon" data-edit="' + i.id + '" aria-label="Edit">✏️</button>' : '') + '</div>';
@@ -656,9 +664,8 @@
     modal('<form id="itf"><div class="bar"><h2>' + (it.id ? 'Edit dish' : 'New dish') + '</h2><button type="button" class="icon" data-close="1" aria-label="Close">×</button></div>' +
       '<div class="photo"><div class="ph" id="iph"></div><div><label class="btn line sm" for="i-file" style="cursor:pointer">📷 Upload photo</label><input id="i-file" type="file" accept="image/*" hidden> <button type="button" class="btn line sm" id="i-rm">Remove</button><div class="muted" style="font-size:12px;margin-top:6px">Square or landscape photo works best.</div></div></div>' +
       '<label class="l" for="i-name">Dish name</label><input class="field" id="i-name" required maxlength="80" value="' + esc(it.name) + '">' +
-      '<div class="grid3"><div><label class="l" for="i-price">Price, full plate (' + esc(S.currency) + ')</label><input class="field" id="i-price" type="number" min="0" step="0.5" required value="' + esc(it.price) + '"></div>' +
-      '<div><label class="l" for="i-cat">Category</label><input class="field" id="i-cat" list="catl" maxlength="40" value="' + esc(it.category) + '"><datalist id="catl">' + cats.map(function (c) { return '<option value="' + esc(c) + '">'; }).join('') + '</datalist></div>' +
-      '<div><label class="l" for="i-prep">Cooking time (min)</label><input class="field" id="i-prep" type="number" min="1" max="120" value="' + esc(it.prep) + '"></div></div>' +
+      '<div class="grid2"><div><label class="l" for="i-price">Price, full plate (' + esc(S.currency) + ')</label><input class="field" id="i-price" type="number" min="0" step="0.5" required value="' + esc(it.price) + '"></div>' +
+      '<div><label class="l" for="i-cat">Category</label><div class="combo"><input class="field" id="i-cat" maxlength="40" autocomplete="off" placeholder="Choose or type" value="' + esc(it.category) + '" role="combobox" aria-expanded="false" aria-controls="i-catl"><button type="button" class="combo-btn" id="i-catb" aria-label="Show category suggestions">▾</button><div class="combo-list" id="i-catl" role="listbox" hidden></div></div></div></div>' +
       '<div class="grid2"><div><label class="l" for="i-fqty">Quantity, full plate <span style="font-weight:500">· pieces and grams, optional</span></label><input class="field" id="i-fqty" maxlength="30" placeholder="e.g. 8 pcs · 500 g" value="' + esc(it.full_qty || '') + '"></div></div>' +
       '<label class="check"><input type="checkbox" id="i-half"' + (it.half_price != null ? ' checked' : '') + '>Also sold as a <b>half plate</b></label>' +
       '<div class="grid2" id="i-hbox"' + (it.half_price != null ? '' : ' hidden') + '><div><label class="l" for="i-hprice">Price, half plate (' + esc(S.currency) + ')</label><input class="field" id="i-hprice" type="number" min="0" step="0.5" value="' + esc(it.half_price != null ? it.half_price : '') + '"></div>' +
@@ -670,6 +677,7 @@
       '<label class="check"><input type="checkbox" id="i-best"' + (it.bestseller ? ' checked' : '') + '>Show "Bestseller" tag</label>' +
       '<label class="check"><input type="checkbox" id="i-av"' + (it.available ? ' checked' : '') + '>Available now</label>' +
       '<div class="err" id="ierr"></div><div style="display:flex;gap:10px">' + (it.id ? '<button type="button" class="btn line danger" id="i-del">Delete</button>' : '') + '<span style="flex:1"></span><button type="submit" class="btn brand">Save dish</button></div></form>');
+    catCombo(cats);
     var hc = document.getElementById('i-half');
     hc.onchange = function () { document.getElementById('i-hbox').hidden = !hc.checked; if (hc.checked) document.getElementById('i-hprice').focus(); };
     var ra = document.getElementById('rcp-add');
@@ -694,7 +702,7 @@
       var half = document.getElementById('i-half').checked;
       if (half && v('i-hprice') === '') { document.getElementById('ierr').textContent = 'Please enter the half plate price, or untick half plate.'; return; }
       var btn = e.submitter || document.querySelector('#itf [type=submit]'); btn.disabled = true;
-      DB.saveItem({ id: it.id, name: v('i-name'), price: v('i-price'), category: v('i-cat'), prep: v('i-prep'), description: v('i-desc'), emoji: v('i-emoji'), photo: photo,
+      DB.saveItem({ id: it.id, name: v('i-name'), price: v('i-price'), category: v('i-cat'), prep: it.prep || 10, description: v('i-desc'), emoji: v('i-emoji'), photo: photo,
         half_price: half ? v('i-hprice') : '', full_qty: v('i-fqty'), half_qty: half ? v('i-hqty') : '',
         recipe: document.getElementById('rcp') ? readRecipe() : undefined, veg: document.getElementById('i-veg').checked, bestseller: document.getElementById('i-best').checked, available: document.getElementById('i-av').checked }).then(function () {
         closeModal(); rMenu(); UI.toast('Saved');
@@ -1119,6 +1127,30 @@
     main().innerHTML = '<div class="bar"><h2>Table QR codes</h2>' + (DB.can('admin') ? '<label class="l" for="ntables" style="margin:0">Tables</label><input class="field" id="ntables" type="number" min="1" max="200" value="' + S.tables + '" style="width:90px"><button class="btn line" id="savetables">Update</button>' : '') + '<button class="btn brand" id="printqr">🖨 Print all</button></div>' +
       (local ? '<div class="sample"><span>These codes point to <b>' + esc(baseUrl()) + '</b>. Guests\' phones can only open them once the menu is on a public web address.</span></div>' : '') +
       '<div class="qrs">' + qrCards() + '</div>';
+  }
+
+  // Category box with an arrow: your own categories first, then popular ones. Typing filters the list.
+  var POPULAR_CATS = ['Starters', 'Main Course', 'Breads', 'Rice & Biryani', 'Dal & Curries', 'Tandoor', 'Chinese', 'South Indian', 'Soups', 'Salads', 'Snacks', 'Thali',
+    'Rolls & Wraps', 'Pizza & Burgers', 'Sandwiches', 'Pasta', 'Tea & Coffee', 'Cold Coffee & Shakes', 'Mocktails', 'Beverages', 'Desserts', 'Ice Cream', 'Sweets', 'Combos'];
+  function catCombo(cats) {
+    var inp = document.getElementById('i-cat'), btn = document.getElementById('i-catb'), box = document.getElementById('i-catl');
+    var low = function (x) { return String(x).toLowerCase(); };
+    function show(all) {
+      var q = all ? '' : low(inp.value.trim()), mine = cats.filter(function (c) { return !q || low(c).indexOf(q) >= 0; });
+      var pop = POPULAR_CATS.filter(function (c) { return cats.every(function (m) { return low(m) !== low(c); }) && (!q || low(c).indexOf(q) >= 0); });
+      var opt = function (c) { return '<button type="button" role="option" data-cat="' + esc(c) + '">' + esc(c) + '</button>'; };
+      box.innerHTML = (mine.length ? '<div class="combo-h">Your categories</div>' + mine.map(opt).join('') : '') + (pop.length ? '<div class="combo-h">Popular</div>' + pop.map(opt).join('') : '') ||
+        '<div class="combo-h">New category: “' + esc(inp.value.trim()) + '”</div>';
+      box.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    }
+    function hide() { box.hidden = true; inp.setAttribute('aria-expanded', 'false'); }
+    btn.onclick = function () { if (box.hidden) { show(true); inp.focus(); } else hide(); };
+    inp.onfocus = function () { show(true); };
+    inp.oninput = function () { show(false); };
+    inp.onkeydown = function (e) { if (e.key === 'Escape' || e.key === 'Tab') hide(); };
+    box.onmousedown = function (e) { e.preventDefault(); };
+    box.onclick = function (e) { var b = e.target.closest('[data-cat]'); if (b) { inp.value = b.dataset.cat; hide(); } };
+    inp.onblur = function () { setTimeout(hide, 120); };
   }
 
   // ---------------- settings ----------------
