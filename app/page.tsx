@@ -18,6 +18,7 @@ const FEATURES: [string, string, string][] = [
   ['Stock with recipes', 'Stock goes down as dishes are cooked. Alerts when an item runs low.', 'M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10'],
   ['Expenses and profit', 'Add rent, vendor and sabzi bills. See profit for the day or month.', 'M4 19V5M4 19h16M8 15l4-4 3 3 5-6'],
   ['Staff attendance', 'Mark present, half day or leave. Monthly days worked per person.', 'M16 11a4 4 0 1 0-8 0M4 21a8 8 0 0 1 16 0'],
+  ['POS billing and KOT', 'A fast counter screen: tap dishes, send a KOT to the kitchen and print it, then print the GST bill on any 80 mm printer. Half and full plates too.', 'M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z'],
   ['Customer feedback', 'After their meal guests rate the food and service and leave a comment. See your average rating and every review.', 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8 9h8M8 13h5'],
   ['Today’s special', 'Tap a star on any dish and it shows first on the guest menu, then turns off by itself at midnight. Growth and Pro.', 'M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z'],
   ['Loyalty points', 'Guests earn a point each visit with their mobile number. At the number you set, your offer unlocks, like 10% off. Pro.', 'M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H8a2.5 2.5 0 1 1 0-5c3 0 4 5 4 5zM12 7h4a2.5 2.5 0 1 0 0-5c-3 0-4 5-4 5z'],

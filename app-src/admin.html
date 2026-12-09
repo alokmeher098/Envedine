@@ -171,12 +171,44 @@
   .att .track i { display: block; height: 100%; border-radius: 4px; }
   .who { background: rgba(255,255,255,.16); padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; opacity: 1 !important; }
   .pinst { font-size: 12px; font-weight: 800; margin-left: 6px; } .pinst.on { color: var(--ok); } .pinst.off { color: var(--muted); }
+  main.wide { max-width: none; }
+  .pos { display: grid; grid-template-columns: 170px minmax(0, 1fr) 360px; gap: 14px; padding: 14px 0 24px; align-items: start; }
+  .pos-cats { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .pos-cats button { text-align: left; padding: 11px 12px; border-radius: 10px; font-weight: 700; color: var(--muted); background: var(--card); border: 1px solid var(--line); min-height: 44px; }
+  .pos-cats button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pos-search { margin-bottom: 10px; }
+  .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .ptile { position: relative; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .ptile.has { border-color: var(--ok); box-shadow: inset 0 0 0 1px var(--ok); }
+  .ptile.off { opacity: .5; }
+  .ptile .pmain { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 12px; text-align: left; min-height: 86px; }
+  .ptile .pn { font-weight: 700; font-size: 14px; line-height: 1.25; display: flex; gap: 6px; align-items: flex-start; }
+  .ptile .pn .mark { margin-top: 2px; flex: none; }
+  .ptile .pp { font-weight: 800; font-size: 15px; } .ptile .pp small { font-weight: 600; color: var(--muted); font-size: 11px; }
+  .ptile .phalf { border-top: 1px dashed var(--line); padding: 9px 12px; text-align: left; font-weight: 700; font-size: 13px; color: var(--ok); min-height: 40px; }
+  .ptile .pq { position: absolute; top: 6px; right: 6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--ok); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+  .pos-cart { position: sticky; top: 60px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 76px); }
+  .pc-top { display: flex; align-items: center; gap: 10px; } .pc-top select { flex: 1; font-weight: 800; }
+  .pc-sent { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; background: var(--ok-soft); border-radius: 10px; padding: 6px 6px 6px 10px; }
+  .pc-lines { overflow-y: auto; flex: 1; min-height: 120px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .pc-line { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .pc-line:last-child { border-bottom: 0; }
+  .pc-n { flex: 1; font-weight: 700; font-size: 14px; } .pc-n small { display: block; font-weight: 500; color: var(--muted); font-size: 12px; }
+  .pc-q { display: flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; }
+  .pc-q button { width: 32px; height: 34px; font-size: 18px; font-weight: 800; } .pc-q b { min-width: 22px; text-align: center; }
+  .pc-a { min-width: 62px; text-align: right; }
+  .pc-empty { text-align: center; padding: 30px 0; margin: 0; }
+  .pc-tot { display: flex; justify-content: space-between; font-size: 18px; } .pc-tot span { color: var(--muted); font-size: 14px; }
+  .pc-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .pc-btns .btn { min-height: 46px; }
+  .pc-btns .btn[disabled] { opacity: .45; cursor: not-allowed; }
+  .pc-help { font-size: 12px; margin: 0; }
+  @media (max-width: 1000px) { .pos { grid-template-columns: minmax(0, 1fr); } .pos-cats { position: static; flex-direction: row; overflow-x: auto; max-height: none; } .pos-cats button { flex: none; } .pos-cart { position: static; max-height: none; } }
   #printArea { display: none; }
   @media print {
     body > *:not(#printArea) { display: none !important; }
     #printArea { display: block !important; }
-    body { background: #fff; }
-    .receipt { border: 0 !important; }
+    html, body { background: #fff !important; background-image: none !important; }
+    .receipt, .kot { border: 0 !important; }
     .qrs { grid-template-columns: repeat(3, 1fr); }
     .qr { border: 1.5px dashed #999; }
     .qr a { display: none; }
@@ -222,13 +254,13 @@
     };
   }
 
-  var ALL_TABS = [['home', 'Dashboard'], ['live', 'Tables'], ['bills', 'Bills'], ['menu', 'Menu'], ['stock', 'Stock'], ['expenses', 'Expenses'], ['staff', 'Attendance'], ['reports', 'Monthly report'], ['feedback', 'Feedback'], ['loyalty', 'Loyalty'], ['qr', 'QR codes'], ['team', 'Team'], ['settings', 'Settings']];
+  var ALL_TABS = [['home', 'Dashboard'], ['pos', 'POS billing'], ['live', 'Tables'], ['bills', 'Bills'], ['menu', 'Menu'], ['stock', 'Stock'], ['expenses', 'Expenses'], ['staff', 'Attendance'], ['reports', 'Monthly report'], ['feedback', 'Feedback'], ['loyalty', 'Loyalty'], ['qr', 'QR codes'], ['team', 'Team'], ['settings', 'Settings']];
   function boot() {
     app.innerHTML = '<div class="login"><p class="muted">Loading…</p></div>';
     DB.init('admin').then(draw, function (e) { login(e.userMessage); });
   }
   // Which tabs each login sees. The database checks every action again, so hiding is only for clarity.
-  var ACCESS = { owner: null, manager: ['live', 'bills', 'menu', 'stock', 'expenses', 'staff', 'feedback', 'loyalty', 'qr'], cashier: ['live', 'bills'] };
+  var ACCESS = { owner: null, manager: ['pos', 'live', 'bills', 'menu', 'stock', 'expenses', 'staff', 'feedback', 'loyalty', 'qr'], cashier: ['pos', 'live', 'bills'] };
   var TABS = ALL_TABS, WHO_LABEL = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier' };
   // Envedine plan: Starter has no stock, expenses, staff or monthly report (the server checks this too).
   var CFG = window.QM_CONFIG || {}, STARTER = CFG.plan === 'starter', PLAN_HIDE = ['stock', 'expenses', 'staff', 'reports'];
@@ -272,11 +304,98 @@
     tab = t;
     if (!quiet) { history.replaceState(null, '', '#' + t); window.scrollTo(0, 0); }
     [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.tab === t); });
-    ({ home: rHome, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, team: rTeam, feedback: rFeedback, loyalty: rLoyalty, reports: rReports, qr: rQr, settings: rSettings })[t]();
+    main().classList.toggle('wide', t === 'pos');
+    ({ home: rHome, pos: rPos, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, team: rTeam, feedback: rFeedback, loyalty: rLoyalty, reports: rReports, qr: rQr, settings: rSettings })[t]();
     badges();
   }
   function sampleNote() {
     return DB.hasSample() ? '<div class="sample"><span>You are looking at <b>sample data</b> (earlier orders, bills and reviews) so the screens are not empty.</span><button class="btn sm line" id="clearSample">Remove sample data</button></div>' : '';
+  }
+
+  // ---------------- POS billing ----------------
+  // Counter screen: pick a table, tap dishes, send a KOT to the kitchen (and print it), then make and print the bill.
+  // Cart keys: dish id for a full plate, id + ':h' for a half plate.
+  var pos = { table: '', cart: {}, cat: '', q: '', note: '' };
+  function posLine(k) {
+    var id = k.split(':')[0], half = /:h$/.test(k), it = DB.menu().find(function (i) { return i.id === id; });
+    if (!it || (half && it.half_price == null)) return null;
+    return { k: k, it: it, half: half, qty: pos.cart[k], price: half ? Number(it.half_price) : it.price, name: it.name + (half ? ' (Half)' : '') };
+  }
+  function rPos() {
+    var menu = DB.menu(), cats = DB.categories();
+    if (pos.cat && cats.indexOf(pos.cat) < 0) pos.cat = '';
+    var list = menu.filter(function (i) { return (!pos.cat || i.category === pos.cat) && (!pos.q || (i.name + ' ' + i.category).toLowerCase().indexOf(pos.q.toLowerCase()) >= 0); });
+    var tbls = []; for (var t = 1; t <= (S.tables || 12); t++) tbls.push(String(t));
+    if (pos.table && tbls.indexOf(pos.table) < 0) tbls.push(pos.table);
+    main().innerHTML = '<div class="pos">' +
+      '<div class="pos-cats" role="toolbar" aria-label="Categories">' + [['', 'All']].concat(cats.map(function (c) { return [c, c]; })).map(function (c) {
+        return '<button data-pa="cat" data-pk="' + esc(c[0]) + '" class="' + (pos.cat === c[0] ? 'on' : '') + '">' + esc(c[1]) + '</button>'; }).join('') + '</div>' +
+      '<div class="pos-mid"><div class="pos-search"><input class="field" id="pos-q" type="search" placeholder="Search dish…  (type and press Enter to add the first)" aria-label="Search dish" value="' + esc(pos.q) + '"></div>' +
+      '<div class="pos-grid">' + (list.length ? list.map(function (i) {
+        var q = (pos.cart[i.id] || 0) + (pos.cart[i.id + ':h'] || 0);
+        return '<div class="ptile' + (i.available ? '' : ' off') + (q ? ' has' : '') + '">' +
+          '<button class="pmain" data-pa="add" data-pk="' + i.id + '"' + (i.available ? '' : ' disabled') + ' aria-label="Add ' + esc(i.name) + (i.half_price != null ? ', full plate' : '') + '">' +
+          '<span class="pn"><span class="mark ' + (i.veg ? 'veg' : 'non') + '"></span>' + esc(i.name) + '</span>' +
+          '<span class="pp">' + money(i.price) + (i.half_price != null ? ' <small>Full</small>' : '') + (i.available ? '' : ' · Sold out') + '</span></button>' +
+          (i.half_price != null && i.available ? '<button class="phalf" data-pa="add" data-pk="' + i.id + ':h" aria-label="Add ' + esc(i.name) + ', half plate">Half ' + money(i.half_price) + '</button>' : '') +
+          (q ? '<span class="pq" aria-label="' + q + ' in order">' + q + '</span>' : '') + '</div>';
+      }).join('') : '<p class="muted">No dish found.</p>') + '</div></div>' +
+      '<aside class="pos-cart card" aria-label="Order">' + posCart(tbls) + '</aside></div>';
+    var qi = document.getElementById('pos-q');
+    qi.oninput = function () { pos.q = qi.value; var at = qi.selectionStart; rPos(); var n = document.getElementById('pos-q'); n.focus(); n.setSelectionRange(at, at); };
+    qi.onkeydown = function (e) {
+      if (e.key !== 'Enter') return;
+      var first = list.find(function (i) { return i.available; });
+      if (first) { pos.cart[first.id] = Math.min(50, (pos.cart[first.id] || 0) + 1); pos.q = ''; rPos(); document.getElementById('pos-q').focus(); }
+    };
+    var ts = document.getElementById('pos-t'); if (ts) ts.onchange = function () { pos.table = ts.value; rPos(); };
+    var nt = document.getElementById('pos-note'); if (nt) nt.oninput = function () { pos.note = nt.value; };
+    main().onclick = function (e) {
+      var b = e.target.closest('[data-pa]'); if (!b) return;
+      e.stopPropagation();
+      var a = b.dataset.pa, k = b.dataset.pk;
+      if (a === 'cat') { pos.cat = k; return rPos(); }
+      if (a === 'add' || a === 'inc') { pos.cart[k] = Math.min(50, (pos.cart[k] || 0) + 1); return rPos(); }
+      if (a === 'dec') { pos.cart[k] = (pos.cart[k] || 0) - 1; if (pos.cart[k] <= 0) delete pos.cart[k]; return rPos(); }
+      if (a === 'del') { delete pos.cart[k]; return rPos(); }
+      if (a === 'clear') { pos.cart = {}; pos.note = ''; return rPos(); }
+      if (a === 'kot' || a === 'kotp') return posKot(b, a === 'kotp');
+      if (a === 'bill') { if (!pos.table) return UI.toast('Choose the table first'); return tableModal(pos.table); }
+      if (a === 'reprint') { var os = DB.unbilled(pos.table); if (os.length) printHtml(os.map(function (o) { return UI.kot(o, S); }).join('')); }
+    };
+  }
+  function posCart(tbls) {
+    var ls = Object.keys(pos.cart).map(posLine).filter(Boolean), sub = ls.reduce(function (a, l) { return a + l.qty * l.price; }, 0);
+    var sent = pos.table ? DB.unbilled(pos.table) : [], sentAmt = sent.reduce(function (a, o) { return a + o.subtotal; }, 0);
+    return '<div class="pc-top"><label class="l" for="pos-t" style="margin:0">Table</label><select class="field" id="pos-t"><option value="">Choose…</option>' +
+        tbls.map(function (t) { return '<option' + (pos.table === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') + '</select></div>' +
+      (pos.table && sent.length ? '<div class="pc-sent"><span>Already sent: ' + sent.length + ' KOT' + (sent.length > 1 ? 's' : '') + ' · ' + money(sentAmt) + '</span><button class="btn sm line" data-pa="reprint">🖨 Reprint</button></div>' : '') +
+      '<div class="pc-lines">' + (ls.length ? ls.map(function (l) {
+        return '<div class="pc-line"><span class="mark ' + (l.it.veg ? 'veg' : 'non') + '"></span><span class="pc-n">' + esc(l.name) + '<small>' + money(l.price) + '</small></span>' +
+          '<span class="pc-q"><button data-pa="dec" data-pk="' + l.k + '" aria-label="One less ' + esc(l.name) + '">−</button><b>' + l.qty + '</b><button data-pa="inc" data-pk="' + l.k + '" aria-label="One more ' + esc(l.name) + '">+</button></span>' +
+          '<b class="pc-a">' + money(l.qty * l.price) + '</b></div>';
+      }).join('') : '<p class="muted pc-empty">Tap dishes to add them to the order.</p>') + '</div>' +
+      (ls.length ? '<input class="field" id="pos-note" maxlength="300" placeholder="Note for the kitchen (less spicy…)" aria-label="Note for the kitchen" value="' + esc(pos.note) + '">' : '') +
+      '<div class="pc-tot"><span>' + ls.reduce(function (a, l) { return a + l.qty; }, 0) + ' items</span><b>' + money(sub) + '</b></div>' +
+      '<div class="pc-btns">' +
+        '<button class="btn line" data-pa="clear"' + (ls.length ? '' : ' disabled') + '>Clear</button>' +
+        '<button class="btn ok" data-pa="kot"' + (ls.length ? '' : ' disabled') + '>KOT</button>' +
+        '<button class="btn ok" data-pa="kotp"' + (ls.length ? '' : ' disabled') + '>KOT &amp; Print</button>' +
+        '<button class="btn brand" data-pa="bill"' + (pos.table && (sent.length || DB.bills(DB.dayStart() - 864e5).some(function (b) { return b.table === pos.table && b.status === 'unpaid'; })) ? '' : ' disabled') + '>Bill</button>' +
+      '</div><p class="muted pc-help">KOT sends the order to the kitchen screen. Bill makes the GST bill for the table, which you can print.</p>';
+  }
+  function posKot(btn, print) {
+    if (!pos.table) { UI.toast('Choose the table first'); var s = document.getElementById('pos-t'); if (s) s.focus(); return; }
+    var ls = Object.keys(pos.cart).map(posLine).filter(Boolean); if (!ls.length) return;
+    btn.disabled = true;
+    var t = pos.table, open = S.tableService !== false && !DB.isOpen(t) ? DB.setTable(t, true) : Promise.resolve();
+    open.then(function () {
+      return DB.placeOrder(t, ls.map(function (l) { return { id: l.it.id, qty: l.qty, half: l.half }; }), pos.note, DB.whoName('admin') || '');
+    }).then(function (o) {
+      if (print) printHtml(UI.kot(o, S));
+      pos.cart = {}; pos.note = ''; rPos();
+      UI.toast('✓ KOT #' + o.number + ' sent to the kitchen · Table ' + t);
+    }, function (er) { btn.disabled = false; UI.toast(er.userMessage || 'Could not send the KOT'); });
   }
 
   // ---------------- live tables ----------------
@@ -347,7 +466,7 @@
         '<div><label class="l" for="cust">Customer name (optional)</label><input class="field" id="cust" maxlength="60"></div></div>' +
         (DB.loyalty().on ? '<div style="margin-top:10px"><label class="l" for="lph">⭐ Customer mobile for loyalty points (optional)</label><input class="field" id="lph" type="tel" inputmode="numeric" maxlength="14" placeholder="10-digit mobile number" autocomplete="off"><div id="lst" class="loy" aria-live="polite"></div></div>' : '') +
         (s.orders.some(function (o) { return o.status !== 'served'; }) ? '<p class="muted" style="font-size:13px;margin:10px 0 0">Some food is still being cooked. You can still make the bill.</p>' : '') +
-        '<button class="btn brand full" id="mkbill" data-t="' + esc(t) + '">Generate bill</button></div>';
+        '<div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn line full" id="mkbill" data-t="' + esc(t) + '" style="flex:1">Generate bill</button><button class="btn brand full" id="mkbill2" data-t="' + esc(t) + '" style="flex:1">Generate &amp; print</button></div></div>';
     }
     modal(html);
     layer.dataset.table = t;
@@ -1006,12 +1125,13 @@
       return DB.setTable(d.t, false).then(function () { closeModal(); delete layer.dataset.table; show('live', true); UI.toast('Table ' + d.t + ' closed'); }, fail);
     }
     if (d.kind) return moveStock(DB.stock().find(function (k) { return k.id === d.k; }), d.kind);
-    if (b.id === 'mkbill') {
+    if (b.id === 'mkbill' || b.id === 'mkbill2') {
+      var pr = b.id === 'mkbill2';
       var t = d.t, sub = DB.unbilled(t).reduce(function (s, o) { return s + o.subtotal; }, 0), x = Number(document.getElementById('disc').value) || 0;
       var disc = document.getElementById('dtype').value === 'pct' ? sub * Math.min(100, x) / 100 : x;
       b.disabled = true;
       var lp = document.getElementById('lph'), lr = document.getElementById('lrw');
-      DB.createBill(t, disc, document.getElementById('cust').value, lp ? lp.value : '', !!(lr && lr.checked)).then(function (bill) { billModal(bill.id); UI.toast('Bill created. The guest can see it on their phone.'); },
+      DB.createBill(t, disc, document.getElementById('cust').value, lp ? lp.value : '', !!(lr && lr.checked)).then(function (bill) { billModal(bill.id); if (pr) printHtml(UI.receipt(bill, S)); UI.toast('Bill created. The guest can see it on their phone.'); },
         function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not make the bill'); });
       return;
     }

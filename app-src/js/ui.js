@@ -121,7 +121,7 @@
         'nav{' + bf('blur(14px) saturate(1.4)') + '}' +
         (plan === 'pro' ? '.card,.row,.item,.pend{border-color:rgba(184,145,58,.22)}' : '');
     css += '@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){' + glass + '}';
-    var st = document.createElement('style'); st.id = 'plan-theme'; st.textContent = css;
+    var st = document.createElement('style'); st.id = 'plan-theme'; st.textContent = '@media screen{' + css + '}'; // never on printed bills and KOTs
     document.head.appendChild(st);
     document.documentElement.setAttribute('data-plan', plan);
   };
@@ -156,6 +156,32 @@
       (!b.gst_rate && s.gstin ? '<div class="r-small" style="margin-top:6px">Composition taxable person, not eligible to collect tax on supplies</div>' : '') +
       '<div class="r-small r-foot">' + e(s.billFooter || '') + '</div></div>';
   };
+  // KOT (Kitchen Order Ticket) for an 80 mm thermal printer. Several orders print one after another.
+  UI.kot = function (o, s) {
+    var e = UI.esc, n = o.items.reduce(function (a, l) { return a + l.qty; }, 0);
+    return '<div class="kot">' +
+      '<div class="k-name">' + e(s.name || '') + '</div>' +
+      '<div class="k-title">KOT · KITCHEN ORDER</div>' +
+      '<div class="k-row"><span>KOT No: <b>' + o.number + '</b></span><span class="k-tbl">Table ' + e(o.table) + '</span></div>' +
+      '<div class="k-row k-small"><span>' + UI.dateTime(o.created_at) + '</span><span>' + e(o.name || '') + '</span></div>' +
+      '<table class="k-items"><thead><tr><th>Qty</th><th>Item</th></tr></thead><tbody>' +
+      o.items.map(function (l) { return '<tr><td>' + l.qty + '</td><td>' + e(l.name) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      (o.note ? '<div class="k-note">Note: ' + e(o.note) + '</div>' : '') +
+      '<div class="k-row k-small"><span>Total items: ' + n + '</span><span>' + (o.status === 'pending' ? 'Waiting for confirmation' : '') + '</span></div></div>';
+  };
+  // Prints the given html only (bill, KOT, QR cards). The rest of the page is hidden while printing.
+  UI.print = function (html) {
+    var a = document.getElementById('printArea');
+    if (!a) { a = document.createElement('div'); a.id = 'printArea'; document.body.appendChild(a); }
+    if (!document.getElementById('printCss')) {
+      var st = document.createElement('style'); st.id = 'printCss';
+      st.textContent = '#printArea{display:none}@media print{@page{margin:4mm}body>*:not(#printArea){display:none!important}#printArea{display:block!important}' +
+        'html,body{background:#fff!important;background-image:none!important}.receipt,.kot{border:0!important}}' + UI.receiptCss;
+      document.head.appendChild(st);
+    }
+    a.innerHTML = html;
+    setTimeout(function () { try { window.print(); } catch (er) {} }, 60);
+  };
   UI.receiptCss =
     '.receipt{width:302px;max-width:100%;margin:0 auto;background:#fff;color:#000;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;padding:16px 14px;border:1px dashed #bbb}' +
     '.receipt .r-logo{display:block;max-width:90px;max-height:70px;margin:0 auto 6px}' +
@@ -172,6 +198,18 @@
     '.receipt .r-paid{text-align:center;font-weight:800;margin-top:8px;border:2px solid #000;padding:4px}' +
     '.receipt .r-upi{text-align:center;margin-top:10px}' +
     '.receipt .r-upi svg{width:150px;height:150px}' +
-    '.receipt .r-foot{margin-top:10px}';
+    '.receipt .r-foot{margin-top:10px}' +
+    '.kot{width:302px;max-width:100%;margin:0 auto;background:#fff;color:#000;font:14px/1.35 ui-monospace,Menlo,Consolas,monospace;padding:12px 12px;border:1px dashed #bbb;page-break-after:always;break-after:page}' +
+    '.kot:last-child{page-break-after:auto;break-after:auto}' +
+    '.kot .k-name{text-align:center;font-weight:800;font-size:15px}' +
+    '.kot .k-title{text-align:center;font-weight:800;margin:6px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;padding:4px 0;letter-spacing:.06em}' +
+    '.kot .k-row{display:flex;justify-content:space-between;gap:8px;padding:1px 0}' +
+    '.kot .k-tbl{font-weight:800;font-size:17px}' +
+    '.kot .k-small{font-size:11px}' +
+    '.kot table{width:100%;border-collapse:collapse;margin:6px 0;border-top:1px dashed #000;border-bottom:1px dashed #000}' +
+    '.kot th{text-align:left;font-size:12px;border-bottom:1px dashed #000;padding:3px 0}' +
+    '.kot td{font-size:16px;font-weight:700;padding:4px 0;vertical-align:top}' +
+    '.kot td:first-child,.kot th:first-child{width:44px}' +
+    '.kot .k-note{font-weight:700;border:1px solid #000;padding:4px 6px;margin:4px 0}';
   window.UI = UI;
 })();
