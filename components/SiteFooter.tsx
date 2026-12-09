@@ -12,6 +12,7 @@ export default function SiteFooter() {
         <nav aria-label="Footer">
           <a href="/#pricing">Pricing</a>
           <a href="/demo">Live demo</a>
+          <a href="/staff">Staff login</a>
           <a href="/#contact">Contact</a>
           <a href="/terms">Terms</a>
           <a href="/privacy">Privacy notice</a>

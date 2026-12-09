@@ -22,7 +22,6 @@ export default function SiteHeader({ loggedIn = false }: { loggedIn?: boolean })
         {loggedIn
           ? <a href="/account" className="btn btn-lime btn-sm">My account</a>
           : <>
-              <a href="/staff" className="hide-sm" style={{ fontWeight: 600, textDecoration: 'none', color: 'var(--ink-2)', fontSize: 15 }}>Staff login</a>
               <a href="/login" className="hide-sm" style={{ fontWeight: 600, textDecoration: 'none', color: 'var(--ink-2)', fontSize: 15 }}>Log in</a>
               <a href="/signup" className="btn btn-lime btn-sm">Start free trial</a>
             </>}
