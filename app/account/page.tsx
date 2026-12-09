@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import ScreenPreview from '@/components/ScreenPreview';
 import AppHeader from '@/components/AppHeader';
 import { Check } from '@/components/Logo';
 import { currentAccount } from '@/lib/auth';
@@ -37,11 +38,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     : a.state === 'suspended' || a.state === 'cancelled' ? { cls: 'bad', title: 'Account switched off', text: 'Please contact us to switch it back on.' }
     : a.daysLeft <= 5 ? { cls: 'warn', title: `Your plan renews in ${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'}`, text: `Paid until ${day(a.until)}.` }
     : null;
-  const screens = [
-    ['Admin', 'Bills, menu, stock, staff, reports', `${base}/admin.html`, 'M4 19V5M4 19h16M8 15l4-4 3 3 5-6'],
-    ['Kitchen', 'For the chef’s phone or tablet', `${base}/kitchen.html`, 'M6 13h12M6 13a6 6 0 0 1 12 0M4 17h16M12 4v3'],
-    ['Waiter', a.plan === 'starter' ? 'Growth plan' : 'Take orders at the table', `${base}/waiter.html`, 'M7 3h10v18H7zM11 18h2'],
-    ['QR codes', 'Print one for every table', `${base}/admin.html#qr`, 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2M18 14h2v2M14 18h2v2h4'],
+  const screens: [string, string, string, 'admin' | 'kitchen' | 'waiter' | 'qr'][] = [
+    ['Admin', 'Bills, menu, stock, staff, reports', `${base}/admin.html`, 'admin'],
+    ['Kitchen', 'For the chef’s phone or tablet', `${base}/kitchen.html`, 'kitchen'],
+    ['Waiter', a.plan === 'starter' ? 'Growth plan' : 'Take orders at the table', `${base}/waiter.html`, 'waiter'],
+    ['QR codes', 'Print one for every table', `${base}/admin.html#qr`, 'qr'],
   ];
   const todo: [string, boolean, string][] = [
     ['Create your account', true, ''],
@@ -113,9 +114,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
         </div>
         <h2 style={{ fontSize: 22, margin: '12px 0 0' }}>Open a screen</h2>
         <div className="cards">
-          {screens.map(([t, d, href, icon]) => (
-            <a key={t} href={href} target="_blank" className="card card-link">
-              <span className="ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--olive-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icon} /></svg></span>
+          {screens.map(([t, d, href, kind]) => (
+            <a key={t} href={href} target="_blank" className="card card-link screen-tile">
+              <ScreenPreview kind={kind} />
               <b style={{ fontSize: 17 }}>{t}</b><span className="muted small">{d}</span>
             </a>
           ))}
@@ -129,7 +130,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                 <span style={{ flex: 1 }}>{href && !done ? <a href={href} target="_blank">{t}</a> : t}</span>
               </div>
             ))}
-            <p className="muted small" style={{ marginBottom: 0 }}>On this device you are signed in as the owner, so the admin, kitchen and waiter screens open without a PIN. Staff use the PINs you set in Admin → Settings.</p>
+            <p className="muted small" style={{ marginBottom: 0 }}>Every screen opens only with its own PIN. Set the admin, kitchen and waiter PINs in Admin → Settings → Screen PINs.</p>
           </section>
           <section className="card">
             <h2 style={{ fontSize: 20, margin: '0 0 10px' }}>Subscription</h2>
