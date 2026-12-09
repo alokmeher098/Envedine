@@ -195,8 +195,8 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.03em; }
 .site-footer .logo { font-size: 24px; color: #fff; }
 /* Brand name and tagline line up end to end: the block is as wide as the logo and the tagline is spread to that width. */
 .site-footer .foot-brand { width: max-content; }
-.site-footer .foot-brand .logo { font-size: 56px; }
-.site-footer .foot-brand p { width: 0; min-width: 100%; margin: 10px 0 0; font-size: 14px; text-align: justify; text-align-last: justify; }
+.site-footer .foot-brand .logo { font-size: 28px; }
+.site-footer .foot-brand p { margin: 6px 0 0; font-size: 13px; }
 .site-footer nav { display: flex; gap: 22px; flex-wrap: wrap; font-size: 14px; }
 .site-footer nav a { color: #e4ded6; text-decoration: none; }
 .site-footer .copy { padding-bottom: 32px; font-size: 13px; color: #a39c93; }

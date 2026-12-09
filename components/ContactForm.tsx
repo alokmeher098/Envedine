@@ -24,7 +24,7 @@ export default function ContactForm() {
       <label className="field">Restaurant name<input name="restaurant" maxLength={80} /></label>
       <label className="field">City<input name="city" maxLength={60} /></label>
       <label className="field full">Message (optional)<textarea name="message" rows={3} maxLength={600} /></label>
-      <label className="check full"><input type="checkbox" name="consent" required />I agree that Envedine may call or WhatsApp me about this request. See the <a href="/privacy" target="_blank">Privacy notice</a>.</label>
+      <label className="check full"><input type="checkbox" name="consent" required /><span>I agree that Envedine may call or WhatsApp me about this request. See the <a href="/privacy" target="_blank">Privacy notice</a>.</span></label>
       <button className="btn btn-dark full" disabled={state.busy}>{state.busy ? 'Sending…' : 'Request a call back'}</button>
       <p className={'msg full ' + (state.ok ? 'ok' : 'err')} role="status" style={{ margin: 0 }}>{state.msg}</p>
     </form>

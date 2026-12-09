@@ -55,7 +55,7 @@ export default function AuthForm({ mode }: { mode: 'signup' | 'login' }) {
       <label className="field">Email<input name="email" type="email" required maxLength={200} autoComplete="email" /></label>
       <label className="field">Password<input name="password" type="password" required minLength={8} placeholder="At least 8 characters" autoComplete="new-password" /></label>
       <p className="muted small" style={{ margin: 0 }}>We use your name, mobile and email only to run your Envedine account, bill you and give you support. Read the <a href="/privacy" target="_blank">Privacy notice</a> for your rights.</p>
-      <label className="check"><input type="checkbox" name="agree" required />I have read and agree to the <a href="/terms" target="_blank">Terms</a> and the <a href="/privacy" target="_blank">Privacy notice</a>.</label>
+      <label className="check"><input type="checkbox" name="agree" required /><span>I have read and agree to the <a href="/terms" target="_blank">Terms</a> and the <a href="/privacy" target="_blank">Privacy notice</a>.</span></label>
       <label className="check"><input type="checkbox" name="adult" required />I am 18 or older and allowed to sign up for this business.</label>
       <label className="check"><input type="checkbox" name="marketing" />Optional: send me tips and offers on WhatsApp or email. You can stop this any time.</label>
       <button className="btn btn-lime btn-block" disabled={busy}>{busy ? 'Creating your restaurant…' : 'Create account and start trial'}</button>
