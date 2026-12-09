@@ -172,6 +172,10 @@ create table if not exists {{S}}.qm_members (
 -- The single shared kitchen, manager and cashier PINs are replaced by team members.
 alter table {{S}}.qm_settings add column if not exists team_ready boolean not null default false;
 update {{S}}.qm_settings set manager_pin_hash = '', cashier_pin_hash = '', team_ready = true where not team_ready;
+-- One PIN per screen, set by the owner in Admin -> Settings: kitchen and waiter (the owner PIN opens admin only).
+alter table {{S}}.qm_settings add column if not exists waiter_pin_hash text not null default '';
+alter table {{S}}.qm_settings add column if not exists screen_pins_ready boolean not null default false;
+update {{S}}.qm_settings set kitchen_pin_hash = '', waiter_pin_hash = '', screen_pins_ready = true where not screen_pins_ready;
 -- Wrong PINs are counted per network (IP), so one person cannot lock out the whole restaurant.
 alter table {{S}}.qm_pin_fails add column if not exists ip text not null default '';
 -- Logos and dish photos must be images stored in the database (no links to other websites).
@@ -250,6 +254,12 @@ begin
      or (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes') >= 300 then return '!locked'; end if;
   if p <> '' then
     if s.admin_pin_hash = {{X}}.crypt(p, s.admin_pin_hash) then return 'owner'; end if;
+    if s.kitchen_pin_hash <> '' and s.kitchen_pin_hash = {{X}}.crypt(p, s.kitchen_pin_hash) then
+      perform set_config('envedine.member', 'Kitchen', true); return 'm:kitchen';
+    end if;
+    if s.waiter_pin_hash <> '' and s.waiter_pin_hash = {{X}}.crypt(p, s.waiter_pin_hash) then
+      perform set_config('envedine.member', 'Waiter', true); return 'm:waiter';
+    end if;
     select * into m from {{S}}.qm_members where pin_key = {{S}}.qm_pin_key(p) and active;
     if found then
       perform set_config('envedine.member', m.name, true);
@@ -300,8 +310,8 @@ $$;
 
 create or replace function {{S}}.qm_settings_json()
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select to_jsonb(s) - 'kitchen_pin_hash' - 'admin_pin_hash' - 'manager_pin_hash' - 'cashier_pin_hash' - 'bill_counter' - 'id' - 'pin_secret' - 'team_ready'
-         || jsonb_build_object('now', now(), 'has_manager', s.manager_pin_hash <> '', 'has_cashier', s.cashier_pin_hash <> '')
+  select to_jsonb(s) - 'kitchen_pin_hash' - 'admin_pin_hash' - 'manager_pin_hash' - 'cashier_pin_hash' - 'waiter_pin_hash' - 'bill_counter' - 'id' - 'pin_secret' - 'team_ready' - 'screen_pins_ready'
+         || jsonb_build_object('now', now(), 'has_manager', s.manager_pin_hash <> '', 'has_cashier', s.cashier_pin_hash <> '', 'has_kitchen', s.kitchen_pin_hash <> '', 'has_waiter', s.waiter_pin_hash <> '')
   from {{S}}.qm_settings s where id = 1;
 $$;
 
@@ -433,6 +443,9 @@ begin
   if p_role = 'admin' and not {{S}}.qm_can(w, 'billing') then
     return jsonb_build_object('error', 'Your login cannot open the admin page. Use the kitchen or waiter page.');
   end if;
+  if w = 'owner' and p_role in ('kitchen', 'waiter') then
+    return jsonb_build_object('error', 'This is the admin PIN. Use the ' || p_role || ' PIN (the owner sets it in Admin, Settings).');
+  end if;
   if w like 'm:%' and p_role in ('kitchen', 'waiter') and position(p_role in w) = 0 then
     return jsonb_build_object('error', 'Your login cannot open the ' || p_role || ' page. Please ask the owner.');
   end if;
@@ -557,13 +570,14 @@ end $$;
 -- True when two logins would end up with the same PIN (new PINs in d, the others unchanged).
 create or replace function {{S}}.qm_pins_clash(d jsonb)
 returns boolean language plpgsql security definer set search_path = '' as $$
-declare s {{S}}.qm_settings; k text[] := array['adminPin','managerPin','cashierPin','kitchenPin']; h text[]; i int; j int; a text; b text;
+declare s {{S}}.qm_settings; k text[] := array['adminPin','managerPin','cashierPin','kitchenPin','waiterPin']; h text[]; i int; j int; a text; b text;
 begin
   select * into s from {{S}}.qm_settings where id = 1;
-  h := array[s.admin_pin_hash, s.manager_pin_hash, s.cashier_pin_hash, s.kitchen_pin_hash];
-  for i in 1..4 loop
+  h := array[s.admin_pin_hash, s.manager_pin_hash, s.cashier_pin_hash, s.kitchen_pin_hash, s.waiter_pin_hash];
+  for i in 1..5 loop
     a := nullif(nullif(coalesce(d->>k[i], ''), ''), 'off');
-    for j in 1..4 loop
+    if a is not null and exists (select 1 from {{S}}.qm_members t where t.pin_key = {{S}}.qm_pin_key(a)) then return true; end if;
+    for j in 1..5 loop
       continue when i = j;
       b := coalesce(d->>k[j], '');
       if b = 'off' then continue; end if;
@@ -579,11 +593,12 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare err text := {{S}}.qm_pin_error('admin', p_pin); d jsonb := coalesce(p_data, '{}'::jsonb);
 begin
   if err is not null then return jsonb_build_object('error', err); end if;
-  if d ? 'kitchenPin' and coalesce(d->>'kitchenPin', '') <> '' and d->>'kitchenPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
+  if coalesce(d->>'waiterPin', '') not in ('', 'off') and d->>'waiterPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
+  if coalesce(d->>'kitchenPin', '') not in ('', 'off') and d->>'kitchenPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
   if d ? 'adminPin' and coalesce(d->>'adminPin', '') <> '' and d->>'adminPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
   if coalesce(d->>'managerPin', '') not in ('', 'off') and d->>'managerPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
   if coalesce(d->>'cashierPin', '') not in ('', 'off') and d->>'cashierPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
-  if {{S}}.qm_pins_clash(d) then return jsonb_build_object('error', 'Every login needs a different PIN.'); end if;
+  if {{S}}.qm_pins_clash(d) then return jsonb_build_object('error', 'Every screen and team member needs a different PIN.'); end if;
   if coalesce(d->>'adminPin', '') <> '' and exists (select 1 from {{S}}.qm_members where pin_key = {{S}}.qm_pin_key(d->>'adminPin')) then
     return jsonb_build_object('error', 'A team member already uses this PIN. Choose another.');
   end if;
@@ -608,7 +623,8 @@ begin
     table_service = case when d ? 'tableService' then coalesce((d->>'tableService')::boolean, table_service) else table_service end,
     confirm_orders = case when d ? 'confirmOrders' then coalesce((d->>'confirmOrders')::boolean, confirm_orders) else confirm_orders end,
     tables = case when nullif(d->>'tables', '') is null then tables else greatest(1, least(200, (d->>'tables')::int)) end,
-    kitchen_pin_hash = case when coalesce(d->>'kitchenPin', '') <> '' then {{X}}.crypt(d->>'kitchenPin', {{X}}.gen_salt('bf')) else kitchen_pin_hash end,
+    kitchen_pin_hash = case coalesce(d->>'kitchenPin', '') when '' then kitchen_pin_hash when 'off' then '' else {{X}}.crypt(d->>'kitchenPin', {{X}}.gen_salt('bf')) end,
+    waiter_pin_hash = case coalesce(d->>'waiterPin', '') when '' then waiter_pin_hash when 'off' then '' else {{X}}.crypt(d->>'waiterPin', {{X}}.gen_salt('bf')) end,
     admin_pin_hash = case when coalesce(d->>'adminPin', '') <> '' then {{X}}.crypt(d->>'adminPin', {{X}}.gen_salt('bf')) else admin_pin_hash end,
     owner_pin_set = owner_pin_set or coalesce(d->>'adminPin', '') <> '',
     manager_pin_hash = case coalesce(d->>'managerPin', '') when '' then manager_pin_hash when 'off' then '' else {{X}}.crypt(d->>'managerPin', {{X}}.gen_salt('bf')) end,
@@ -1064,6 +1080,9 @@ begin
     if pin !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
     select * into s from {{S}}.qm_settings where id = 1;
     if s.admin_pin_hash = {{X}}.crypt(pin, s.admin_pin_hash) then return jsonb_build_object('error', 'This is the owner PIN. Choose another.'); end if;
+    if (s.kitchen_pin_hash <> '' and s.kitchen_pin_hash = {{X}}.crypt(pin, s.kitchen_pin_hash)) or (s.waiter_pin_hash <> '' and s.waiter_pin_hash = {{X}}.crypt(pin, s.waiter_pin_hash)) then
+      return jsonb_build_object('error', 'This is a screen PIN from Settings. Choose another.');
+    end if;
     if exists (select 1 from {{S}}.qm_members t where t.pin_key = {{S}}.qm_pin_key(pin) and t.id is distinct from mid) then
       return jsonb_build_object('error', 'Someone in your team already uses this PIN. Choose another.');
     end if;
@@ -1121,8 +1140,9 @@ begin
     return jsonb_build_object('error', 'Log in to your Envedine account on this phone first.');
   end if;
   if p !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PIN must be 4 to 8 digits.'); end if;
-  if exists (select 1 from {{S}}.qm_members t where t.pin_key = {{S}}.qm_pin_key(p)) then
-    return jsonb_build_object('error', 'Someone in your team already uses this PIN. Choose another.');
+  if exists (select 1 from {{S}}.qm_members t where t.pin_key = {{S}}.qm_pin_key(p))
+     or exists (select 1 from {{S}}.qm_settings s where id = 1 and ((s.kitchen_pin_hash <> '' and s.kitchen_pin_hash = {{X}}.crypt(p, s.kitchen_pin_hash)) or (s.waiter_pin_hash <> '' and s.waiter_pin_hash = {{X}}.crypt(p, s.waiter_pin_hash)))) then
+    return jsonb_build_object('error', 'This PIN is already used for another screen or person. Choose another.');
   end if;
   update {{S}}.qm_settings set admin_pin_hash = {{X}}.crypt(p, {{X}}.gen_salt('bf')), owner_pin_set = true,
     settings_version = settings_version + 1 where id = 1;

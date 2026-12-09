@@ -261,7 +261,7 @@
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
              gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, confirmOrders: s.confirm_orders !== false, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
-             hasManager: !!s.has_manager, hasCashier: !!s.has_cashier };
+             hasManager: !!s.has_manager, hasCashier: !!s.has_cashier, hasKitchen: !!s.has_kitchen, hasWaiter: !!s.has_waiter };
   }
   function upsert(list, rows) {
     var by = {}; list.forEach(function (x, i) { by[x.id] = i; });
@@ -325,7 +325,8 @@
     dayStart: dayStart,
     settings: function () {
       var s = clone(C().settings) || {};
-      delete s.kitchenPin; delete s.adminPin; delete s.managerPin; delete s.cashierPin; return s;
+      if (!LIVE) { s.hasKitchen = !!s.kitchenPin; s.hasWaiter = !!s.waiterPin; }
+      delete s.kitchenPin; delete s.waiterPin; delete s.adminPin; delete s.managerPin; delete s.cashierPin; return s;
     },
     // who signed in on the admin page: 'owner' | 'manager' | 'cashier'
     who: function () { return (LIVE && live.role) || pinStore('who') || 'owner'; },
@@ -384,7 +385,9 @@
       var done = function (x) { pinStore('name-' + r, x.name || ''); if (r === 'admin') { if (LIVE) live.role = x.role; pinStore('who', x.role); } };
       if (!LIVE) return promise(function () {
         var d = ddb(), s = d.settings, w, nm = 'Owner';
-        if (p && p === String(s.adminPin)) w = 'owner';
+        if (p && p === String(s.adminPin)) { if (r !== 'admin') fail('This is the admin PIN. Use the ' + r + ' PIN (the owner sets it in Admin, Settings).'); w = 'owner'; }
+        else if (p && r === 'kitchen' && p === String(s.kitchenPin || '')) { w = 'kitchen'; nm = 'Kitchen'; }
+        else if (p && r === 'waiter' && p === String(s.waiterPin || '')) { w = 'kitchen'; nm = 'Waiter'; }
         else {
           var m = d.members.find(function (x) { return x.active && x.pin === p; });
           if (!m) fail('Wrong PIN.');
@@ -505,7 +508,11 @@
         if (f.loyaltyPct != null && f.loyaltyPct !== '') s.loyaltyPct = Math.max(0, Math.min(100, Number(f.loyaltyPct) || 0));
         if (f.loyaltyText != null) s.loyaltyText = String(f.loyaltyText).trim().slice(0, 60);
         if (f.tables != null && f.tables !== '') s.tables = Math.max(1, Math.min(200, f.tables | 0));
-        if (f.adminPin && ddb().members.some(function (m) { return m.pin === String(f.adminPin); })) fail('A team member already uses this PIN. Choose another.');
+        var used = function (x) { return ddb().members.some(function (m) { return m.pin === String(x); }); };
+        if ((f.adminPin && used(f.adminPin)) || (f.kitchenPin && f.kitchenPin !== 'off' && used(f.kitchenPin)) || (f.waiterPin && f.waiterPin !== 'off' && used(f.waiterPin))) fail('A team member already uses this PIN. Choose another.');
+        var pins = [f.adminPin || s.adminPin, f.kitchenPin === 'off' ? '' : (f.kitchenPin || s.kitchenPin), f.waiterPin === 'off' ? '' : (f.waiterPin || s.waiterPin)].filter(Boolean).map(String);
+        if (new Set(pins).size !== pins.length) fail('Every screen needs a different PIN.');
+        ['kitchenPin', 'waiterPin'].forEach(function (k) { if (f[k] === 'off') delete s[k]; else if (f[k]) s[k] = String(f[k]); });
         if (f.adminPin) { s.adminPin = String(f.adminPin); pinStore(role, s.adminPin); }
         dsave(); return DB.settings();
       });

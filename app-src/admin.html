@@ -1152,8 +1152,10 @@
         '<div><label class="l" for="s-lpct">Reward: discount %</label><input class="field" id="s-lpct" type="number" min="0" max="100" step="1" value="' + esc(S.loyaltyPct != null ? S.loyaltyPct : 10) + '"></div></div>' +
         '<label class="l" for="s-ltxt">Reward name shown to guests (optional)</label><input class="field" id="s-ltxt" maxlength="60" placeholder="e.g. 10% off, Free dessert" value="' + esc(S.loyaltyText || '') + '"><p class="muted" style="font-size:12px;margin:4px 0 0">For a free item, set the discount to 0 and write the reward name. The cashier then gives it by hand.</p></div>'
       : '<div class="card"><b>⭐ Loyalty points</b> <span class="muted" style="font-size:13px">Guests earn a point each visit and unlock your offer. Part of the Pro plan.</span></div>') +
-      '<div class="card"><b>Owner PIN</b> <span class="muted" style="font-size:13px">Your own PIN for this page. Leave empty to keep it. Your team\u2019s logins are in the <b>Team</b> tab.</span>' +
-      '<div class="grid2">' + pinField('s-apin', 'Owner', 'everything', true) + '</div></div>' +
+      '<div class="card"><b>Screen PINs</b> <span class="muted" style="font-size:13px">Each screen opens only with its own PIN. Leave a box empty to keep that PIN. Only the owner can change these. Staff can also get their own PIN in the <b>Team</b> tab.</span>' +
+      '<div class="grid2">' + pinField('s-apin', 'Admin (owner)', 'opens this admin screen', true) + pinField('s-kpin', 'Kitchen', 'opens the kitchen screen', S.hasKitchen) +
+      (STARTER ? '' : pinField('s-wpin', 'Waiter', 'opens the waiter screen', S.hasWaiter)) + '</div>' +
+      ((S.hasKitchen || S.hasWaiter) ? '<div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px">' + (S.hasKitchen ? '<label><input type="checkbox" id="s-koff"> Turn off kitchen PIN</label>' : '') + (S.hasWaiter && !STARTER ? '<label><input type="checkbox" id="s-woff"> Turn off waiter PIN</label>' : '') + '</div>' : '') + '</div>' +
       '<div class="err" id="serr" style="margin:0"></div><div><button class="btn brand" type="submit">Save settings</button></div></form>' +
       (DB.live ? '' : '<div class="card" style="max-width:760px;margin-top:14px"><b>Demo data</b><p class="muted" style="margin:4px 0 10px;font-size:14px">This demo saves everything in this browser only.</p>' +
       (DB.hasSample() ? '<button class="btn line" id="clearSample">Remove sample orders, bills and reviews</button> ' : '') + '<button class="btn line danger" id="reset">Start again with the sample restaurant</button></div>');
@@ -1164,10 +1166,13 @@
     document.getElementById('sf').onsubmit = function (e) {
       e.preventDefault();
       var v = function (id) { return document.getElementById(id).value.trim(); };
-      var ap = v('s-apin'), ok = function (x) { return !x || /^\d{4,8}$/.test(x); };
-      if (!ok(ap)) { document.getElementById('serr').textContent = 'PINs must be 4 to 8 digits.'; return; }
+      var ap = v('s-apin'), kp = v('s-kpin'), wp = document.getElementById('s-wpin') ? v('s-wpin') : '', ok = function (x) { return !x || /^\d{4,8}$/.test(x); };
+      if (!ok(ap) || !ok(kp) || !ok(wp)) { document.getElementById('serr').textContent = 'PINs must be 4 to 8 digits.'; return; }
+      var both = [ap, kp, wp].filter(Boolean); if (new Set(both).size !== both.length) { document.getElementById('serr').textContent = 'Every screen needs a different PIN.'; return; }
+      var ko = document.getElementById('s-koff'), wo = document.getElementById('s-woff');
+      if (ko && ko.checked) kp = 'off'; if (wo && wo.checked) wp = 'off';
       DB.saveSettings(Object.assign({ name: v('s-name'), tagline: v('s-tag'), color: v('s-color'), logo: logo, address: v('s-addr'), phone: v('s-phone'), gstin: v('s-gstin').toUpperCase(),
-        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, tableService: document.getElementById('s-tsvc').checked, adminPin: ap }, document.getElementById('s-loy') ? { loyaltyOn: document.getElementById('s-loy').checked, loyaltyGoal: v('s-lgoal'), loyaltyPct: v('s-lpct'), loyaltyText: v('s-ltxt') } : {})).then(function (s2) {
+        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, tableService: document.getElementById('s-tsvc').checked, adminPin: ap, kitchenPin: kp, waiterPin: wp }, document.getElementById('s-loy') ? { loyaltyOn: document.getElementById('s-loy').checked, loyaltyGoal: v('s-lgoal'), loyaltyPct: v('s-lpct'), loyaltyText: v('s-ltxt') } : {})).then(function (s2) {
         S = s2; draw(); show('settings'); UI.toast('Settings saved');
       }, function (er) { document.getElementById('serr').textContent = er.userMessage || er.message; });
     };
