@@ -701,7 +701,7 @@
     },
     // ------------------------------------------------------------- team (owner only)
     team: function () { return clone(LIVE ? live.team : ddb().members.map(function (m) { var c = Object.assign({}, m); delete c.pin; return c; })); },
-    teamLimit: function () { var p = CFG.plan || 'growth'; return p === 'starter' ? { max: 3, panels: ['kitchen', 'manager'] } : { max: p === 'pro' ? 0 : 15, panels: ['kitchen', 'waiter', 'cashier', 'manager'] }; },
+    teamLimit: function () { if (CFG.team) return { max: CFG.team.max, panels: CFG.team.panels.slice() }; var p = CFG.plan || 'growth'; return p === 'starter' ? { max: 3, panels: ['kitchen', 'manager'] } : { max: p === 'pro' ? 0 : 15, panels: ['kitchen', 'waiter', 'cashier', 'manager'] }; },
     saveMember: function (x) {
       if (LIVE) return rpc('qm_save_member', { p_pin: pin, p_data: x }).then(function (m) { upsert(live.team, [m]); changed(); return clone(m); });
       return promise(function () {

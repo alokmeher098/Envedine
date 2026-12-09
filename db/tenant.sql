@@ -244,6 +244,20 @@ returns text language sql stable security definer set search_path = '' as $$
   select encode({{X}}.hmac(p, (select pin_secret from {{S}}.qm_settings where id = 1), 'sha256'), 'hex');
 $$;
 
+-- A team member follows the restaurant's plan (set by the server for every request): only the first
+-- envedine.team_max people (oldest first; 0 = no limit) can sign in, and only with the panels the plan includes.
+create or replace function {{S}}.qm_member_who(m {{S}}.qm_members)
+returns text language plpgsql stable security definer set search_path = '' as $$
+declare mx int := coalesce(nullif(current_setting('envedine.team_max', true), '')::int, 0);
+        ok text[] := string_to_array(coalesce(nullif(current_setting('envedine.team_panels', true), ''), 'kitchen,waiter,cashier,manager'), ',');
+        pan text[];
+begin
+  if mx > 0 and (select count(*) from {{S}}.qm_members t where (t.created_at, t.id) < (m.created_at, m.id)) >= mx then return '!plan'; end if;
+  select coalesce(array_agg(x), '{}') into pan from unnest(m.panels) x where x = any(ok);
+  if cardinality(pan) = 0 then return '!plan'; end if;
+  return 'm:' || array_to_string(pan, ',');
+end $$;
+
 -- Team members come back as 'm:<their panels>', e.g. 'm:kitchen,waiter'.
 create or replace function {{S}}.qm_pin_who(p_pin text)
 returns text language plpgsql security definer set search_path = '' as $$
@@ -256,7 +270,7 @@ begin
     select * into m from {{S}}.qm_members where id = current_setting('envedine.staff', true)::uuid and active;
     if found then
       perform set_config('envedine.member', m.name, true);
-      return 'm:' || array_to_string(m.panels, ',');
+      return {{S}}.qm_member_who(m);
     end if;
   end if;
   -- 10 wrong PINs from one network in 15 minutes locks that network; 300 from everywhere locks all (stops guessing).
@@ -273,7 +287,7 @@ begin
     select * into m from {{S}}.qm_members where pin_key = {{S}}.qm_pin_key(p) and active;
     if found then
       perform set_config('envedine.member', m.name, true);
-      return 'm:' || array_to_string(m.panels, ',');
+      return {{S}}.qm_member_who(m);
     end if;
   end if;
   insert into {{S}}.qm_pin_fails (ip) values (left(coalesce(current_setting('envedine.ip', true), ''), 60));
@@ -308,6 +322,7 @@ begin
   if w = '!setup' then return 'The restaurant is not set up yet.'; end if;
   if w = '!locked' then return 'Too many wrong PINs. Please wait 15 minutes.'; end if;
   if w = '!wrong' then return 'Wrong PIN.'; end if;
+  if w = '!plan' then return 'Your login is paused: the restaurant''s plan has fewer team places. Please ask the owner.'; end if;
   if {{S}}.qm_can(w, p_role) then return null; end if;
   return 'Your login cannot do this. Please ask the owner.';
 end $$;
@@ -450,6 +465,7 @@ begin
   if w = '!setup' then return jsonb_build_object('error', 'The restaurant is not set up yet.'); end if;
   if w = '!locked' then return jsonb_build_object('error', 'Too many wrong PINs. Please wait 15 minutes.'); end if;
   if w = '!wrong' then return jsonb_build_object('error', 'Wrong PIN.'); end if;
+  if w = '!plan' then return jsonb_build_object('error', 'Your login is paused: the restaurant''s plan has fewer team places. Please ask the owner.'); end if;
   if p_role = 'admin' and not {{S}}.qm_can(w, 'billing') then
     return jsonb_build_object('error', 'Your login cannot open the admin page. Use the kitchen or waiter page.');
   end if;

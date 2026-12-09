@@ -97,6 +97,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
     await c.query(`select set_config('envedine.plan', $1, true)`, [acc.plan]);
     if (owner) await c.query(`select set_config('envedine.owner', '1', true)`);
     if (staff) await c.query(`select set_config('envedine.staff', $1, true)`, [staff]);
+    // Team size and panels follow the plan (members beyond it are paused until the owner upgrades).
+    await c.query(`select set_config('envedine.team_max', $1, true), set_config('envedine.team_panels', $2, true)`, [String(TEAM[acc.plan].max), TEAM[acc.plan].panels.join(',')]);
     const sql = `select to_jsonb("${r.schema_name}"."${fn}"(${keys.map((k, i) => `"${k}" => $${i + 1}::${types[k]}`).join(', ')})) as r`;
     const out = await c.query(sql, vals);
     await c.query('commit');

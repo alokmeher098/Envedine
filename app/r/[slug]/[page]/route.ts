@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { staffMemberId } from '@/lib/team';
 import { accountFromToken, SESSION_COOKIE } from '@/lib/auth';
 import { bySlug, canManage } from '@/lib/restaurant';
-import { access } from '@/lib/plans';
+import { access, TEAM } from '@/lib/plans';
 import { htmlHeaders, PAGES, renderPage } from '@/lib/app-pages';
 
 export const runtime = 'nodejs';
@@ -30,7 +30,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string; p
   const owner = canManage(acct, r);
   const staff = acct && !owner ? !!(await staffMemberId(acct.id, r.id)) : false;
   return new NextResponse(
-    renderPage(page, { api: `/api/r/${r.slug}/rpc/`, slug: r.slug, plan: acc.plan, ownerSession: owner, staffSession: staff }),
+    renderPage(page, { api: `/api/r/${r.slug}/rpc/`, slug: r.slug, plan: acc.plan, team: TEAM[acc.plan], ownerSession: owner, staffSession: staff }),
     { headers: htmlHeaders },
   );
 }
