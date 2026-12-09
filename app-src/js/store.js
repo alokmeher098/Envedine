@@ -382,7 +382,6 @@
     login: function (r, p) {
       p = String(p || '').trim();
       var done = function (x) { pinStore('name-' + r, x.name || ''); if (r === 'admin') { if (LIVE) live.role = x.role; pinStore('who', x.role); } };
-      if (LIVE && CFG.ownerSession && !p) return rpc('qm_check', { p_role: r, p_pin: '' }).then(function (x) { pin = ''; done(x); });
       if (!LIVE) return promise(function () {
         var d = ddb(), s = d.settings, w, nm = 'Owner';
         if (p && p === String(s.adminPin)) w = 'owner';
@@ -397,9 +396,10 @@
       });
       return rpc('qm_check', { p_role: r, p_pin: p }).then(function (x) { pinStore(r, p); pin = p; done(x); });
     },
-    // The owner signed in on the Envedine website needs no PIN on their own devices.
+    // Every screen asks for a PIN. The owner signed in on the website can set or reset the owner PIN.
+    ownerPinSet: function () { return LIVE ? rpc('qm_public').then(function (s) { return !!s.owner_pin_set; }) : Promise.resolve(true); },
+    setOwnerPin: function (p) { return rpc('qm_set_owner_pin', { p_pin: String(p || '').trim() }).then(function () { return DB.login('admin', p); }); },
     restore: function (r) {
-      if (LIVE && CFG.ownerSession) return DB.login(r, '').then(function () { return true; }, function () { return false; });
       var p = pinStore(r); return p ? DB.login(r, p).then(function () { return true; }, function () { pinStore(r, null); return false; }) : Promise.resolve(false); },
     logout: function (r) { pinStore(r, null); pinStore('name-' + r, null); if (r === 'admin') pinStore('who', null); pin = ''; },
     // name of the person signed in on this page ('Owner' for the owner)

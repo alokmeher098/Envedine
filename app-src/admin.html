@@ -253,13 +253,33 @@
   function modal(html) { layer.innerHTML = '<div class="scrim" data-close="1"></div><div class="card modal" role="dialog">' + html + '</div>'; }
   function stars(n) { return '<span class="gold">' + '★★★★★'.slice(0, Math.round(n)) + '</span><span style="color:#ddd">' + '★★★★★'.slice(0, 5 - Math.round(n)) + '</span>'; }
 
-  DB.restore('admin').then(function (ok) { if (ok) boot(); else login(); });
+  DB.restore('admin').then(function (ok) { if (ok) boot(); else DB.ownerPinSet().then(function (set) { if (!set && CFG.ownerSession) setPin(); else login(set ? '' : 'Owner: log in to your Envedine account on this phone to set your owner PIN.'); }, function () { login(); }); });
+
+  // Owner signed in on the website: choose (or reset) the owner PIN. Every screen asks for a PIN.
+  function setPin(reset) {
+    app.innerHTML = '<div class="login"><form class="card" id="f"><h1>' + (reset ? 'New owner PIN' : 'Set your owner PIN') + '</h1><p class="muted" style="margin:4px 0 0">' + esc(S.name || '') + '</p>' +
+      '<p class="muted" style="font-size:13px;margin:8px 0 0">This PIN locks your admin screen. Give your staff their own PINs in the Team tab.</p>' +
+      '<label class="l" for="p1">Owner PIN (4 to 8 digits)</label><input class="field" id="p1" type="password" inputmode="numeric" pattern="\\d{4,8}" maxlength="8" autocomplete="new-password" required>' +
+      '<label class="l" for="p2">Type it again</label><input class="field" id="p2" type="password" inputmode="numeric" maxlength="8" autocomplete="new-password" required>' +
+      '<button class="btn brand full" type="submit">Save PIN</button><div class="err" id="err"></div>' + (reset ? '<button type="button" class="btn line full" id="back" style="margin-top:8px">Back</button>' : '') + '</form></div>';
+    document.getElementById('p1').focus();
+    var bk = document.getElementById('back'); if (bk) bk.onclick = function () { login(); };
+    document.getElementById('f').onsubmit = function (e) {
+      e.preventDefault();
+      var p = document.getElementById('p1').value.trim(), err = document.getElementById('err');
+      if (!/^\d{4,8}$/.test(p)) { err.textContent = 'PIN must be 4 to 8 digits.'; return; }
+      if (p !== document.getElementById('p2').value.trim()) { err.textContent = 'The two PINs are not the same.'; return; }
+      err.textContent = 'Saving…';
+      DB.setOwnerPin(p).then(function () { UI.toast('Owner PIN saved'); boot(); }, function (er) { err.textContent = er.userMessage || 'Could not save.'; });
+    };
+  }
 
   function login(msg) {
     app.innerHTML = '<div class="login"><form class="card" id="f"><h1>Restaurant admin</h1><p class="muted" style="margin:4px 0 0">' + esc(S.name || '') + '</p>' +
       '<label class="l" for="pin">Owner, manager or cashier PIN</label><input class="field" id="pin" type="password" inputmode="numeric" required>' +
-      '<button class="btn brand full" type="submit">Sign in</button><div class="err" id="err">' + esc(msg || '') + '</div>' + (DB.live ? '' : '<p class="muted" style="font-size:12px;margin:6px 0 0">Demo PINs: owner 1234 · manager 5555 · cashier 7777 (see the Team tab)</p>') + '</form></div>';
+      '<button class="btn brand full" type="submit">Sign in</button><div class="err" id="err">' + esc(msg || '') + '</div>' + (DB.live && CFG.ownerSession ? '<button type="button" class="btn line full" id="forgot" style="margin-top:8px">Owner: forgot PIN? Set a new one</button>' : '') + (DB.live ? '' : '<p class="muted" style="font-size:12px;margin:6px 0 0">Demo PINs: owner 1234 · manager 5555 · cashier 7777 (see the Team tab)</p>') + '</form></div>';
     document.getElementById('pin').focus();
+    var fg = document.getElementById('forgot'); if (fg) fg.onclick = function () { setPin(true); };
     document.getElementById('f').onsubmit = function (e) {
       e.preventDefault();
       document.getElementById('err').textContent = 'Checking…';

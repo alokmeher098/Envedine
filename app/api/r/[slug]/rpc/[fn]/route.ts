@@ -15,7 +15,7 @@ const ALLOWED = new Set([
   'qm_update_order', 'qm_done_call', 'qm_admin', 'qm_save_settings', 'qm_save_item', 'qm_set_available',
   'qm_delete_item', 'qm_move_item', 'qm_create_bill', 'qm_pay_bill', 'qm_cancel_bill',
   'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range',
-  'qm_save_stock', 'qm_stock_move', 'qm_delete_stock', 'qm_save_member', 'qm_delete_member', 'qm_set_table', 'qm_set_special', 'qm_customer', 'qm_split_table',
+  'qm_save_stock', 'qm_stock_move', 'qm_delete_stock', 'qm_save_member', 'qm_delete_member', 'qm_set_table', 'qm_set_special', 'qm_customer', 'qm_split_table', 'qm_set_owner_pin',
 ]);
 const GROWTH_ONLY = new Set(['qm_set_special', 'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range', 'qm_save_stock', 'qm_stock_move', 'qm_delete_stock']);
 

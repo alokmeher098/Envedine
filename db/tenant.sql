@@ -245,7 +245,6 @@ declare s {{S}}.qm_settings; p text := coalesce(p_pin, ''); m {{S}}.qm_members;
 begin
   select * into s from {{S}}.qm_settings where id = 1;
   if not found then return '!setup'; end if;
-  if current_setting('envedine.owner', true) = '1' then return 'owner'; end if;
   -- 10 wrong PINs from one network in 15 minutes locks that network; 300 from everywhere locks all (stops guessing).
   if (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes' and ip = coalesce(current_setting('envedine.ip', true), '')) >= 10
      or (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes') >= 300 then return '!locked'; end if;
@@ -334,7 +333,7 @@ begin
   if p_table = '' or char_length(p_table) > 12 then return jsonb_build_object('error', 'Please enter your table number.'); end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then return jsonb_build_object('error', 'Your cart is empty.'); end if;
   if jsonb_array_length(p_items) > 50 then return jsonb_build_object('error', 'Too many different dishes in one order.'); end if;
-  staff := coalesce(current_setting('envedine.owner', true), '') = '1' or (coalesce(p_pin, '') <> '' and {{S}}.qm_pin_error('kitchen', p_pin) is null);
+  staff := (coalesce(p_pin, '') <> '' and {{S}}.qm_pin_error('kitchen', p_pin) is null);
   if s.table_service and not staff and not exists (select 1 from {{S}}.qm_open_tables where table_no = p_table) then
     return jsonb_build_object('error', 'Table ' || p_table || ' is not open for orders yet. Please ask a staff member to start your table.');
   end if;
@@ -611,6 +610,7 @@ begin
     tables = case when nullif(d->>'tables', '') is null then tables else greatest(1, least(200, (d->>'tables')::int)) end,
     kitchen_pin_hash = case when coalesce(d->>'kitchenPin', '') <> '' then {{X}}.crypt(d->>'kitchenPin', {{X}}.gen_salt('bf')) else kitchen_pin_hash end,
     admin_pin_hash = case when coalesce(d->>'adminPin', '') <> '' then {{X}}.crypt(d->>'adminPin', {{X}}.gen_salt('bf')) else admin_pin_hash end,
+    owner_pin_set = owner_pin_set or coalesce(d->>'adminPin', '') <> '',
     manager_pin_hash = case coalesce(d->>'managerPin', '') when '' then manager_pin_hash when 'off' then '' else {{X}}.crypt(d->>'managerPin', {{X}}.gen_salt('bf')) end,
     cashier_pin_hash = case coalesce(d->>'cashierPin', '') when '' then cashier_pin_hash when 'off' then '' else {{X}}.crypt(d->>'cashierPin', {{X}}.gen_salt('bf')) end,
     settings_version = settings_version + 1
@@ -1108,3 +1108,23 @@ begin
   return 'Done. Open admin.html, sign in with the admin PIN and fill in Settings and the Menu.';
 end $$;
 
+
+-- Every screen needs a PIN, even for the owner signed in on the website. The website login only
+-- lets the owner choose (or reset) their own owner PIN; the random one from sign-up is never shown.
+alter table {{S}}.qm_settings add column if not exists owner_pin_set boolean not null default false;
+
+create or replace function {{S}}.qm_set_owner_pin(p_pin text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare p text := btrim(coalesce(p_pin, ''));
+begin
+  if coalesce(current_setting('envedine.owner', true), '') <> '1' then
+    return jsonb_build_object('error', 'Log in to your Envedine account on this phone first.');
+  end if;
+  if p !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PIN must be 4 to 8 digits.'); end if;
+  if exists (select 1 from {{S}}.qm_members t where t.pin_key = {{S}}.qm_pin_key(p)) then
+    return jsonb_build_object('error', 'Someone in your team already uses this PIN. Choose another.');
+  end if;
+  update {{S}}.qm_settings set admin_pin_hash = {{X}}.crypt(p, {{X}}.gen_salt('bf')), owner_pin_set = true,
+    settings_version = settings_version + 1 where id = 1;
+  return jsonb_build_object('ok', true);
+end $$;
