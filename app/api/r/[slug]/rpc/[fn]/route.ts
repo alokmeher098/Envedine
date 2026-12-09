@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { staffMemberId } from '@/lib/team';
 import { pool } from '@/lib/db';
 import { accountFromToken, clientIp, rateLimit, SESSION_COOKIE } from '@/lib/auth';
 import { bySlug, canManage } from '@/lib/restaurant';
@@ -83,7 +84,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
 
   const cookie = req.headers.get('cookie') || '';
   const token = /(?:^|;\s*)ed_session=([^;]+)/.exec(cookie)?.[1];
-  const owner = token && SESSION_COOKIE === 'ed_session' ? canManage(await accountFromToken(decodeURIComponent(token)), r) : false;
+  const acct = token && SESSION_COOKIE === 'ed_session' ? await accountFromToken(decodeURIComponent(token)) : null;
+  const owner = canManage(acct, r);
+  // Staff signed in with their own account, approved by the owner (team code): their screens open without a PIN.
+  const staff = acct && !owner ? await staffMemberId(acct.id, r.id) : null;
 
   const c = await pool.connect();
   try {
@@ -92,6 +96,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
     await c.query(`select set_config('envedine.ip', $1, true)`, [ip]);
     await c.query(`select set_config('envedine.plan', $1, true)`, [acc.plan]);
     if (owner) await c.query(`select set_config('envedine.owner', '1', true)`);
+    if (staff) await c.query(`select set_config('envedine.staff', $1, true)`, [staff]);
     const sql = `select to_jsonb("${r.schema_name}"."${fn}"(${keys.map((k, i) => `"${k}" => $${i + 1}::${types[k]}`).join(', ')})) as r`;
     const out = await c.query(sql, vals);
     await c.query('commit');

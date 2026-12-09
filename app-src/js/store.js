@@ -383,6 +383,7 @@
     login: function (r, p) {
       p = String(p || '').trim();
       var done = function (x) { pinStore('name-' + r, x.name || ''); if (r === 'admin') { if (LIVE) live.role = x.role; pinStore('who', x.role); } };
+      if (LIVE && CFG.staffSession && !p) return rpc('qm_check', { p_role: r, p_pin: '' }).then(function (x) { pin = ''; done(x); });
       if (!LIVE) return promise(function () {
         var d = ddb(), s = d.settings, w, nm = 'Owner';
         if (p && p === String(s.adminPin)) { if (r !== 'admin') fail('This is the admin PIN. Use the ' + r + ' PIN (the owner sets it in Admin, Settings).'); w = 'owner'; }
@@ -403,6 +404,8 @@
     ownerPinSet: function () { return LIVE ? rpc('qm_public').then(function (s) { return !!s.owner_pin_set; }) : Promise.resolve(true); },
     setOwnerPin: function (p) { return rpc('qm_set_owner_pin', { p_pin: String(p || '').trim() }).then(function () { return DB.login('admin', p); }); },
     restore: function (r) {
+      // Staff signed in with their own account (joined with the team code) need no PIN for their own screens.
+      if (LIVE && CFG.staffSession) return DB.login(r, '').then(function () { return true; }, function () { var p = pinStore(r); return p ? DB.login(r, p).then(function () { return true; }, function () { return false; }) : false; });
       var p = pinStore(r); return p ? DB.login(r, p).then(function () { return true; }, function () { pinStore(r, null); return false; }) : Promise.resolve(false); },
     logout: function (r) { pinStore(r, null); pinStore('name-' + r, null); if (r === 'admin') pinStore('who', null); pin = ''; },
     // name of the person signed in on this page ('Owner' for the owner)

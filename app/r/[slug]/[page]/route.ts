@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { staffMemberId } from '@/lib/team';
 import { accountFromToken, SESSION_COOKIE } from '@/lib/auth';
 import { bySlug, canManage } from '@/lib/restaurant';
 import { access } from '@/lib/plans';
@@ -25,9 +26,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string; p
     return notice('Waiter page', 'The waiter page is part of the Growth plan. The owner can upgrade in their Envedine account.');
   }
   const token = /(?:^|;\s*)ed_session=([^;]+)/.exec(req.headers.get('cookie') || '')?.[1];
-  const owner = token && SESSION_COOKIE ? canManage(await accountFromToken(decodeURIComponent(token)), r) : false;
+  const acct = token && SESSION_COOKIE ? await accountFromToken(decodeURIComponent(token)) : null;
+  const owner = canManage(acct, r);
+  const staff = acct && !owner ? !!(await staffMemberId(acct.id, r.id)) : false;
   return new NextResponse(
-    renderPage(page, { api: `/api/r/${r.slug}/rpc/`, slug: r.slug, plan: acc.plan, ownerSession: owner }),
+    renderPage(page, { api: `/api/r/${r.slug}/rpc/`, slug: r.slug, plan: acc.plan, ownerSession: owner, staffSession: staff }),
     { headers: htmlHeaders },
   );
 }

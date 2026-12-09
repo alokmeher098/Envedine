@@ -169,6 +169,8 @@ create table if not exists {{S}}.qm_members (
   active boolean not null default true,
   created_at timestamptz not null default now()
 );
+-- Staff who joined with their own Envedine account have no PIN: their pin_key is 'acct:<account id>'.
+alter table {{S}}.qm_members add column if not exists account_id uuid;
 -- The single shared kitchen, manager and cashier PINs are replaced by team members.
 alter table {{S}}.qm_settings add column if not exists team_ready boolean not null default false;
 update {{S}}.qm_settings set manager_pin_hash = '', cashier_pin_hash = '', team_ready = true where not team_ready;
@@ -249,6 +251,14 @@ declare s {{S}}.qm_settings; p text := coalesce(p_pin, ''); m {{S}}.qm_members;
 begin
   select * into s from {{S}}.qm_settings where id = 1;
   if not found then return '!setup'; end if;
+  -- Staff signed in with their own Envedine account (approved by the owner) need no PIN.
+  if p = '' and coalesce(current_setting('envedine.staff', true), '') <> '' then
+    select * into m from {{S}}.qm_members where id = current_setting('envedine.staff', true)::uuid and active;
+    if found then
+      perform set_config('envedine.member', m.name, true);
+      return 'm:' || array_to_string(m.panels, ',');
+    end if;
+  end if;
   -- 10 wrong PINs from one network in 15 minutes locks that network; 300 from everywhere locks all (stops guessing).
   if (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes' and ip = coalesce(current_setting('envedine.ip', true), '')) >= 10
      or (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes') >= 300 then return '!locked'; end if;
@@ -549,7 +559,7 @@ begin
   mg := {{S}}.qm_can(w, 'manage');
   d0 := (since at time zone tz)::date - 1;
   return {{S}}.qm_versions() || jsonb_build_object('role', {{S}}.qm_role(w),
-    'team', case when w <> 'owner' then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'panels', t.panels, 'active', t.active, 'created_at', t.created_at) order by t.created_at) from {{S}}.qm_members t), '[]'::jsonb) end,
+    'team', case when w <> 'owner' then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'panels', t.panels, 'active', t.active, 'created_at', t.created_at, 'account', t.account_id is not null) order by t.created_at) from {{S}}.qm_members t), '[]'::jsonb) end,
     'orders', coalesce((select jsonb_agg(to_jsonb(o) order by o.created_at) from {{S}}.qm_orders o where o.created_at >= since), '[]'::jsonb),
     'bills', coalesce((select jsonb_agg(to_jsonb(b) order by b.created_at) from {{S}}.qm_bills b
                         where b.created_at >= since or b.paid_at >= since or b.status = 'unpaid'), '[]'::jsonb),

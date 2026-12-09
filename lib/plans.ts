@@ -42,7 +42,7 @@ export const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 export type RestaurantRow = {
   id: string; slug: string; schema_name: string; name: string; city: string; owner_id: string;
   plan: PlanId; billing: Billing; status: 'trial' | 'active' | 'suspended' | 'cancelled';
-  trial_ends_at: string | Date; paid_until: string | Date | null; created_at: string | Date;
+  trial_ends_at: string | Date; paid_until: string | Date | null; created_at: string | Date; team_code?: string;
 };
 
 export type Access = {

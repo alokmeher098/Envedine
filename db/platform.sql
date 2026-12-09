@@ -144,3 +144,25 @@ create table if not exists login_codes (
 );
 create index if not exists login_codes_account on login_codes (account_id, purpose, created_at desc);
 alter table login_codes enable row level security;
+
+-- Teams: every restaurant has a team code. Staff join with their own Envedine account and the owner
+-- approves them with a role. The plan decides how many can join (see TEAM in lib/plans.ts).
+create or replace function gen_team_code() returns text language sql volatile set search_path = '' as $$
+  select string_agg(substr('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 1 + floor(random() * 31)::int, 1), '') from generate_series(1, 6);
+$$;
+alter table restaurants add column if not exists team_code text;
+update restaurants set team_code = public.gen_team_code() where team_code is null;
+alter table restaurants alter column team_code set default public.gen_team_code();
+create unique index if not exists restaurants_team_code on restaurants (team_code);
+create table if not exists team_members (
+  id uuid primary key default gen_random_uuid(),
+  restaurant_id uuid not null references restaurants(id) on delete cascade,
+  account_id uuid not null references accounts(id) on delete cascade,
+  status text not null default 'pending' check (status in ('pending', 'active', 'rejected', 'left')),
+  member_id uuid, -- the restaurant's own team row (qm_members.id) once approved
+  created_at timestamptz not null default now(),
+  decided_at timestamptz,
+  unique (restaurant_id, account_id)
+);
+create index if not exists team_members_account on team_members (account_id);
+alter table team_members enable row level security;

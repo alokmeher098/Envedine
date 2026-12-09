@@ -6,7 +6,10 @@ import { currentAccount } from '@/lib/auth';
 import { one } from '@/lib/db';
 import { isExtraOutlet, ownedBy, pickOutlet } from '@/lib/restaurant';
 import { outletStats } from '@/lib/outlets';
-import { access, inr, OUTLET_DISCOUNT, PLANS, price } from '@/lib/plans';
+import { access, inr, OUTLET_DISCOUNT, PLANS, price, TEAM } from '@/lib/plans';
+import { membershipsOf, rolesFor, teamOf } from '@/lib/team';
+import StaffHome from '@/components/StaffHome';
+import TeamClient from '@/components/TeamClient';
 import { site } from '@/lib/site';
 
 export const metadata = { title: 'Your account' };
@@ -20,7 +23,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const outlets = await ownedBy(me.id);
   const r = pickOutlet(outlets, (await searchParams).o);
   if (!r) {
-    return (<><AppHeader name={me.name} superadmin={me.is_superadmin} /><main className="wrap app-main"><h1>No restaurant yet</h1><p className="muted">This account has no restaurant. {me.is_superadmin && <a href="/superadmin">Open super-admin</a>}</p></main></>);
+    return (<><AppHeader name={me.name} superadmin={me.is_superadmin} /><main className="wrap app-main"><StaffHome list={await membershipsOf(me.id)} />{me.is_superadmin && <p><a href="/superadmin">Open super-admin</a></p>}</main></>);
   }
   const a = access(r);
   const all = await Promise.all(outlets.map(async (o) => ({ o, st: await outletStats(o.schema_name).catch(() => null), a: access(o) })));
@@ -113,7 +116,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
           <div className="card"><b style={{ fontSize: 26, fontFamily: 'var(--display)', color: Number(st?.low) ? 'var(--bad)' : undefined }}>{st?.low || 0}</b><div className="muted small">Stock items running low</div></div>
         </div>
         <h2 style={{ fontSize: 22, margin: '12px 0 0' }}>Open a screen</h2>
-        <p className="muted small" style={{ margin: '-4px 0 0' }}>Staff open their screen from <b>{site.url.replace(/^https?:\/\//, '')}/staff</b> with restaurant code <b>{r.slug}</b> and their screen PIN. They never need your account.</p>
+        <p className="muted small" style={{ margin: '-4px 0 0' }}>Staff with their own login open their screen from their account. On a shared phone or tablet they can use <b>{site.url.replace(/^https?:\/\//, '')}/staff</b> with restaurant code <b>{r.slug}</b> and a screen PIN.</p>
         <div className="cards">
           {screens.map(([t, d, href, kind]) => (
             <a key={t} href={href} target="_blank" className="card card-link screen-tile">
@@ -122,6 +125,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             </a>
           ))}
         </div>
+        <TeamClient outlet={r.slug} code={r.team_code || ''} joinUrl={`${site.url}/join?code=${r.team_code || ''}`} roles={rolesFor(r)} list={await teamOf(r)} max={TEAM[a.plan].max}
+          used={Number((await one<{ n: string }>(`select count(*) n from "${r.schema_name}".qm_members`).catch(() => null))?.n || 0)} />
         <div className="row2">
           <section className="card">
             <h2 style={{ fontSize: 20, margin: '0 0 10px' }}>Get started</h2>

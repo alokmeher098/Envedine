@@ -324,3 +324,15 @@ table.t { width: 100%; border-collapse: collapse; font-size: 14px; }
 .staff-screens { display: grid; gap: 10px; }
 .staff-btn { text-align: left; font: inherit; cursor: pointer; background: #fff; gap: 2px; padding: 14px 16px; }
 .staff-btn:disabled { opacity: .6; cursor: wait; }
+
+/* Team (join with code) */
+.team-card { display: flex; flex-direction: column; gap: 10px; }
+.team-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+.team-code { background: var(--ink-2); color: #fff; border-radius: 12px; padding: 8px 16px; display: flex; flex-direction: column; align-items: center; }
+.team-code .muted { color: #a39c93; }
+.team-code b { font-size: 24px; letter-spacing: 4px; font-family: ui-monospace, monospace; }
+.team-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.team-sub { font-size: 15px; margin: 8px 0 0; }
+.team-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line); }
+.team-who { flex: 1 1 180px; display: flex; flex-direction: column; }
+.team-row select { height: 36px; border-radius: 10px; border: 1px solid var(--line-2); padding: 0 8px; background: #fff; font: inherit; font-size: 14px; }

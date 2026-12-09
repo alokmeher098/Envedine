@@ -41,6 +41,7 @@ export default function StaffLogin() {
           </button>
         ))}
       </div>
+      <p className="muted small" style={{ margin: '16px 0 0' }}>Have your own staff login? <a href="/login">Log in</a> and open your screen without a PIN. New staff? <a href="/join">Join your team with the team code</a>.</p>
       {err && <p className="err" role="alert" style={{ color: '#b42318', margin: '12px 0 0' }}>{err}</p>}
     </div>
   );

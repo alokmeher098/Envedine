@@ -2,7 +2,7 @@ import { one, q } from './db';
 import type { Account } from './auth';
 import type { RestaurantRow } from './plans';
 
-const COLS = 'id, slug, schema_name, name, city, owner_id, plan, billing, status, trial_ends_at, paid_until, created_at';
+const COLS = 'id, slug, schema_name, name, city, owner_id, plan, billing, status, trial_ends_at, paid_until, created_at, team_code';
 
 // Short cache so every guest phone poll does not hit the restaurants table.
 const cache = new Map<string, { r: RestaurantRow | null; at: number }>();
