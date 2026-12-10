@@ -485,7 +485,7 @@
       (amt ? '<text class="amt" x="80" y="80">' + esc(amt) + '</text>' : '') + '</svg>';
   }
   function rLive() {
-    var calls = DB.calls(), icon = { waiter: '🙋 Waiter', water: '💧 Water', bill: '🧾 Bill' }, label = { free: 'Free', cooking: 'Cooking', eating: 'Eating', billed: 'Bill unpaid', seated: 'Open · guests seated', closed: 'Closed' };
+    var calls = DB.calls(), icon = { waiter: '🙋 Waiter', water: '💧 Water', cutlery: '🍴 Cutlery', bill: '🧾 Bill' }, label = { free: 'Free', cooking: 'Cooking', eating: 'Eating', billed: 'Bill unpaid', seated: 'Open · guests seated', closed: 'Free' };
     var html = sampleNote() + '<div class="bar"><h2>Tables right now</h2><span class="muted" style="font-size:13px">' + (S.tableService !== false ? 'Tap a table to open it when guests sit down, see its orders, make the bill or close it' : 'Tap a table to see its orders and make the bill') + '</span></div>' +
       pendingHtml() +
       (calls.length ? '<div class="calls">' + calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · Table ' + esc(c.table) + ' <span style="font-weight:500">' + UI.ago(c.created_at) + '</span><button class="btn sm line" data-call="' + c.id + '">Done</button></div>'; }).join('') + '</div>' : '');
@@ -637,7 +637,7 @@
     modal('<div class="bar"><h2>Bill no. ' + b.number + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;justify-content:center;align-items:center">' +
       (b.status === 'unpaid' ? '<span class="muted" style="font-size:13px">Paid by:</span><button class="btn ok" data-pay="UPI" data-b="' + b.id + '">UPI</button><button class="btn ok" data-pay="Cash" data-b="' + b.id + '">Cash</button><button class="btn ok" data-pay="Card" data-b="' + b.id + '">Card</button>' : '') +
-      '<button class="btn line" data-print="' + b.id + '">🖨 Print</button>' + (b.status === 'unpaid' && DB.can('manage') ? '<button class="btn line danger" data-cancel="' + b.id + '">Cancel bill</button>' : '') + '</div>' +
+      '<button class="btn line" data-print="' + b.id + '">🖨 Print</button><button class="btn line" data-close="1">Close</button>' + (b.status === 'unpaid' && DB.can('manage') ? '<button class="btn line danger" data-cancel="' + b.id + '">🗑 Delete bill</button>' : '') + '</div>' +
       (b.status === 'unpaid' ? '<div class="splitq"><label for="shn"><b>Split equally</b> between</label><select class="field" id="shn" style="width:90px">' + [2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select><span>people</span>' +
         '<button class="btn sm line" data-shares="1" data-b="' + b.id + '">Show shares</button><button class="btn sm line" data-shares="1" data-pr="1" data-b="' + b.id + '">🖨 Print shares</button></div><div id="shares"></div>' : '') +
       UI.receipt(b, S));
@@ -1375,8 +1375,8 @@
     if (d.pay) { b.disabled = true; return DB.payBill(d.b, d.pay).then(function () { billModal(d.b); UI.toast('Marked paid by ' + d.pay); }, fail); }
     if (d.print) return printHtml(UI.receipt(DB.bill(d.print), S));
     if (d.cancel) {
-      if (d.sure !== '1') { d.sure = '1'; b.textContent = 'Tap again to cancel'; return; }
-      DB.cancelBill(d.cancel).then(function () { closeModal(); UI.toast('Bill cancelled. The orders are open again.'); show(tab, true); }, fail);
+      if (d.sure !== '1') { d.sure = '1'; b.textContent = 'Yes, delete this bill'; UI.toast('⚠️ This deletes the bill and the table goes back to unpaid. To just close this window, tap Close.'); return; }
+      DB.cancelBill(d.cancel).then(function () { closeModal(); UI.toast('Bill deleted. The orders are unpaid again.'); show(tab, true); }, fail);
     }
   };
 })();

@@ -221,7 +221,7 @@
       }).join('') : '<div class="empty">No QR orders waiting. You will hear a beep when a guest orders.</div>');
   }
   function drawCalls(L) {
-    var icon = { waiter: '🙋 Needs waiter', water: '💧 Wants water', bill: '🧾 Wants the bill' };
+    var icon = { waiter: '🙋 Needs waiter', water: '💧 Wants water', cutlery: '🍴 Wants cutlery and plates', bill: '🧾 Wants the bill' };
     document.getElementById('main').innerHTML = L.calls.length ? L.calls.map(function (c) {
       return '<div class="call"><span>Table ' + esc(c.table) + ' · ' + icon[c.type] + ' <small style="font-weight:500;opacity:.8">' + UI.ago(c.created_at) + '</small></span><button class="btn line" data-call="' + c.id + '">Done</button></div>';
     }).join('') : '<div class="empty">No table is calling right now.</div>';

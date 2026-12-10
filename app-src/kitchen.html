@@ -187,7 +187,7 @@
     var sv = f('served', 'served_at').reverse();
     var focusId = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.custom : null, focusVal = focusId ? document.activeElement.value : '';
     calls = calls || DB.calls();
-    var icon = { waiter: '🙋 Waiter', water: '💧 Water', bill: '🧾 Bill' };
+    var icon = { waiter: '🙋 Waiter', water: '💧 Water', cutlery: '🍴 Cutlery', bill: '🧾 Bill' };
     document.getElementById('calls').innerHTML = calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · Table ' + esc(c.table) + ' <span style="opacity:.7;font-weight:500">' + UI.ago(c.created_at) + '</span><button data-call="' + c.id + '">Done</button></div>'; }).join('');
     document.getElementById('tabs').innerHTML = cols.map(function (c) { return '<button data-tab="' + c[0] + '" class="' + (tab === c[0] ? 'on' : '') + '">' + c[1] + ' (' + c[2].length + ')</button>'; }).join('');
     document.getElementById('board').innerHTML = cols.map(function (c) {

@@ -348,13 +348,13 @@
   function openCall() {
     needTable(function () {
       sheet('<h2>How can we help? <button class="x" data-close="1" aria-label="Close">×</button></h2><div class="opts">' +
-        '<button data-call="waiter"><span>🙋</span>Call the waiter</button><button data-call="water"><span>💧</span>Bring water</button><button data-call="bill"><span>🧾</span>Ask for the bill</button></div>');
+        '<button data-call="waiter"><span>🙋</span>Call the waiter</button><button data-call="water"><span>💧</span>Bring water</button><button data-call="cutlery"><span>🍴</span>Cutlery and plates</button><button data-call="bill"><span>🧾</span>Ask for the bill</button></div>');
       layer.onclick = function (e) {
         if (e.target.dataset.close) return closeSheet();
         var b = e.target.closest('[data-call]'); if (!b) return;
         var type = b.dataset.call; closeSheet();
         DB.call(TABLE, type).then(function () {
-          UI.toast(type === 'bill' ? '🧾 Your bill is being prepared' : '🙋 A waiter is on the way to Table ' + TABLE);
+          UI.toast(type === 'bill' ? '🧾 Your bill is being prepared' : type === 'cutlery' ? '🍴 Cutlery and plates are on the way to Table ' + TABLE : '🙋 A waiter is on the way to Table ' + TABLE);
         }, function (er) { UI.toast(er.userMessage || 'Could not send. Please try again.'); });
       };
     });

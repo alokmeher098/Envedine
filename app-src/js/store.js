@@ -257,6 +257,11 @@
       document.body.appendChild(el);
     } else if (v && el) el.remove();
   }
+  // After the last bill of a table is paid, the table closes by itself (the server does the same).
+  function closeIfPaid(d, t) {
+    if (d.orders.some(function (o) { return o.table === t && !o.bill_id && o.status !== 'rejected'; }) || d.bills.some(function (x) { return x.table === t && x.status === 'unpaid'; })) return;
+    if (d.openTables) d.openTables = d.openTables.filter(function (x) { return x.table !== t; });
+  }
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
@@ -586,11 +591,11 @@
       });
     },
     payBill: function (id, method) {
-      if (LIVE) return rpc('qm_pay_bill', { p_pin: pin, p_id: id, p_method: method }).then(function (b) { upsert(live.bills, [b]); changed(); return clone(norm(b)); });
+      if (LIVE) return rpc('qm_pay_bill', { p_pin: pin, p_id: id, p_method: method }).then(function (b) { upsert(live.bills, [b]); norm(b); closeIfPaid(live, b.table); changed(); return clone(b); });
       return promise(function () {
         var b = ddb().bills.find(function (x) { return x.id === id; }); if (!b) fail('Bill not found.');
         if (b.status !== 'unpaid') fail('This bill is already paid or cancelled.');
-        b.status = 'paid'; b.method = method; b.paid_at = iso();
+        b.status = 'paid'; b.method = method; b.paid_at = iso(); closeIfPaid(ddb(), b.table);
         if (b.phone && DB.loyalty().on) {
           var cs = ddb().customers, c = cs[b.phone] || (cs[b.phone] = { phone: b.phone, points: 0, visits: 0, last_visit: null, created_at: iso() }), today = dayKey();
           if (c.last_visit !== today) { c.points++; c.visits++; c.last_visit = today; }

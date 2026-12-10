@@ -104,10 +104,13 @@ create index if not exists qm_feedback_created on {{S}}.qm_feedback (created_at 
 create table if not exists {{S}}.qm_calls (
   id uuid primary key default gen_random_uuid(),
   table_no text not null check (char_length(table_no) between 1 and 12),
-  type text not null check (type in ('waiter','water','bill')),
+  type text not null check (type in ('waiter','water','bill','cutlery')),
   created_at timestamptz not null default now(),
   done boolean not null default false
 );
+-- Guests can also ask for cutlery and plates.
+alter table {{S}}.qm_calls drop constraint if exists qm_calls_type_check;
+alter table {{S}}.qm_calls add constraint qm_calls_type_check check (type in ('waiter','water','bill','cutlery'));
 
 create table if not exists {{S}}.qm_pin_fails (at timestamptz not null default now());
 
@@ -432,7 +435,7 @@ create or replace function {{S}}.qm_call(p_table text, p_type text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 begin
   p_table := btrim(coalesce(p_table, ''));
-  if p_table = '' or char_length(p_table) > 12 or p_type not in ('waiter','water','bill') then
+  if p_table = '' or char_length(p_table) > 12 or p_type not in ('waiter','water','bill','cutlery') then
     return jsonb_build_object('error', 'Please enter your table number.');
   end if;
   if (select count(*) from {{S}}.qm_calls where not done) >= 100 then return jsonb_build_object('error', 'Please ask a waiter.'); end if;
@@ -873,6 +876,11 @@ begin
     update {{S}}.qm_bills set points = p where id = b.id returning * into b;
     -- Data minimisation (DPDP): forget guests who have not visited for a year.
     delete from {{S}}.qm_customers where last_visit < d - 365;
+  end if;
+  -- Everything at this table is paid: close the table so it shows Free.
+  if not exists (select 1 from {{S}}.qm_orders where table_no = b.table_no and bill_id is null and status <> 'rejected')
+     and not exists (select 1 from {{S}}.qm_bills where table_no = b.table_no and status = 'unpaid') then
+    delete from {{S}}.qm_open_tables where table_no = b.table_no;
   end if;
   return to_jsonb(b);
 end $$;
