@@ -107,7 +107,7 @@
     };
   }
   function start() {
-    app.innerHTML = '<div class="login"><p>Loading…</p></div>';
+    app.innerHTML = '<div data-loading="Opening the waiter screen…"></div>';
     DB.init('waiter').then(build, function (e) { login(e.userMessage); });
   }
   function build() {

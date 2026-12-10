@@ -251,5 +251,64 @@
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
     document.addEventListener(ev, function () { [].forEach.call(document.querySelectorAll('[data-fs]'), function (b) { b.textContent = fsLabel(); }); });
   });
+  // Loading screen: a plate spinning on a table. It starts fast with a strong wobble and calms down while the
+  // page loads; when the page is ready it wobbles less and less, settles flat, and the page shows.
+  // Any element with data-loading="text" inside #app turns it on; when #app shows real content it settles.
+  UI.loader = (function () {
+    var el = null, raf = 0, energy = 0, phase = 0, spin = 0, last = 0, done = false, hideT = 0;
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    function css() {
+      if (document.getElementById('ld-css')) return;
+      var st = document.createElement('style'); st.id = 'ld-css';
+      st.textContent = '.ld{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;transition:opacity .25s}' +
+        '.ld.out{opacity:0;pointer-events:none}.ld-stage{width:150px;height:110px;perspective:420px;display:flex;align-items:center;justify-content:center;position:relative}' +
+        '.ld-shadow{position:absolute;bottom:14px;left:50%;width:110px;height:26px;margin-left:-55px;border-radius:50%;background:rgba(0,0,0,.18);filter:blur(4px)}' +
+        '.ld-plate{width:104px;height:104px;border-radius:50%;position:relative;transform-style:preserve-3d;' +
+        'background:radial-gradient(circle,#fff 0 52%,#efe9de 53% 57%,#fbf8f2 58% 86%,#e6dfd1 87% 100%);box-shadow:0 2px 0 #d8d0c0,0 4px 10px rgba(0,0,0,.12)}' +
+        '.ld-plate i{position:absolute;width:12px;height:12px;border-radius:50%;top:50%;left:50%}' +
+        '.ld-plate i:nth-child(1){background:#2e4d3b;margin:-34px 0 0 -6px}.ld-plate i:nth-child(2){background:#c6f432;margin:22px 0 0 18px;width:9px;height:9px}' +
+        '.ld-plate i:nth-child(3){background:#e08a00;margin:14px 0 0 -30px;width:7px;height:7px}' +
+        '.ld p{margin:0;font:600 14px system-ui,sans-serif;opacity:.7}';
+      document.head.appendChild(st);
+    }
+    function frame(t) {
+      var dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
+      // While loading the energy calms towards a steady wobble; once loaded it drains to zero.
+      energy = done ? Math.max(0, energy - dt * 1.6) : Math.max(0.42, energy - dt * 0.35);
+      phase += dt * (5 + 9 * energy);              // how fast the wobble goes round
+      spin += dt * 540 * energy;                    // how fast the plate turns (degrees per second)
+      var tilt = 16 * energy, jitter = energy > 0.05 ? (Math.random() - 0.5) * 2.2 * energy : 0;
+      var p = el.querySelector('.ld-plate'), sh = el.querySelector('.ld-shadow');
+      p.style.transform = 'translateY(' + (-6 * energy + jitter) + 'px) rotateX(' + (62 + tilt * Math.sin(phase)) + 'deg) rotateY(' + (tilt * Math.cos(phase)) + 'deg) rotateZ(' + spin + 'deg)';
+      sh.style.transform = 'translateX(' + (tilt * 0.5 * Math.cos(phase)) + 'px) scaleX(' + (1 - energy * 0.12) + ')';
+      if (done && energy <= 0) { raf = 0; hideT = setTimeout(hide, 180); return; }
+      raf = requestAnimationFrame(frame);
+    }
+    function hide() { if (!el) return; el.classList.add('out'); var x = el; setTimeout(function () { if (x.parentNode && x.classList.contains('out')) x.remove(); }, 260); el = null; }
+    function start(text) {
+      css(); clearTimeout(hideT); done = false;
+      if (!el) {
+        el = document.createElement('div'); el.className = 'ld'; el.setAttribute('role', 'status');
+        var dark = /kitchen/.test(location.pathname), bg = getComputedStyle(document.body).backgroundColor;
+        el.style.background = dark ? '#141814' : !bg || bg === 'rgba(0, 0, 0, 0)' || bg === 'rgb(255, 255, 255)' ? '#f4efe6' : bg;
+        el.style.color = dark ? '#eef1e6' : '#1f2a22';
+        el.innerHTML = '<div class="ld-stage"><div class="ld-shadow"></div><div class="ld-plate"><i></i><i></i><i></i></div></div><p></p>';
+        document.body.appendChild(el); energy = 1; last = 0;
+      }
+      el.querySelector('p').textContent = text || 'Loading…';
+      if (still) { el.querySelector('.ld-plate').style.transform = 'rotateX(62deg)'; return; }
+      if (!raf) raf = requestAnimationFrame(frame);
+    }
+    function stop() { if (!el) return; if (still) return hide(); done = true; if (!raf) raf = requestAnimationFrame(frame); }
+    // Watch the page: a data-loading placeholder starts the plate, real content settles it.
+    function watch() {
+      var app = document.getElementById('app'); if (!app) return;
+      var check = function () { var h = app.querySelector('[data-loading]'); if (h) start(h.getAttribute('data-loading')); else if (app.children.length) stop(); };
+      new MutationObserver(check).observe(app, { childList: true });
+      if (!app.children.length) start('Loading…'); else check();
+    }
+    if (document.getElementById('app') || document.readyState !== 'loading') watch(); else document.addEventListener('DOMContentLoaded', watch);
+    return { start: start, stop: stop };
+  })();
   window.UI = UI;
 })();

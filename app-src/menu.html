@@ -192,7 +192,7 @@
   function kPrice(k) { var it = kItem(k); return it ? (kHalf(k) ? Number(it.half_price) : it.price) : 0; }
   function kName(k) { var it = kItem(k); return it ? it.name + (kHalf(k) ? ' (Half)' : '') : ''; }
 
-  app.innerHTML = '<div class="empty" style="padding-top:120px">Loading the menu…</div>';
+  app.innerHTML = '<div data-loading="Loading the menu…"></div>';
   DB.init('guest', { track: (UI.local(MINE) || []).map(function (m) { return m.id; }) }).then(function () {
     S = DB.settings(); menu = DB.menu();
     UI.brand(S);
@@ -407,7 +407,7 @@
     current = DB.order(id);
     if (!current && DB.live && !showTracker.tried) {
       showTracker.tried = true;
-      app.innerHTML = '<div class="wrap empty" style="padding-top:120px">Loading your order…</div>';
+      app.innerHTML = '<div data-loading="Loading your order…"></div>';
       DB.track(id).then(function () { showTracker(id); }, function () { showTracker(id); });
       return;
     }

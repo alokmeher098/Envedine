@@ -115,7 +115,7 @@
     };
   }
   function start() {
-    app.innerHTML = '<div class="login"><p>Loading orders…</p></div>';
+    app.innerHTML = '<div data-loading="Loading orders…"></div>';
     DB.init('kitchen').then(build, function (e) { login(e.userMessage); });
   }
   function build() {
