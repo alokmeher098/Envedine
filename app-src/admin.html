@@ -245,6 +245,7 @@
 <div id="layer"></div>
 <div id="printArea"></div>
 <script src="js/qrcode.js"></script>
+<script src="js/loader.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
@@ -304,7 +305,7 @@
 
   var ALL_TABS = [['home', 'Dashboard'], ['pos', 'POS billing'], ['live', 'Tables'], ['bills', 'Bills'], ['menu', 'Menu'], ['stock', 'Stock'], ['expenses', 'Expenses'], ['staff', 'Attendance'], ['reports', 'Monthly report'], ['feedback', 'Feedback'], ['loyalty', 'Loyalty'], ['qr', 'QR codes'], ['team', 'Team'], ['settings', 'Settings']];
   function boot() {
-    app.innerHTML = '<div data-loading="Opening the admin screen…"></div>';
+    app.innerHTML = '<div data-loading=""></div>';
     DB.init('admin').then(draw, function (e) { login(e.userMessage); });
   }
   // Which tabs each login sees. The database checks every action again, so hiding is only for clarity.

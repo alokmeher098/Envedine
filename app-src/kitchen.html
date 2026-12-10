@@ -89,6 +89,7 @@
 </head>
 <body>
 <div id="app"></div>
+<script src="js/loader.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
@@ -115,7 +116,7 @@
     };
   }
   function start() {
-    app.innerHTML = '<div data-loading="Loading orders…"></div>';
+    app.innerHTML = '<div data-loading=""></div>';
     DB.init('kitchen').then(build, function (e) { login(e.userMessage); });
   }
   function build() {

@@ -81,6 +81,7 @@
 <body>
 <div id="app"></div>
 <div id="layer"></div>
+<script src="js/loader.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
@@ -107,7 +108,7 @@
     };
   }
   function start() {
-    app.innerHTML = '<div data-loading="Opening the waiter screen…"></div>';
+    app.innerHTML = '<div data-loading=""></div>';
     DB.init('waiter').then(build, function (e) { login(e.userMessage); });
   }
   function build() {

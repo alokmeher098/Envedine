@@ -169,6 +169,7 @@
 <div id="app"></div>
 <div id="layer"></div>
 <script src="js/qrcode.js"></script>
+<script src="js/loader.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
@@ -192,7 +193,7 @@
   function kPrice(k) { var it = kItem(k); return it ? (kHalf(k) ? Number(it.half_price) : it.price) : 0; }
   function kName(k) { var it = kItem(k); return it ? it.name + (kHalf(k) ? ' (Half)' : '') : ''; }
 
-  app.innerHTML = '<div data-loading="Loading the menu…"></div>';
+  app.innerHTML = '<div data-loading=""></div>';
   DB.init('guest', { track: (UI.local(MINE) || []).map(function (m) { return m.id; }) }).then(function () {
     S = DB.settings(); menu = DB.menu();
     UI.brand(S);
