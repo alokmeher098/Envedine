@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Envedine Demo</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work
+   IDEA the Envedine website's own look: black band with the lime V, then the screens as cards
+   PICTURE the six screen cards, each a doorway into a working demo
+   COLOUR white/near-black ground, ink, Envedine black #111 and lime #c6f432, green #2e7d4f
+   TYPE Space Grotesk + Inter
+   LAYOUT header band; cards grid (3 cols laptop, 2 at 720, 1 phone); checklist below */
+:root{color-scheme:light dark;--bg:light-dark(#fafaf7,#121212);--card:light-dark(#fff,#1c1c1c);--ink:light-dark(#151515,#f0f0ea);--mut:light-dark(#5f5f5a,#a9a9a2);--line:light-dark(#e6e4dc,#2c2c2c);--lime:#c6f432;--v:#9cc90a;--ok:light-dark(#2e7d4f,#7fd39f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+header{background:#111;color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 34px);padding-bottom:30px}
+.logo{display:inline-flex;align-items:baseline;font:700 30px "Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em}
+.logo svg{height:.74em;width:auto;margin:0 .02em}
+h1{font:700 clamp(30px,5vw,44px)/1.05 "Space Grotesk",system-ui,sans-serif;letter-spacing:-.02em;margin:18px 0 8px}
+header p{margin:0;color:#c9c9c2;max-width:62ch}
+.note{display:inline-block;margin-top:14px;background:var(--lime);color:#111;font-weight:600;font-size:14px;border-radius:8px;padding:6px 10px}
+h2{font:700 24px/1.2 "Space Grotesk",system-ui,sans-serif;margin:34px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:820px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{display:flex;flex-direction:column;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;text-decoration:none;color:inherit;transition:border-color .15s,transform .15s}
+.card:hover,.card:focus-visible{border-color:var(--ok);transform:translateY(-2px)}
+.card b{font:700 19px "Space Grotesk",system-ui,sans-serif}
+.card span{color:var(--mut);font-size:14px}
+.pin{margin-top:auto;padding-top:8px;font-size:14px}.pin code{background:var(--lime);color:#111;border-radius:6px;padding:1px 7px;font-weight:700;font-family:inherit;white-space:nowrap}
+.go{color:var(--ok);font-weight:600;font-size:14px}
+ol{margin:0;padding-left:22px}
+li{margin:0 0 10px}li b{font-weight:600}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 18px 8px}
+footer{color:var(--mut);font-size:13px;padding-block:26px 40px}
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <div class="logo">EN<svg viewBox="290 266 500 612" aria-hidden="true"><line x1="327" y1="326" x2="536" y2="742" stroke="#9cc90a" stroke-width="38" stroke-linecap="round"/><line x1="752" y1="302" x2="545" y2="746" stroke="#9cc90a" stroke-width="60" stroke-linecap="round"/><circle cx="540" cy="793" r="54" fill="#9cc90a"/></svg>EDINE</div>
+  <h1>Live demo</h1>
+  <p>Try every Envedine screen with a sample restaurant. Everything runs in your browser and is saved only on this device.</p>
+  <span class="note">Sample restaurant with sample orders</span> <a class="note" style="background:#fff;text-decoration:none" href="https://envedine.netlify.app">Go to the website →</a>
+</div></header>
+
+<main class="wrap">
+  <h2>Open a screen</h2>
+  <div class="grid">
+    <a class="card" href="admin.html"><b>Admin (owner)</b><span>Dashboard, POS, tables, bills, menu, halls, team, settings</span><div class="pin">PIN <code>1234</code></div><span class="go">Open →</span></a>
+    <a class="card" href="manager.html"><b>Manager</b><span>Manager dashboard: kitchen now, busy tables, top dishes, stock</span><div class="pin">PIN <code>5555</code></div><span class="go">Open →</span></a>
+    <a class="card" href="cashier.html"><b>Cashier</b><span>Cashier dashboard: money collected, unpaid bills, tables to bill</span><div class="pin">PIN <code>7777</code></div><span class="go">Open →</span></a>
+    <a class="card" href="kitchen.html"><b>Kitchen</b><span>New, cooking and ready orders with timers</span><div class="pin">PIN <code>1111</code></div><span class="go">Open →</span></a>
+    <a class="card" href="waiter.html"><b>Waiter</b><span>Take orders at the table, see calls</span><div class="pin">PIN <code>2222</code></div><span class="go">Open →</span></a>
+    <a class="card" href="menu.html"><b>Guest menu</b><span>What guests see after scanning the QR</span><div class="pin">No PIN</div><span class="go">Open →</span></a>
+  </div>
+
+  <h2>What you can try</h2>
+  <div class="list"><ol>
+    <li><b>Manager and Cashier panels:</b> each has its own dashboard and only opens with its own PIN (try the owner PIN on the Manager screen).</li>
+    <li><b>Table frees itself:</b> in Admin → Tables, open a table, make the bill and mark it paid. The table turns <b>Free</b>.</li>
+    <li><b>Delete bill:</b> only the owner sees it, and it asks twice. Manager and cashier don't get the button.</li>
+    <li><b>Cutlery and plates:</b> on the guest menu, tap the help button and choose 🍴. It shows on Admin, Waiter and Kitchen.</li>
+    <li><b>Halls (Pro):</b> Admin → QR codes → Halls. Add AC Hall, Rooftop, Family; the Tables screen, QR codes and waiter screen group by hall.</li>
+    <li><b>Dish editor:</b> Admin → Menu → add dish. No cooking time, and a category box with an arrow and popular suggestions.</li>
+    <li><b>Full screen</b> button on every panel, and plain colours with no background pictures.</li>
+    <li><b>Bill loading screen:</b> shows only when a page is slow, so in this fast demo you'll rarely see it.</li>
+  </ol></div>
+</main>
+<footer class="wrap">Demo only: sign up and real restaurant data need the live website.</footer>
+
+</body>
+</html>
