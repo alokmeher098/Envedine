@@ -637,7 +637,7 @@
     modal('<div class="bar"><h2>Bill no. ' + b.number + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;justify-content:center;align-items:center">' +
       (b.status === 'unpaid' ? '<span class="muted" style="font-size:13px">Paid by:</span><button class="btn ok" data-pay="UPI" data-b="' + b.id + '">UPI</button><button class="btn ok" data-pay="Cash" data-b="' + b.id + '">Cash</button><button class="btn ok" data-pay="Card" data-b="' + b.id + '">Card</button>' : '') +
-      '<button class="btn line" data-print="' + b.id + '">🖨 Print</button><button class="btn line" data-close="1">Close</button>' + (b.status === 'unpaid' && DB.can('manage') ? '<button class="btn line danger" data-cancel="' + b.id + '">🗑 Delete bill</button>' : '') + '</div>' +
+      '<button class="btn line" data-print="' + b.id + '">🖨 Print</button><button class="btn line" data-close="1">Close</button>' + (b.status === 'unpaid' && DB.who() === 'owner' ? '<button class="btn line danger" data-cancel="' + b.id + '">🗑 Delete bill</button>' : '') + '</div>' +
       (b.status === 'unpaid' ? '<div class="splitq"><label for="shn"><b>Split equally</b> between</label><select class="field" id="shn" style="width:90px">' + [2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (n) { return '<option>' + n + '</option>'; }).join('') + '</select><span>people</span>' +
         '<button class="btn sm line" data-shares="1" data-b="' + b.id + '">Show shares</button><button class="btn sm line" data-shares="1" data-pr="1" data-b="' + b.id + '">🖨 Print shares</button></div><div id="shares"></div>' : '') +
       UI.receipt(b, S));

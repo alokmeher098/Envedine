@@ -949,9 +949,10 @@ exception when invalid_text_representation or numeric_value_out_of_range then
   return jsonb_build_object('error', 'Please check the quantities.');
 end $$;
 
+-- Only the owner can delete a bill, so staff cannot hide a sale.
 create or replace function {{S}}.qm_cancel_bill(p_pin text, p_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare err text := {{S}}.qm_pin_error('manage', p_pin); b {{S}}.qm_bills;
+declare err text := {{S}}.qm_pin_error('owner', p_pin); b {{S}}.qm_bills;
 begin
   if err is not null then return jsonb_build_object('error', err); end if;
   update {{S}}.qm_bills set status = 'cancelled' where id = p_id and status = 'unpaid' returning * into b;
