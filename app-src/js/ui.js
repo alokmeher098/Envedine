@@ -214,5 +214,23 @@
     '.kot td{font-size:16px;font-weight:700;padding:4px 0;vertical-align:top}' +
     '.kot td:first-child,.kot th:first-child{width:44px}' +
     '.kot .k-note{font-weight:700;border:1px solid #000;padding:4px 6px;margin:4px 0}';
+  // Full screen button for every staff panel. Hidden where the browser cannot do it (iPhone Safari).
+  function fsOn() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function fsLabel() { return fsOn() ? '✕ Exit full screen' : '⛶ Full screen'; }
+  UI.fsBtn = function (cls) {
+    var ok = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+    return ok ? '<button type="button" class="' + (cls || '') + '" data-fs="1">' + fsLabel() + '</button>' : '';
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-fs]'); if (!b) return;
+    var d = document.documentElement;
+    try {
+      if (!fsOn()) (d.requestFullscreen || d.webkitRequestFullscreen).call(d);
+      else (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } catch (er) {}
+  });
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
+    document.addEventListener(ev, function () { [].forEach.call(document.querySelectorAll('[data-fs]'), function (b) { b.textContent = fsLabel(); }); });
+  });
   window.UI = UI;
 })();

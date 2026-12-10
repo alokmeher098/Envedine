@@ -25,6 +25,7 @@
   header h1 { margin: 0; font-size: 17px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header h1 small { opacity: .7; font-weight: 500; font-size: 13px; margin-left: 4px; }
   header button { color: #fff; opacity: .85; font-weight: 700; font-size: 14px; }
+  header .fsb { margin-left: auto; margin-right: 14px; }
   .tabs { display: flex; background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 48px; z-index: 5; }
   .tabs button { flex: 1; padding: 12px 6px; font-weight: 800; color: var(--muted); border-bottom: 3px solid transparent; }
   .tabs button.on { color: var(--ink); border-bottom-color: var(--brand); }
@@ -110,7 +111,7 @@
   }
   function build() {
     S = DB.settings(); UI.brand(S); document.title = 'Waiter · ' + S.name;
-    app.innerHTML = '<header><h1>' + esc(S.name) + '<small>Waiter</small></h1><button id="out">Lock</button></header><div class="tabs" id="tabs"></div><main id="main"></main><div id="bar"></div>';
+    app.innerHTML = '<header><h1>' + esc(S.name) + '<small>Waiter</small></h1>' + UI.fsBtn('fsb') + '<button id="out">Lock</button></header><div class="tabs" id="tabs"></div><main id="main"></main><div id="bar"></div>';
     app.onclick = onClick;
     app.oninput = function (e) { if (e.target.id === 'q') { q = e.target.value.trim().toLowerCase(); drawItems(); } };
     DB.onChange(refresh);
