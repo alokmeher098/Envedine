@@ -3,7 +3,7 @@
 (function () {
   // Loading screen: a POS bill. The bill is made on the POS screen, sent to the printer, printed, torn off and pushed onto
   // the bill spike, in a short loop that repeats only while the page is loading. It goes away as soon as the page is
-  // ready, and does not show at all when the page opens in under 0.2 seconds.
+  // ready, and does not show at all when the page opens in under half a second.
   // Any element with data-loading="text" inside #app turns it on; when #app shows real content it finishes.
   window.EDLoader = (function () {
     var el = null, raf = 0, T = 0, last = 0, showT = 0, CYCLE = 2.1, SCENES = [[0, 0.75], [0.75, 1.45], [1.45, 2.1]];
@@ -70,7 +70,7 @@
     function start(text) {
       start.text = text;
       if (el) { el.querySelector('p').textContent = text || 'Loading…'; return; }
-      if (!showT) showT = setTimeout(show, 200);
+      if (!showT) showT = setTimeout(show, 500);
     }
     function show() {
       showT = 0; var text = start.text; css();
