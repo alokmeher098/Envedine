@@ -100,7 +100,7 @@
     var css = page === 'kitchen'
       ? 'body{background:#141814}header{background:#17241b}'
       : ':root{--bg:' + T.bg + ';--card:' + T.card + ';--line:' + T.line + ';--accent:' + T.accent + '}' +
-        (plan === 'pro' ? 'html,body{min-height:100%}body{background:radial-gradient(ellipse at top,#fbf8ef,' + T.bg + ') fixed}' : 'body{background:' + T.bg + '}') +
+        (plan === 'pro' ? 'html,body{min-height:100%}html{background:' + T.bg + '}body{background:radial-gradient(ellipse at top,#fbf8ef,' + T.bg + ') fixed}' : 'body{background:' + T.bg + '}') +
         'header{background:' + T.hd + ' !important;color:#fff}' +
         'nav{background:' + T.nav + ';backdrop-filter:blur(8px)}' +
         'nav button.on{border-bottom-color:' + T.accent + '}' +
@@ -156,7 +156,28 @@
   };
   // "TA-5" is takeaway token 5; anything else is a table name.
   UI.isTakeaway = function (t) { return /^TA-/.test(String(t || '')); };
-  UI.tableLabel = function (t) { t = String(t || ''); return UI.isTakeaway(t) ? 'Takeaway #' + t.slice(3) : 'Table ' + t; };
+  // Halls (Pro plan): AC, Rooftop, Family… Table "AC-3" is table 3 of the hall with code AC.
+  UI.halls = function (s) {
+    var pro = !(window.DB && DB.live) || (window.QM_CONFIG && QM_CONFIG.plan === 'pro');
+    return pro && s && s.halls && s.halls.length ? s.halls : [];
+  };
+  UI.hallOf = function (t) {
+    var m = /^([A-Z]{1,5})-(\d+)$/.exec(String(t || '')); if (!m || m[1] === 'TA') return null;
+    var s = null; try { s = UI._s || (UI._s = DB.settings()); } catch (e) {}
+    var h = (s && s.halls || []).filter(function (x) { return x.code === m[1]; })[0];
+    return { name: h ? h.name : m[1], code: m[1], n: m[2] };
+  };
+  // Every table id, hall by hall: [{ hall: {name, code} | null, tables: ['AC-1', …] }]
+  UI.tableGroups = function (s) {
+    var hs = UI.halls(s);
+    if (!hs.length) { var t = []; for (var i = 1; i <= (s.tables || 12); i++) t.push(String(i)); return [{ hall: null, tables: t }]; }
+    return hs.map(function (h) { var t = []; for (var i = 1; i <= h.tables; i++) t.push(h.code + '-' + i); return { hall: h, tables: t }; });
+  };
+  UI.allTables = function (s) { return [].concat.apply([], UI.tableGroups(s).map(function (g) { return g.tables; })); };
+  UI.tableLabel = function (t) {
+    t = String(t || ''); if (UI.isTakeaway(t)) return 'Takeaway #' + t.slice(3);
+    var h = UI.hallOf(t); return h ? h.name + ' · Table ' + h.n : 'Table ' + t;
+  };
   // KOT (Kitchen Order Ticket) for an 80 mm thermal printer. Several orders print one after another.
   UI.kot = function (o, s) {
     var e = UI.esc, n = o.items.reduce(function (a, l) { return a + l.qty; }, 0);

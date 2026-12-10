@@ -230,7 +230,7 @@
     app.innerHTML = '<header class="hero"><div class="wrap"><div class="row">' +
       (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') +
       '<div class="grow"><h1>' + esc(S.name) + '</h1><p>' + esc(S.tagline) + '</p></div>' +
-      (TABLE ? '<span class="chip-table">Table ' + esc(TABLE) + '</span>' : '') + '</div>' +
+      (TABLE ? '<span class="chip-table">' + esc(UI.tableLabel(TABLE)) + '</span>' : '') + '</div>' +
       (active.length ? '<div class="pills"><button class="pill" data-go="' + active[0].id + '"><span class="dot"></span>Track order #' + active[0].n + ' →</button>' +
         (active.length > 1 ? '<span class="pill ghost">' + active.length + ' orders</span>' : '') + '</div>' : '') +
       '</div></header>' +
@@ -354,7 +354,7 @@
         var b = e.target.closest('[data-call]'); if (!b) return;
         var type = b.dataset.call; closeSheet();
         DB.call(TABLE, type).then(function () {
-          UI.toast(type === 'bill' ? '🧾 Your bill is being prepared' : type === 'cutlery' ? '🍴 Cutlery and plates are on the way to Table ' + TABLE : '🙋 A waiter is on the way to Table ' + TABLE);
+          UI.toast(type === 'bill' ? '🧾 Your bill is being prepared' : type === 'cutlery' ? '🍴 Cutlery and plates are on the way to ' + UI.tableLabel(TABLE) : '🙋 A waiter is on the way to ' + UI.tableLabel(TABLE));
         }, function (er) { UI.toast(er.userMessage || 'Could not send. Please try again.'); });
       };
     });
@@ -435,7 +435,7 @@
     var o = current, st = STEP[o.status] || 0, bill = DB.billForOrder(o.id);
     var steps = [['🧾', 'Placed', o.created_at], ['👨‍🍳', 'Cooking', o.accepted_at], ['✅', 'Ready', o.ready_at], ['🍽️', 'Served', o.served_at]];
     var others = mine().filter(function (m) { return m.id !== o.id; });
-    var html = '<div class="wrap track"><div class="top"><a href="#" class="back">← Menu</a><span class="tag">' + esc(S.name) + ' · Table ' + esc(o.table) + '</span></div>' +
+    var html = '<div class="wrap track"><div class="top"><a href="#" class="back">← Menu</a><span class="tag">' + esc(S.name) + ' · ' + esc(UI.tableLabel(o.table)) + '</span></div>' +
       '<div class="ordno">Order<b>#' + o.number + '</b></div>';
     if (o.status === 'rejected') html += '<div class="notice bad">Sorry, this order was not accepted. Please ask a waiter.</div>';
     else html += '<div class="ring" id="ring"><svg viewBox="0 0 200 200"><circle class="bgc" cx="100" cy="100" r="88" fill="none" stroke-width="12"/><circle class="fg" id="arc" cx="100" cy="100" r="88" fill="none" stroke-width="12" stroke-dasharray="553" stroke-dashoffset="553"/></svg><div class="mid" id="mid"></div></div>' +
@@ -446,7 +446,7 @@
       }).join('') + '</div>';
     if (bill && bill.status !== 'cancelled') {
       var link = UI.upiLink(S, bill.total, 'Bill ' + bill.number);
-      html += '<div class="card billcard"><h3>Your bill · Table ' + esc(bill.table) + '</h3><div class="amt">' + money(bill.total) + '</div>' +
+      html += '<div class="card billcard"><h3>Your bill · ' + esc(UI.tableLabel(bill.table)) + '</h3><div class="amt">' + money(bill.total) + '</div>' +
         '<div style="color:var(--muted);font-size:13px">Bill no. ' + bill.number + ' · includes GST</div>' +
         (bill.status === 'paid' ? '<div class="paid">✓ Paid by ' + esc(bill.method) + '. Thank you!</div>' :
           (link ? '<a class="paybtn" href="' + esc(link) + '">Pay ' + money(bill.total) + ' with UPI app</a><div class="upi">' + UI.qrSvg(link) + '<div style="font-size:13px;color:var(--muted)">Or scan this code from another phone.<br><b style="color:var(--ink)">' + esc(S.upiId) + '</b><br>You can also pay by cash or card at the counter.</div></div>' : '<p>Please pay at the counter.</p>')) + '</div>';
@@ -506,7 +506,7 @@
       } else { mid.innerHTML = '<div class="emoji">🔥</div><div class="small">Almost there</div>'; h = 'Final touches…'; s = 'Taking a little longer than planned. Thanks for waiting!'; }
     } else if (o.status === 'ready') {
       ring.classList.add('done'); arc.style.strokeDashoffset = '0';
-      mid.innerHTML = '<div class="emoji">✅</div><div class="small">Ready</div>'; h = 'Your food is ready!'; s = 'It is on its way to Table ' + o.table + '.';
+      mid.innerHTML = '<div class="emoji">✅</div><div class="small">Ready</div>'; h = 'Your food is ready!'; s = 'It is on its way to ' + UI.tableLabel(o.table) + '.';
     } else if (o.status === 'served') {
       ring.classList.add('done'); arc.style.strokeDashoffset = '0';
       mid.innerHTML = '<div class="emoji">😋</div><div class="small">Served</div>'; h = 'Enjoy your meal!'; s = 'Want anything else? Order more below.';

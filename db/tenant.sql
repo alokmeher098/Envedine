@@ -117,6 +117,8 @@ create table if not exists {{S}}.qm_pin_fails (at timestamptz not null default n
 -- columns added in later versions (safe to run again)
 alter table {{S}}.qm_settings add column if not exists manager_pin_hash text not null default '';
 alter table {{S}}.qm_settings add column if not exists cashier_pin_hash text not null default '';
+-- Pro plan: halls (AC, Rooftop, Family…). Each hall numbers its own tables: table AC-3 is table 3 of the AC hall.
+alter table {{S}}.qm_settings add column if not exists halls jsonb not null default '[]'::jsonb;
 alter table {{S}}.qm_items add column if not exists recipe jsonb not null default '[]'::jsonb;
 -- orders that existed before stock tracking count as already taken from stock
 alter table {{S}}.qm_orders add column if not exists stock_done boolean not null default true;
@@ -622,6 +624,19 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare err text := {{S}}.qm_pin_error('admin', p_pin); d jsonb := coalesce(p_data, '{}'::jsonb);
 begin
   if err is not null then return jsonb_build_object('error', err); end if;
+  if d ? 'halls' then
+    if jsonb_typeof(d->'halls') <> 'array' or jsonb_array_length(d->'halls') > 20 then return jsonb_build_object('error', 'Up to 20 halls.'); end if;
+    if jsonb_array_length(d->'halls') > 0 and current_setting('envedine.plan', true) is distinct from 'pro' then
+      return jsonb_build_object('error', 'Halls are part of the Pro plan.'); end if;
+    if exists (select 1 from jsonb_array_elements(d->'halls') x
+               where char_length(btrim(coalesce(x->>'name', ''))) not between 1 and 30 or coalesce(x->>'code', '') !~ '^[A-Z]{1,5}$' or x->>'code' = 'TA'
+                  or coalesce(x->>'tables', '') !~ '^\d{1,3}$' or (x->>'tables')::int not between 1 and 100) then
+      return jsonb_build_object('error', 'Every hall needs a name and 1 to 100 tables.'); end if;
+    if (select count(distinct x->>'code') from jsonb_array_elements(d->'halls') x) <> jsonb_array_length(d->'halls') then
+      return jsonb_build_object('error', 'Two halls have the same short code.'); end if;
+    d := jsonb_set(d, '{halls}', coalesce((select jsonb_agg(jsonb_build_object('name', btrim(x->>'name'), 'code', x->>'code', 'tables', (x->>'tables')::int))
+                                           from jsonb_array_elements(d->'halls') x), '[]'::jsonb));
+  end if;
   if coalesce(d->>'waiterPin', '') not in ('', 'off') and d->>'waiterPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
   if coalesce(d->>'kitchenPin', '') not in ('', 'off') and d->>'kitchenPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
   if d ? 'adminPin' and coalesce(d->>'adminPin', '') <> '' and d->>'adminPin' !~ '^\d{4,8}$' then return jsonb_build_object('error', 'PINs must be 4 to 8 digits.'); end if;
@@ -652,6 +667,7 @@ begin
     table_service = case when d ? 'tableService' then coalesce((d->>'tableService')::boolean, table_service) else table_service end,
     confirm_orders = case when d ? 'confirmOrders' then coalesce((d->>'confirmOrders')::boolean, confirm_orders) else confirm_orders end,
     tables = case when nullif(d->>'tables', '') is null then tables else greatest(1, least(200, (d->>'tables')::int)) end,
+    halls = case when d ? 'halls' then d->'halls' else halls end,
     kitchen_pin_hash = case coalesce(d->>'kitchenPin', '') when '' then kitchen_pin_hash when 'off' then '' else {{X}}.crypt(d->>'kitchenPin', {{X}}.gen_salt('bf')) end,
     waiter_pin_hash = case coalesce(d->>'waiterPin', '') when '' then waiter_pin_hash when 'off' then '' else {{X}}.crypt(d->>'waiterPin', {{X}}.gen_salt('bf')) end,
     admin_pin_hash = case when coalesce(d->>'adminPin', '') <> '' then {{X}}.crypt(d->>'adminPin', {{X}}.gen_salt('bf')) else admin_pin_hash end,

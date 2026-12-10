@@ -28,7 +28,7 @@
   function fail(msg) { var e = new Error(msg); e.userMessage = msg; throw e; }
   function dayKey(t) { var d = new Date(t == null ? Date.now() : t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function dayStart(t) { var d = new Date(t == null ? Date.now() : t); d.setHours(0, 0, 0, 0); return d.getTime(); }
-  function emit() { listeners.slice().forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } }); }
+  function emit() { if (window.UI) UI._s = null; listeners.slice().forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } }); }
   // 10-digit Indian mobile number, '' when empty, null when not valid.
   function phone10(p) { var d = String(p || '').replace(/\D/g, '').slice(-10); return !d ? '' : /^[6-9]\d{9}$/.test(d) ? d : null; }
   function promise(fn) { return new Promise(function (res) { res(fn()); }); }
@@ -265,7 +265,7 @@
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
-             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, confirmOrders: s.confirm_orders !== false, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
+             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, halls: s.halls || [], confirmOrders: s.confirm_orders !== false, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
              hasManager: !!s.has_manager, hasCashier: !!s.has_cashier, hasKitchen: !!s.has_kitchen, hasWaiter: !!s.has_waiter };
   }
   function upsert(list, rows) {
@@ -516,6 +516,7 @@
         if (f.loyaltyPct != null && f.loyaltyPct !== '') s.loyaltyPct = Math.max(0, Math.min(100, Number(f.loyaltyPct) || 0));
         if (f.loyaltyText != null) s.loyaltyText = String(f.loyaltyText).trim().slice(0, 60);
         if (f.tables != null && f.tables !== '') s.tables = Math.max(1, Math.min(200, f.tables | 0));
+        if (f.halls) s.halls = f.halls;
         var used = function (x) { return ddb().members.some(function (m) { return m.pin === String(x); }); };
         if ((f.adminPin && used(f.adminPin)) || (f.kitchenPin && f.kitchenPin !== 'off' && used(f.kitchenPin)) || (f.waiterPin && f.waiterPin !== 'off' && used(f.waiterPin))) fail('A team member already uses this PIN. Choose another.');
         var pins = [f.adminPin || s.adminPin, f.kitchenPin === 'off' ? '' : (f.kitchenPin || s.kitchenPin), f.waiterPin === 'off' ? '' : (f.waiterPin || s.waiterPin)].filter(Boolean).map(String);

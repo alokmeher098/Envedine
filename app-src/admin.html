@@ -50,6 +50,7 @@
   .pend ul { margin: 6px 0 10px; padding-left: 18px; font-size: 14px; }
   .pend .acts { display: flex; gap: 8px; }
   .call { display: flex; align-items: center; gap: 10px; background: var(--call-soft); color: var(--call); padding: 8px 8px 8px 12px; border-radius: 12px; font-weight: 700; }
+  .hall-h { margin: 22px 0 10px; font-size: 16px; } .hall-h .muted { font-size: 13px; font-weight: 500; }
   .tables { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px 10px; }
   /* Each table is drawn from above: a table top with chairs around it. Colour shows its state. */
   .tbl { --c: #d9d2c8; --top: #fbf8f4; --ink: var(--muted); background: transparent; border: 0; padding: 6px 4px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; border-radius: 14px; cursor: pointer; font: inherit; color: inherit; }
@@ -125,6 +126,8 @@
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #fff; }
   .seg button { padding: 8px 12px; font-weight: 700; font-size: 14px; }
   .seg button.on { background: var(--ink); color: #fff; }
+  .hall-row { display: grid; grid-template-columns: minmax(0,1fr) 90px auto; gap: 8px; align-items: center; margin-top: 8px; }
+  .pro-tag { background: #b8913a; color: #fff; font-size: 11px; font-weight: 800; border-radius: 6px; padding: 2px 6px; }
   .qrs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
   .qr { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 16px; text-align: center; break-inside: avoid; }
   .qr img { max-height: 44px; max-width: 100px; }
@@ -337,7 +340,7 @@
     var pend = DB.orders(DB.now() - 18 * 36e5).filter(function (o) { return o.status === 'pending'; });
     var fresh = badges.seen ? pend.filter(function (o) { return !badges.seen[o.id]; }) : [];
     badges.seen = {}; pend.forEach(function (o) { badges.seen[o.id] = 1; });
-    if (fresh.length) { UI.beep(3, 740); UI.toast('🔔 New QR order · Table ' + fresh[0].table + ' · confirm it on Live tables'); }
+    if (fresh.length) { UI.beep(3, 740); UI.toast('🔔 New QR order · ' + UI.tableLabel(fresh[0].table) + ' · confirm it on Live tables'); }
     var calls = DB.calls().length + pend.length, unpaid = DB.bills(DB.dayStart() - 864e5).filter(function (b) { return b.status === 'unpaid'; }).length;
     [].forEach.call(document.querySelectorAll('nav button'), function (b) {
       var n = b.dataset.tab === 'live' ? calls : b.dataset.tab === 'bills' ? unpaid : 0;
@@ -385,7 +388,7 @@
     var tbls = [];
     if (pos.mode === 'ta') tbls = taOpen();
     else {
-      for (var t = 1; t <= (S.tables || 12); t++) tbls.push(String(t));
+      tbls = UI.allTables(S);
       DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (!o.bill_id && o.status !== 'rejected' && !UI.isTakeaway(o.table) && tbls.indexOf(o.table) < 0) tbls.push(o.table); });
     }
     if (pos.table && tbls.indexOf(pos.table) < 0) tbls.push(pos.table);
@@ -457,7 +460,7 @@
     if (!pos.table && !ta) { UI.toast('Choose the table first'); var s = document.getElementById('pos-t'); if (s) s.focus(); return; }
     var ls = Object.keys(pos.cart).map(posLine).filter(Boolean); if (!ls.length) return;
     btn.disabled = true;
-    var t = pos.table || (ta ? taNext() : ''), open = !ta && /^\d+$/.test(t) && S.tableService !== false && !DB.isOpen(t) ? DB.setTable(t, true) : Promise.resolve();
+    var t = pos.table || (ta ? taNext() : ''), open = !ta && t && !UI.isTakeaway(t) && S.tableService !== false && !DB.isOpen(t) ? DB.setTable(t, true) : Promise.resolve();
     open.then(function () {
       return DB.placeOrder(t, ls.map(function (l) { return { id: l.it.id, qty: l.qty, half: l.half }; }), pos.note, (ta && pos.name.trim()) || DB.whoName('admin') || '');
     }).then(function (o) {
@@ -488,19 +491,19 @@
     var calls = DB.calls(), icon = { waiter: '🙋 Waiter', water: '💧 Water', cutlery: '🍴 Cutlery', bill: '🧾 Bill' }, label = { free: 'Free', cooking: 'Cooking', eating: 'Eating', billed: 'Bill unpaid', seated: 'Open · guests seated', closed: 'Free' };
     var html = sampleNote() + '<div class="bar"><h2>Tables right now</h2><span class="muted" style="font-size:13px">' + (S.tableService !== false ? 'Tap a table to open it when guests sit down, see its orders, make the bill or close it' : 'Tap a table to see its orders and make the bill') + '</span></div>' +
       pendingHtml() +
-      (calls.length ? '<div class="calls">' + calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · Table ' + esc(c.table) + ' <span style="font-weight:500">' + UI.ago(c.created_at) + '</span><button class="btn sm line" data-call="' + c.id + '">Done</button></div>'; }).join('') + '</div>' : '');
-    var tables = [], n = S.tables;
-    for (var i = 1; i <= n; i++) tables.push(String(i));
-    var tas = [], add = function (t) { if (UI.isTakeaway(t)) { if (tas.indexOf(t) < 0) tas.push(t); } else if (tables.indexOf(t) < 0) tables.push(t); };
+      (calls.length ? '<div class="calls">' + calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · ' + esc(UI.tableLabel(c.table)) + ' <span style="font-weight:500">' + UI.ago(c.created_at) + '</span><button class="btn sm line" data-call="' + c.id + '">Done</button></div>'; }).join('') + '</div>' : '');
+    var groups = UI.tableGroups(S), tables = UI.allTables(S), other = [];
+    var tas = [], add = function (t) { if (UI.isTakeaway(t)) { if (tas.indexOf(t) < 0) tas.push(t); } else if (tables.indexOf(t) < 0 && other.indexOf(t) < 0) other.push(t); };
     DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (!o.bill_id && o.status !== 'rejected' && o.status !== 'pending') add(o.table); });
     DB.bills(DB.dayStart() - 864e5).forEach(function (b) { if (b.status === 'unpaid') add(b.table); });
-    html += '<div class="tables">' + tables.map(function (t) {
-      var s = tableState(t), calling = calls.some(function (c) { return c.table === t; });
-      return '<button class="tbl ' + s.st + (calling ? ' calling' : '') + '" data-table="' + esc(t) + '" aria-label="Table ' + esc(t) + ', ' + label[s.st] + '">' + tableSvg(t, s.amount ? money(s.amount) : '') +
+    if (other.length) groups = groups.concat([{ hall: groups[0].hall ? { name: 'Other tables' } : null, tables: other }]);
+    html += groups.map(function (g) { return (g.hall ? '<h3 class="hall-h">' + esc(g.hall.name) + ' <span class="muted">' + g.tables.length + (g.tables.length === 1 ? ' table' : ' tables') + '</span></h3>' : '') + '<div class="tables">' + g.tables.map(function (t) {
+      var s = tableState(t), calling = calls.some(function (c) { return c.table === t; }), h = UI.hallOf(t);
+      return '<button class="tbl ' + s.st + (calling ? ' calling' : '') + '" data-table="' + esc(t) + '" aria-label="' + esc(UI.tableLabel(t)) + ', ' + label[s.st] + '">' + tableSvg(h ? h.n : t, s.amount ? money(s.amount) : '') +
         '<span class="st">' + label[s.st] + '</span>' +
         (calling ? '<span style="color:var(--call);font-weight:800;font-size:13px">Needs attention</span>' : '') +
         (s.svc && s.open && s.st !== 'seated' ? '<span class="on">● Open</span>' : '') + '</button>';
-    }).join('') + '</div>' +
+    }).join('') + '</div>'; }).join('') +
       (tas.length ? '<h3 style="margin:22px 0 10px;font-size:16px">🥡 Takeaway</h3><div class="tas">' + tas.sort(function (a, b) { return a.slice(3) - b.slice(3); }).map(function (t) {
         var s = tableState(t);
         return '<button class="ta ' + s.st + '" data-table="' + esc(t) + '"><b>#' + esc(t.slice(3)) + '</b><span>' + label[s.st].replace('Free', 'Done') + '</span><span>' + money(s.amount) + '</span></button>';
@@ -524,7 +527,7 @@
     var sub = s.orders.reduce(function (a, o) { return a + o.subtotal; }, 0);
     var html = '<div class="bar"><h2>' + esc(UI.tableLabel(t)) + '</h2><button class="icon" data-close="1" aria-label="Close">×</button></div>';
     s.bills.forEach(function (b) { html += '<div class="ord" style="border-color:#f0d49a;background:var(--warn-soft)"><div class="h"><span>Bill no. ' + b.number + ' · unpaid</span><span>' + money(b.total) + '</span></div><div style="margin-top:8px"><button class="btn sm" data-openbill="' + b.id + '">Open bill</button></div></div>'; });
-    if (s.svc && /^\d+$/.test(t)) {
+    if (s.svc && !UI.isTakeaway(t)) {
       var ot = DB.openTables().find(function (x) { return x.table === String(t); });
       html += s.open
         ? '<div class="tsvc"><span><b>● Table open</b> <span class="muted" style="font-size:13px">since ' + UI.time(ot.opened_at) + (ot.opened_by ? ' · by ' + esc(ot.opened_by) : '') + '. Guests can order by QR.</span></span><button class="btn sm line" id="tclose" data-t="' + esc(t) + '">■ Close table</button></div>'
@@ -601,7 +604,7 @@
   function mergeModal(t) {
     var list = [], seen = {}; seen[t] = 1;
     var add = function (x) { if (!seen[x]) { seen[x] = 1; list.push(x); } };
-    for (var i = 1; i <= (S.tables || 12); i++) add(String(i));
+    UI.allTables(S).forEach(add);
     DB.orders(DB.dayStart() - 864e5).forEach(function (o) { if (!o.bill_id && o.status !== 'rejected' && o.status !== 'pending') add(o.table); });
     var unpaid = {}; DB.bills(DB.dayStart() - 864e5).forEach(function (b) { if (b.status === 'unpaid') unpaid[b.table] = 1; });
     var n = DB.unbilled(t).reduce(function (a, o) { return a + o.items.reduce(function (c, l) { return c + l.qty; }, 0); }, 0);
@@ -740,7 +743,7 @@
       '<div class="card stat"><b>' + fb.length + '</b><span>Reviews</span></div></div>' +
       '<div class="grid2" style="align-items:start"><div class="card"><b>Ratings</b>' + dist.map(function (d) { return '<div class="hbar" style="grid-template-columns:4em minmax(0,1fr) 3em"><span class="k">' + d[0] + ' ★</span><span class="track"><i style="width:' + d[1] / max * 100 + '%;background:#f2a516"></i></span><span class="v">' + d[1] + '</span></div>'; }).join('') + '</div>' +
       '<div class="card"><b>Latest reviews</b>' + (fb.length ? fb.slice(0, 50).map(function (f) {
-        return '<div class="fb"><div style="display:flex;justify-content:space-between;gap:8px"><span>Food ' + stars(f.food) + ' · Service ' + stars(f.service) + '</span><span class="muted" style="font-size:13px;white-space:nowrap">Table ' + esc(f.table) + ' · ' + UI.dateTime(f.created_at) + '</span></div>' +
+        return '<div class="fb"><div style="display:flex;justify-content:space-between;gap:8px"><span>Food ' + stars(f.food) + ' · Service ' + stars(f.service) + '</span><span class="muted" style="font-size:13px;white-space:nowrap">' + esc(UI.tableLabel(f.table)) + ' · ' + UI.dateTime(f.created_at) + '</span></div>' +
           (f.comment ? '<div style="margin-top:4px">“' + esc(f.comment) + '”</div>' : '<div class="muted" style="margin-top:4px;font-size:13px">No comment</div>') + '</div>';
       }).join('') : '<p class="muted">No feedback yet. Guests are asked for a rating after their food is served.</p>') + '</div></div>';
   }
@@ -825,7 +828,7 @@
     main().innerHTML = sampleNote() + '<div class="bar"><h2>Manager dashboard · ' + dayLabel(DB.dayKey()) + '</h2></div>' +
       '<div class="stats"><div class="card stat"><b>' + money(sum(paid, 'total')) + '</b><span>Sales today (' + paid.length + ' bills)</span></div>' +
       '<div class="card stat"><b>' + orders.length + '</b><span>Orders today</span></div>' +
-      '<div class="card stat"><b>' + busy.length + ' / ' + S.tables + '</b><span>Tables with guests</span></div>' +
+      '<div class="card stat"><b>' + busy.length + ' / ' + UI.allTables(S).length + '</b><span>Tables with guests</span></div>' +
       (STARTER ? '<div class="card stat"><b>' + money(sum(DB.bills(from - 864e5).filter(function (b) { return b.status === 'unpaid'; }), 'total')) + '</b><span>Unpaid now</span></div>' : '<div class="card stat"><b class="' + (low.length ? 'loss' : '') + '">' + low.length + '</b><span>Stock items running low</span></div>') + '</div>' +
       '<div class="grid2" style="align-items:start">' +
       '<div class="card"><b>Kitchen right now</b>' + row('Waiting to confirm', cnt('pending')) + row('New', cnt('placed')) + row('Cooking', cnt('preparing')) + row('Ready to serve', cnt('ready')) +
@@ -1169,18 +1172,53 @@
 
   // ---------------- QR codes ----------------
   function qrCards() {
-    var out = '';
-    for (var t = 1; t <= S.tables; t++) {
-      out += '<div class="qr">' + (S.logo ? '<img src="' + esc(S.logo) + '" alt="">' : '') + '<div class="rn">' + esc(S.name) + '</div><div class="tn">Table ' + t + '</div>' + UI.qrSvg(tableUrl(t)) +
-        '<div class="cap">Scan to see the menu and order</div><a href="' + esc(tableUrl(t)) + '" target="_blank">Open table ' + t + ' ↗</a></div>';
-    }
-    return out;
+    return UI.tableGroups(S).map(function (g) {
+      return (g.hall ? '<h3 class="hall-h">' + esc(g.hall.name) + '</h3>' : '') + '<div class="qrs">' + g.tables.map(function (t) {
+        var lb = UI.tableLabel(t);
+        return '<div class="qr">' + (S.logo ? '<img src="' + esc(S.logo) + '" alt="">' : '') + '<div class="rn">' + esc(S.name) + '</div><div class="tn">' + esc(lb) + '</div>' + UI.qrSvg(tableUrl(t)) +
+          '<div class="cap">Scan to see the menu and order</div><a href="' + esc(tableUrl(t)) + '" target="_blank">Open ' + esc(lb) + ' ↗</a></div>';
+      }).join('') + '</div>';
+    }).join('');
   }
   function rQr() {
     var local = /^(file:|https?:\/\/(localhost|127\.|10\.|192\.168\.))/.test(location.href);
-    main().innerHTML = '<div class="bar"><h2>Table QR codes</h2>' + (DB.can('admin') ? '<label class="l" for="ntables" style="margin:0">Tables</label><input class="field" id="ntables" type="number" min="1" max="200" value="' + S.tables + '" style="width:90px"><button class="btn line" id="savetables">Update</button>' : '') + '<button class="btn brand" id="printqr">🖨 Print all</button></div>' +
+    main().innerHTML = '<div class="bar"><h2>Table QR codes</h2>' + (DB.can('admin') && !UI.halls(S).length ? '<label class="l" for="ntables" style="margin:0">Tables</label><input class="field" id="ntables" type="number" min="1" max="200" value="' + S.tables + '" style="width:90px"><button class="btn line" id="savetables">Update</button>' : '') + '<button class="btn brand" id="printqr">🖨 Print all</button></div>' +
       (local ? '<div class="sample"><span>These codes point to <b>' + esc(baseUrl()) + '</b>. Guests\' phones can only open them once the menu is on a public web address.</span></div>' : '') +
-      '<div class="qrs">' + qrCards() + '</div>';
+      hallsCard() + qrCards();
+  }
+  // Pro plan: halls. Each hall gets a short code (AC, ROOF…) that goes into its QR codes, so keep it once printed.
+  var PRO = !DB.live || CFG.plan === 'pro';
+  function hallCode(name, used) {
+    var base = (String(name).toUpperCase().match(/[A-Z]+/) || ['H'])[0].slice(0, 4), c = base === 'TA' ? 'TAB' : base, i = 2;
+    while (used.indexOf(c) >= 0) c = base.slice(0, 3) + String.fromCharCode(64 + i++);
+    return c;
+  }
+  function hallsCard() {
+    if (!DB.can('admin')) return '';
+    if (!PRO) return '<div class="card" style="margin-bottom:14px"><b>Halls</b> <span class="pro-tag">Pro</span><p class="muted" style="margin:6px 0 0">Split your tables into halls like AC, Non AC, Rooftop and Family. Each hall gets its own table numbers and QR codes. Available on the Pro plan.</p></div>';
+    var hs = S.halls || [];
+    return '<div class="card" style="margin-bottom:14px"><b>Halls</b> <span class="muted" style="font-size:13px">AC, Non AC, Rooftop, Family… each hall numbers its tables from 1</span>' +
+      '<div id="halls">' + hs.map(hallRow).join('') + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button class="btn line" id="addhall">+ Add hall</button><button class="btn brand" id="savehalls">Save halls</button></div>' +
+      (hs.length ? '<p class="muted" style="font-size:12px;margin:8px 0 0">Changing the number of tables is fine. Removing a hall stops its printed QR codes from working.</p>' : '') + '</div>';
+  }
+  function hallRow(h) {
+    return '<div class="hall-row" data-code="' + esc(h.code || '') + '"><input class="field" placeholder="Hall name, e.g. AC Hall" maxlength="30" value="' + esc(h.name || '') + '" aria-label="Hall name">' +
+      '<input class="field" type="number" min="1" max="100" placeholder="Tables" value="' + (h.tables || '') + '" aria-label="Number of tables">' +
+      '<button class="btn sm line" data-delhall="1" aria-label="Remove hall">✕</button></div>';
+  }
+  function saveHalls() {
+    var used = [], out = [], bad = '', rows = document.querySelectorAll('.hall-row');
+    [].forEach.call(rows, function (r) { if (r.dataset.code) used.push(r.dataset.code); });
+    [].forEach.call(rows, function (r) {
+      var f = r.querySelectorAll('input'), name = f[0].value.trim(), n = parseInt(f[1].value, 10);
+      if (!name && !f[1].value) return;
+      if (!name || !(n >= 1 && n <= 100)) bad = 'Every hall needs a name and 1 to 100 tables.';
+      var code = r.dataset.code || hallCode(name, used); used.push(code);
+      out.push({ name: name, code: code, tables: n });
+    });
+    if (bad) return UI.toast(bad);
+    DB.saveSettings({ halls: out }).then(function (s2) { S = s2; UI._s = null; rQr(); UI.toast(out.length ? 'Halls saved' : 'Halls removed'); }, fail);
   }
 
   // Category box with an arrow: your own categories first, then popular ones. Typing filters the list.
@@ -1319,6 +1357,9 @@
     }
     if (d.up || d.down) { b.disabled = true; return DB.moveItem(d.up || d.down, d.up ? -1 : 1).then(rMenu, fail); }
     if (b.id === 'printqr') return printHtml('<div class="qrs">' + qrCards() + '</div>');
+    if (b.id === 'addhall') { var hw = document.getElementById('halls'); hw.insertAdjacentHTML('beforeend', hallRow({})); hw.lastChild.querySelector('input').focus(); return; }
+    if (d.delhall) { b.closest('.hall-row').remove(); return; }
+    if (b.id === 'savehalls') return saveHalls();
     if (b.id === 'savetables') return DB.saveSettings({ tables: document.getElementById('ntables').value }).then(function (s2) { S = s2; rQr(); UI.toast('Tables updated'); }, fail);
     if (b.id === 'clearSample') return DB.clearSample().then(function () { repKey = ''; show(tab); UI.toast('Sample data removed'); });
     if (b.id === 'reset') {
@@ -1340,7 +1381,7 @@
       var all = [];
       DB.unbilled(d.t).forEach(function (o) { o.items.forEach(function (l, i) { all.push({ o: o.id, i: i, q: l.qty }); }); });
       b.disabled = true;
-      var opn = /^\d+$/.test(into) && S.tableService !== false && !DB.isOpen(into) ? DB.setTable(into, true) : Promise.resolve();
+      var opn = !UI.isTakeaway(into) && S.tableService !== false && !DB.isOpen(into) ? DB.setTable(into, true) : Promise.resolve();
       return opn.then(function () { return DB.splitTable(d.t, into, all); }).then(function () {
         UI.toast(UI.tableLabel(d.t) + ' moved to ' + UI.tableLabel(into) + ' · one bill');
         if (tab === 'live') show('live', true); tableModal(into);
@@ -1355,11 +1396,11 @@
         function (er) { b.disabled = false; document.getElementById('sperr').textContent = er.userMessage || 'Could not split'; });
     }
     if (d.shares) return shareSlips(d.b, +document.getElementById('shn').value, !!d.pr);
-    if (b.id === 'topen') return DB.setTable(d.t, true).then(function () { closeModal(); delete layer.dataset.table; show('live', true); UI.toast('Table ' + d.t + ' is open. Guests can order now.'); }, fail);
+    if (b.id === 'topen') return DB.setTable(d.t, true).then(function () { closeModal(); delete layer.dataset.table; show('live', true); UI.toast(UI.tableLabel(d.t) + ' is open. Guests can order now.'); }, fail);
     if (b.id === 'tclose') {
       var ts = tableState(d.t);
-      if ((ts.orders.length || ts.bills.length) && !confirm('Table ' + d.t + ' still has ' + (ts.bills.length ? 'an unpaid bill' : 'orders that are not billed') + '. Close it anyway?')) return;
-      return DB.setTable(d.t, false).then(function () { closeModal(); delete layer.dataset.table; show('live', true); UI.toast('Table ' + d.t + ' closed'); }, fail);
+      if ((ts.orders.length || ts.bills.length) && !confirm(UI.tableLabel(d.t) + ' still has ' + (ts.bills.length ? 'an unpaid bill' : 'orders that are not billed') + '. Close it anyway?')) return;
+      return DB.setTable(d.t, false).then(function () { closeModal(); delete layer.dataset.table; show('live', true); UI.toast(UI.tableLabel(d.t) + ' closed'); }, fail);
     }
     if (d.kind) return moveStock(DB.stock().find(function (k) { return k.id === d.k; }), d.kind);
     if (b.id === 'mkbill' || b.id === 'mkbill2') {

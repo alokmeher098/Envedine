@@ -188,7 +188,7 @@
     var focusId = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.custom : null, focusVal = focusId ? document.activeElement.value : '';
     calls = calls || DB.calls();
     var icon = { waiter: '🙋 Waiter', water: '💧 Water', cutlery: '🍴 Cutlery', bill: '🧾 Bill' };
-    document.getElementById('calls').innerHTML = calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · Table ' + esc(c.table) + ' <span style="opacity:.7;font-weight:500">' + UI.ago(c.created_at) + '</span><button data-call="' + c.id + '">Done</button></div>'; }).join('');
+    document.getElementById('calls').innerHTML = calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · ' + esc(UI.tableLabel(c.table)) + ' <span style="opacity:.7;font-weight:500">' + UI.ago(c.created_at) + '</span><button data-call="' + c.id + '">Done</button></div>'; }).join('');
     document.getElementById('tabs').innerHTML = cols.map(function (c) { return '<button data-tab="' + c[0] + '" class="' + (tab === c[0] ? 'on' : '') + '">' + c[1] + ' (' + c[2].length + ')</button>'; }).join('');
     document.getElementById('board').innerHTML = cols.map(function (c) {
       return '<div class="col ' + c[0] + (tab === c[0] ? ' show' : '') + '"><h2>' + c[1].toUpperCase() + ' <span class="n">' + c[2].length + '</span></h2>' +
@@ -197,7 +197,7 @@
     f('placed', 'created_at').forEach(function (o) { marks(o.id); });
     if (focusId) { var el = document.querySelector('[data-custom="' + focusId + '"]'); if (el) { el.value = focusVal; el.focus(); } }
     document.getElementById('served').innerHTML = '<details><summary>Served today (' + sv.length + ')</summary>' + sv.slice(0, 40).map(function (o) {
-      return '<div class="row"><span>#' + o.number + ' · Table ' + esc(o.table) + ' · ' + o.items.reduce(function (s, l) { return s + l.qty; }, 0) + ' items</span><span>' + UI.time(o.served_at) + ' <button class="sm" style="padding:4px 10px" data-act="undo" data-id="' + o.id + '" aria-label="Undo served">↩</button></span></div>';
+      return '<div class="row"><span>#' + o.number + ' · ' + esc(UI.tableLabel(o.table)) + ' · ' + o.items.reduce(function (s, l) { return s + l.qty; }, 0) + ' items</span><span>' + UI.time(o.served_at) + ' <button class="sm" style="padding:4px 10px" data-act="undo" data-id="' + o.id + '" aria-label="Undo served">↩</button></span></div>';
     }).join('') + '</details>';
     tick();
   }

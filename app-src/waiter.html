@@ -34,6 +34,7 @@
   .lbl { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 6px 0 8px; }
   .tbls { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
   .tbls button { padding: 10px 0; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-weight: 800; font-size: 16px; }
+  .tbls .hall-l { grid-column: 1 / -1; font-weight: 800; font-size: 13px; color: var(--muted, #6b6b6b); margin-top: 4px; }
   .tbls button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .tbls button.busy:not(.on) { border-color: #e9b9b2; background: #fdf1ef; }
   .search { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; margin: 14px 0 8px; }
@@ -130,9 +131,9 @@
     seenCalls = {}; L.calls.forEach(function (c) { seenCalls[c.id] = 1; });
     var np = L.pending.filter(function (o) { return seenP && !seenP[o.id]; });
     seenP = {}; L.pending.forEach(function (o) { seenP[o.id] = 1; });
-    if (np.length) { UI.beep(3, 740); UI.toast('🔔 New QR order · Table ' + np[0].table + ' · please confirm'); }
-    else if (nr.length) { UI.beep(2, 880); UI.toast('🍽️ Food ready · Table ' + nr[0].table); }
-    else if (nc.length) { UI.beep(2, 600); UI.toast('🙋 Table ' + nc[0].table + ' is calling'); }
+    if (np.length) { UI.beep(3, 740); UI.toast('🔔 New QR order · ' + UI.tableLabel(np[0].table) + ' · please confirm'); }
+    else if (nr.length) { UI.beep(2, 880); UI.toast('🍽️ Food ready · ' + UI.tableLabel(nr[0].table)); }
+    else if (nc.length) { UI.beep(2, 600); UI.toast('🙋 ' + UI.tableLabel(nc[0].table) + ' is calling'); }
     document.getElementById('tabs').innerHTML = [['order', 'New order', 0], ['confirm', 'Confirm', L.pending.length], ['ready', 'Ready', L.ready.length], ['calls', 'Calls', L.calls.length]].map(function (t) {
       return '<button data-tab="' + t[0] + '" class="' + (tab === t[0] ? 'on' : '') + '">' + t[1] + (t[2] ? '<span class="n">' + t[2] + '</span>' : '') + '</button>';
     }).join('');
@@ -152,9 +153,8 @@
   }
   function drawTables() {
     var busy = {}; DB.orders(DB.now() - 18 * 36e5).forEach(function (o) { if (!o.bill_id && o.status !== 'rejected') busy[o.table] = 1; });
-    var h = '';
-    for (var t = 1; t <= S.tables; t++) h += '<button data-table="' + t + '" class="' + (table === String(t) ? 'on ' : '') + (busy[t] ? 'busy' : '') + '">' + t + '</button>';
-    document.getElementById('tbls').innerHTML = h;
+    var gs = UI.tableGroups(S), btn = function (t) { var hl = UI.hallOf(t); return '<button data-table="' + esc(t) + '" class="' + (table === t ? 'on ' : '') + (busy[t] ? 'busy' : '') + '">' + esc(hl ? hl.n : t) + '</button>'; };
+    document.getElementById('tbls').innerHTML = gs.map(function (g) { return (g.hall ? '<div class="hall-l">' + esc(g.hall.name) + '</div>' : '') + g.tables.map(btn).join(''); }).join('');
   }
   function drawItems() {
     var list = DB.menu().filter(function (i) { return (!cat || i.category === cat) && (!q || i.name.toLowerCase().indexOf(q) >= 0); });
@@ -181,13 +181,13 @@
   function drawBar() {
     var bar = document.getElementById('bar'); if (!bar) return;
     var ls = cartLines(), n = ls.reduce(function (s, l) { return s + l.qty; }, 0), tot = ls.reduce(function (s, l) { return s + l.qty * l.price; }, 0);
-    bar.innerHTML = tab === 'order' && n ? '<div class="bar"><div class="in"><div class="sum">' + (table ? 'Table ' + esc(table) : '<span style="color:#a5281b;font-weight:800">Choose a table</span>') + '<b>' + n + ' item' + (n > 1 ? 's' : '') + ' · ' + money(tot) + '</b></div>' +
+    bar.innerHTML = tab === 'order' && n ? '<div class="bar"><div class="in"><div class="sum">' + (table ? esc(UI.tableLabel(table)) : '<span style="color:#a5281b;font-weight:800">Choose a table</span>') + '<b>' + n + ' item' + (n > 1 ? 's' : '') + ' · ' + money(tot) + '</b></div>' +
       '<button class="btn" id="review">Review →</button></div></div>' : '';
   }
   function review() {
     var ls = cartLines();
     if (!table) { UI.toast('Choose the table first'); window.scrollTo(0, 0); return; }
-    layer.innerHTML = '<div class="scrim" data-close="1"></div><div class="sheet"><div class="in"><h2>Table ' + esc(table) + '</h2>' +
+    layer.innerHTML = '<div class="scrim" data-close="1"></div><div class="sheet"><div class="in"><h2>' + esc(UI.tableLabel(table)) + '</h2>' +
       ls.map(function (l) { return '<div class="line"><span class="nm"><span class="mark ' + (l.it.veg ? 'veg' : 'non') + '"></span>' + esc(l.name) + '</span><div class="qty"><button data-dec="' + l.key + '" aria-label="Less">−</button><span>' + l.qty + '</span><button data-inc="' + l.key + '" aria-label="More">+</button></div><b style="min-width:64px;text-align:right">' + money(l.qty * l.price) + '</b></div>'; }).join('') +
       '<textarea id="note" rows="2" maxlength="300" placeholder="Note for the kitchen (less spicy, no onion…)">' + esc(review.note || '') + '</textarea>' +
       '<div style="display:flex;gap:10px;margin-top:12px"><button class="btn line" data-close="1">Back</button><button class="btn ok" id="send" style="flex:1">Send to kitchen · ' + money(ls.reduce(function (s, l) { return s + l.qty * l.price; }, 0)) + '</button></div></div></div>';
@@ -197,14 +197,14 @@
     btn.disabled = true; btn.textContent = 'Sending…';
     review.note = document.getElementById('note').value;
     DB.placeOrder(table, ls.map(function (l) { return { id: l.it.id, qty: l.qty, half: l.half }; }), review.note, 'Waiter').then(function (o) {
-      layer.innerHTML = ''; cart = {}; review.note = ''; UI.toast('✓ Sent to kitchen · Table ' + o.table + ' · Order #' + o.number); table = ''; q = ''; drawOrder(); drawBar(); window.scrollTo(0, 0);
+      layer.innerHTML = ''; cart = {}; review.note = ''; UI.toast('✓ Sent to kitchen · ' + UI.tableLabel(o.table) + ' · Order #' + o.number); table = ''; q = ''; drawOrder(); drawBar(); window.scrollTo(0, 0);
     }, function (er) { btn.disabled = false; btn.textContent = 'Send to kitchen'; UI.toast(er.userMessage || 'Could not send. Try again.'); });
   }
 
   // ---------------- ready & calls ----------------
   function drawReady(L) {
     var card = function (o, ready) {
-      return '<div class="card' + (ready ? ' ready' : '') + '"><div class="h"><span class="tb">Table ' + esc(o.table) + '</span><span class="muted" style="font-weight:600">#' + o.number + ' · ' +
+      return '<div class="card' + (ready ? ' ready' : '') + '"><div class="h"><span class="tb">' + esc(UI.tableLabel(o.table)) + '</span><span class="muted" style="font-weight:600">#' + o.number + ' · ' +
         (ready ? 'ready ' + UI.ago(o.ready_at) : o.status === 'placed' ? 'waiting for chef' : 'ready ~' + UI.time(o.eta)) + '</span></div>' +
         '<ul>' + o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' + (o.note ? '<div class="note">📝 ' + esc(o.note) + '</div>' : '') +
         (ready ? '<button class="btn ok" style="width:100%" data-served="' + o.id + '">🍽️ Served to table</button>' : '') + '</div>';
@@ -216,7 +216,7 @@
   function drawConfirm(L) {
     document.getElementById('main').innerHTML = '<p class="muted" style="margin:0 0 12px;font-size:14px">Check that guests are sitting at the table, then confirm. Only confirmed orders go to the kitchen.</p>' +
       (L.pending.length ? L.pending.map(function (o) {
-        return '<div class="card"><div class="h"><span class="tb">Table ' + esc(o.table) + '</span><span class="muted" style="font-weight:600">#' + o.number + ' · ' + UI.ago(o.created_at) + ' · ' + money(o.subtotal) + '</span></div>' +
+        return '<div class="card"><div class="h"><span class="tb">' + esc(UI.tableLabel(o.table)) + '</span><span class="muted" style="font-weight:600">#' + o.number + ' · ' + UI.ago(o.created_at) + ' · ' + money(o.subtotal) + '</span></div>' +
           '<ul>' + o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' + (o.note ? '<div class="note">📝 ' + esc(o.note) + '</div>' : '') +
           '<div style="display:flex;gap:10px"><button class="btn line danger" data-reject="' + o.id + '">✕ Reject</button><button class="btn ok" style="flex:1" data-confirm="' + o.id + '">✓ Confirm · send to kitchen</button></div></div>';
       }).join('') : '<div class="empty">No QR orders waiting. You will hear a beep when a guest orders.</div>');
@@ -224,7 +224,7 @@
   function drawCalls(L) {
     var icon = { waiter: '🙋 Needs waiter', water: '💧 Wants water', cutlery: '🍴 Wants cutlery and plates', bill: '🧾 Wants the bill' };
     document.getElementById('main').innerHTML = L.calls.length ? L.calls.map(function (c) {
-      return '<div class="call"><span>Table ' + esc(c.table) + ' · ' + icon[c.type] + ' <small style="font-weight:500;opacity:.8">' + UI.ago(c.created_at) + '</small></span><button class="btn line" data-call="' + c.id + '">Done</button></div>';
+      return '<div class="call"><span>' + esc(UI.tableLabel(c.table)) + ' · ' + icon[c.type] + ' <small style="font-weight:500;opacity:.8">' + UI.ago(c.created_at) + '</small></span><button class="btn line" data-call="' + c.id + '">Done</button></div>';
     }).join('') : '<div class="empty">No table is calling right now.</div>';
   }
 
