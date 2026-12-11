@@ -85,6 +85,7 @@
 <script src="js/ui.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
+<script src="js/ai.js"></script>
 <script>
 (function () {
   'use strict';
@@ -113,6 +114,7 @@
   }
   function build() {
     S = DB.settings(); UI.brand(S); document.title = 'Waiter · ' + S.name;
+    EDAI.mount({ role: 'waiter', bottom: 84 });
     app.innerHTML = '<header><h1>' + esc(S.name) + '<small>Waiter</small></h1>' + UI.fsBtn('fsb') + '<button id="out">Lock</button></header><div class="tabs" id="tabs"></div><main id="main"></main><div id="bar"></div>';
     app.onclick = onClick;
     app.oninput = function (e) { if (e.target.id === 'q') { q = e.target.value.trim().toLowerCase(); drawItems(); } };

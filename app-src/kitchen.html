@@ -93,6 +93,7 @@
 <script src="js/ui.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
+<script src="js/ai.js"></script>
 <script>
 (function () {
   'use strict';
@@ -121,6 +122,7 @@
   }
   function build() {
     S = DB.settings(); document.title = 'Kitchen · ' + S.name;
+    EDAI.mount({ role: 'kitchen', bottom: 20 });
     app.innerHTML = '<button class="soundbar" id="sb"' + (audio || !sound ? ' hidden' : '') + '>🔔 Tap here to turn on the new-order sound</button>' +
       '<header><h1>' + esc(S.name) + '<small>Kitchen</small></h1><span class="clock" id="clock"></span>' +
       '<button class="hbtn' + (sound ? ' on' : '') + '" id="snd"></button><button class="hbtn' + (autoKot ? ' on' : '') + '" id="akot" aria-pressed="' + autoKot + '">🖨 Auto KOT ' + (autoKot ? 'on' : 'off') + '</button>' + UI.fsBtn('hbtn') + '<button class="hbtn" id="out">Lock</button></header>' +

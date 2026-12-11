@@ -249,6 +249,7 @@
 <script src="js/ui.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
+<script src="js/ai.js"></script>
 <script>
 (function () {
   'use strict';
@@ -316,6 +317,7 @@
   function draw() {
     S = DB.settings(); UI.brand(S); document.title = 'Admin · ' + S.name;
     var who = DB.who();
+    EDAI.mount({ role: who, bottom: 20 });
     TABS = ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
     app.innerHTML = '<header><div class="wrap">' + (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '</h1>' +
       (CFG.ownerSession ? '<a href="/account">← Account</a>' : '') + '<span class="who">' + esc(who === 'owner' ? 'Owner' : (DB.whoName('admin') || WHO_LABEL[who] || who)) + '</span>' + (STARTER ? '' : '<a href="waiter.html" target="_blank">Waiter ↗</a>') + '<a href="kitchen.html" target="_blank">Kitchen ↗</a><a href="menu.html?t=1" target="_blank">Customer menu ↗</a>' + UI.fsBtn() + '<button id="out">Lock</button></div></header>' +

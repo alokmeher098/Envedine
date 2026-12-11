@@ -84,6 +84,8 @@
   .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); pointer-events: none; }
   .dock .in { max-width: 688px; margin: 0 auto; display: flex; gap: 10px; align-items: stretch; }
   .dock button { pointer-events: auto; }
+  .dock .envi { flex: none; width: 52px; border: 0; border-radius: 16px; background: #17171c; display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow); }
+  .dock .envi svg { width: 20px; height: 26px; }
   .waiter { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 0 14px; font-weight: 700; box-shadow: var(--shadow); white-space: nowrap; min-height: 54px; }
   .cartbtn { flex: 1; display: flex; justify-content: space-between; align-items: center; background: var(--ok); color: #fff; padding: 12px 16px; border-radius: 14px; font-weight: 800; box-shadow: 0 10px 30px rgba(27,127,59,.35); text-align: left; }
   .cartbtn small { display: block; font-weight: 500; opacity: .9; font-size: 12px; }
@@ -173,6 +175,7 @@
 <script src="js/ui.js"></script>
 <script src="js/config.js"></script>
 <script src="js/store.js"></script>
+<script src="js/ai.js"></script>
 <script>
 (function () {
   'use strict';
@@ -205,6 +208,17 @@
     });
     window.addEventListener('hashchange', route);
     route();
+    EDAI.mount({ role: 'guest', inline: true,
+      add: function (id) { change(id, 1); },
+      call: function (type) {
+        if (!TABLE) return UI.toast('Please scan the QR on your table first.');
+        DB.call(TABLE, type).then(function () { UI.toast('Sent to the staff at ' + UI.tableLabel(TABLE)); }, function (er) { UI.toast(er.userMessage || 'Could not send. Please try again.'); });
+      },
+      track: function () {
+        var m = mine()[0], o = m && DB.order(m.id); if (!o) return '';
+        var st = { pending: 'waiting for the staff to confirm', placed: 'sent to the kitchen', preparing: 'being cooked' + (o.eta ? ', ready by about ' + UI.time(o.eta) : ''), ready: 'ready and on its way', served: 'served — enjoy!' }[o.status] || o.status;
+        return 'Your order #' + o.number + ' is ' + st + '. Tap \u201cTrack order\u201d on the menu to see the timer.';
+      } });
   }).catch(function (e) {
     app.innerHTML = '<div class="wrap empty" style="padding-top:100px">' + esc(e.userMessage || 'Could not load the menu.') +
       '<br><br><button class="secondary" style="max-width:220px" onclick="location.reload()">Try again</button></div>';
@@ -305,7 +319,7 @@
   function renderDock() {
     var dock = document.getElementById('dock'); if (!dock) return;
     var n = count();
-    dock.innerHTML = '<button class="waiter" id="callw">🙋 Call waiter</button>' +
+    dock.innerHTML = '<button class="waiter" id="callw">🙋 Call waiter</button>' + (window.EDAI ? EDAI.dockBtn() : '') +
       (n ? '<button class="cartbtn" id="opencart"><span>' + n + ' item' + (n > 1 ? 's' : '') + ' · ' + money(subtotal()) + '<small>plus GST</small></span><span>View cart →</span></button>' : '');
   }
   function onMenuClick(e) {

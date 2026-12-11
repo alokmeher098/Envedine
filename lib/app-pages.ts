@@ -4,7 +4,7 @@ import path from 'path';
 // The restaurant screens are plain HTML + JS pages in app-src/. The server fills in each
 // restaurant's settings (window.QM_CONFIG) and points the scripts at /static/js/.
 export const PAGES = ['menu.html', 'kitchen.html', 'waiter.html', 'admin.html'] as const;
-export const SCRIPTS = ['store.js', 'ui.js', 'qrcode.js', 'loader.js'] as const;
+export const SCRIPTS = ['store.js', 'ui.js', 'qrcode.js', 'loader.js', 'ai.js'] as const;
 
 const cache = new Map<string, string>();
 const dev = process.env.NODE_ENV !== 'production';

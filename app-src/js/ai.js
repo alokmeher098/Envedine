@@ -1,0 +1,515 @@
+/* Envi — Envedine's built-in helper. Runs fully in the browser on the data the panel already has:
+   no outside AI service, nothing is sent anywhere. It understands short questions in English or Hinglish,
+   answers from the real menu / orders / bills / stock, and shows smart tips without being asked.
+   A page turns it on with EDAI.mount({ role, bottom, add, call, track }):
+     role   'guest' | 'kitchen' | 'waiter' | 'owner' | 'manager' | 'cashier'
+     bottom px from the bottom of the screen for the round button (to sit above a page's own bar)
+     add(id, half)  guest only: put a dish in the cart        call(type)  guest only: call the waiter / water / bill
+     track()        guest only: a line about the guest's own order, or ''                                         */
+(function () {
+  'use strict';
+  var H = {}, role = '', box, list, input, btn, badge, open = false, unsub = null;
+
+  // ------------------------------------------------------------------ small helpers
+  function esc(s) { return UI.esc(s); }
+  function S() { return DB.settings() || {}; }
+  function money(n) { return UI.money(Math.round(n), S().currency); }
+  function now() { return DB.now ? DB.now() : Date.now(); }
+  function dayStart(t) { var d = new Date(t == null ? now() : t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function key(t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function mins(iso) { return Math.round((now() - Date.parse(iso)) / 60000); }
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function tl(t) { return UI.tableLabel ? UI.tableLabel(t) : 'Table ' + t; }
+  function boss() { return role === 'owner' || role === 'manager'; }
+  function staffRole() { return role !== 'guest'; }
+
+  // Hinglish and short forms -> plain words the rules below look for.
+  var WORDS = {
+    aaj: 'today', aj: 'today', kal: 'yesterday', parso: 'yesterday', hafta: 'week', hafte: 'week', saptah: 'week', mahina: 'month', mahine: 'month',
+    sasta: 'cheap', saste: 'cheap', sasti: 'cheap', mehenga: 'expensive', mehnga: 'expensive', mehngi: 'expensive', teekha: 'spicy', tikha: 'spicy', tikhi: 'spicy', teekhi: 'spicy', mirchi: 'spicy', masaledar: 'spicy',
+    meetha: 'sweet', mitha: 'sweet', meethi: 'sweet', mithai: 'sweet', shakahari: 'veg', vegetarian: 'veg', nonveg: 'nonveg', thanda: 'cold', thandi: 'cold', garam: 'hot',
+    peene: 'drink', pine: 'drink', drinks: 'drink', jaldi: 'quick', fast: 'quick', jldi: 'quick', accha: 'good', acha: 'good', badhiya: 'good', sabse: 'most', bikri: 'sales', bikra: 'sales',
+    kamai: 'sales', kamaya: 'sales', revenue: 'sales', income: 'sales', earning: 'sales', earnings: 'sales', collection: 'collected', kharcha: 'expense', kharche: 'expense', expenses: 'expense',
+    maal: 'stock', saman: 'stock', samaan: 'stock', inventory: 'stock', khatam: 'finish', log: 'people', logo: 'people', persons: 'people', person: 'people', pax: 'people', friends: 'people', members: 'people',
+    khana: 'food', khaana: 'food', dish: 'food', dishes: 'food', item: 'food', items: 'food', pani: 'water', paani: 'water', kitna: 'howmuch', kitne: 'howmuch', kitni: 'howmuch',
+    kya: 'what', kaun: 'which', kaunsa: 'which', konsa: 'which', batao: 'tell', bata: 'tell', dikhao: 'show', chahiye: 'want', suggest: 'recommend', suggestion: 'recommend', recommendation: 'recommend',
+    sujhav: 'recommend', tips: 'advice', tip: 'advice', salah: 'advice', profit: 'profit', munafa: 'profit', fayda: 'profit', nuksan: 'loss', staffs: 'staff', karmchari: 'staff',
+    late: 'late', der: 'late', deri: 'late', ruka: 'waiting', wait: 'waiting', waiting: 'waiting', pending: 'waiting', bakaya: 'unpaid', baki: 'unpaid', baaki: 'unpaid', due: 'unpaid',
+    starters: 'starter', desserts: 'dessert', sweets: 'sweet', beverages: 'drink', beverage: 'drink', breads: 'bread', roti: 'bread', curries: 'curry', sabzi: 'curry', sabji: 'curry'
+  };
+  function norm(q) {
+    q = String(q || '').toLowerCase().replace(/₹|\brs\b\.?|\brupees?\b|\binr\b/g, ' ').replace(/non[\s-]?veg/g, 'nonveg').replace(/se kam|ke andar|tak ka|tak ke|tak/g, ' under ')
+      .replace(/(\d),(\d)/g, '$1$2').replace(/[^a-z0-9ऀ-ॿ\s-]/g, ' ');
+    return q.split(/\s+/).filter(Boolean).map(function (w) { return WORDS[w] || w; }).join(' ');
+  }
+  function has(q, re) { return re.test(q); }
+  var NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, ek: 1, do: 2, teen: 3, char: 4, paanch: 5, panch: 5 };
+  function people(q) {
+    var m = q.match(/(\d+|one|two|three|four|five|six|seven|eight|ek|do|teen|char|paanch|panch)\s*(people|of us)/) || q.match(/for\s+(\d+|two|three|four|five|six)\b(?!\s*\d)/);
+    if (!m) return 0; var n = NUMW[m[1]] || parseInt(m[1], 10); return n > 0 && n < 30 ? n : 0;
+  }
+  function maxPrice(q) {
+    var m = q.match(/(?:under|below|less than|within|upto|up to|max|budget|in)\s*(\d{2,5})/) || q.match(/(\d{2,5})\s*(?:under|budget|or less|max)/);
+    return m ? parseInt(m[1], 10) : 0;
+  }
+  function period(q) {
+    if (has(q, /yesterday/)) { var y = dayStart() - 864e5; return { from: key(y), to: key(y), label: 'yesterday', days: 1 }; }
+    if (has(q, /last month|previous month/)) { var d = new Date(now()); var a = new Date(d.getFullYear(), d.getMonth() - 1, 1), b = new Date(d.getFullYear(), d.getMonth(), 0); return { from: key(a), to: key(b), label: 'last month', days: b.getDate() }; }
+    if (has(q, /month|30 days/)) { var m0 = new Date(now()); m0.setDate(1); return { from: key(m0), to: key(now()), label: 'this month', days: new Date(now()).getDate() }; }
+    if (has(q, /week|7 days/)) return { from: key(dayStart() - 6 * 864e5), to: key(now()), label: 'the last 7 days', days: 7 };
+    return { from: key(now()), to: key(now()), label: 'today', days: 1, today: true };
+  }
+  function tableIn(q) { var m = q.match(/table\s*(?:no\s*|number\s*)?([a-z]{0,5}-?\d+)/); return m ? m[1].toUpperCase() : ''; }
+
+  // Finds dishes named in the question (all the long words of the name, or a 4-letter start of each).
+  function dishesIn(q, menu) {
+    var words = q.split(' ');
+    function hit(w) { return words.some(function (x) { return x === w || (w.length > 4 && x.length >= 4 && w.indexOf(x) === 0); }); }
+    return menu.map(function (i) {
+      var parts = norm(i.name).split(' ').filter(function (w) { return w.length > 2 && !/^\d/.test(w) && w !== 'pc'; });
+      var n = parts.filter(hit).length;
+      return { i: i, s: parts.length ? n / parts.length : 0, n: n };
+    }).filter(function (x) { return x.s >= 0.99 || (x.n >= 2 && x.s >= 0.6); }).sort(function (a, b) { return b.s - a.s || b.n - a.n; }).map(function (x) { return x.i; });
+  }
+  function isSpicy(i) { return !isDrink(i) && /spic|chil+i|masala|65|tikka|pepper|schezwan|peri|rogan|kolhapuri|vindaloo|hot\b|mirch/i.test(i.name + ' ' + (i.description || '')); }
+  function isSweet(i) { return /dessert|sweet/i.test(i.category) || /sweet|syrup|jamun|halwa|kheer|rasmalai|ice cream|kulfi|brownie|cake|lassi|shake/i.test(i.name + ' ' + (i.description || '')); }
+  function isDrink(i) { return /beverage|drink|juice|shake|mocktail|tea|coffee/i.test(i.category); }
+  function catOf(q, menu) {
+    var cats = DB.categories ? DB.categories() : [];
+    var c = cats.find(function (c) { return norm(c).split(' ').some(function (w) { return w.length > 3 && q.indexOf(w.replace(/s$/, '')) >= 0; }); });
+    if (c) return c;
+    if (has(q, /\bstarter|snack|appetizer/)) return cats.find(function (c) { return /start|snack|appet/i.test(c); }) || '';
+    if (has(q, /\bmain|curry/)) return cats.find(function (c) { return /main|curr/i.test(c); }) || '';
+    if (has(q, /\bbread|naan/)) return cats.find(function (c) { return /bread|roti|naan/i.test(c); }) || '';
+    if (has(q, /\brice|biryani/)) return cats.find(function (c) { return /rice|biryani/i.test(c); }) || '';
+    return '';
+  }
+
+  // ------------------------------------------------------------------ guest answers
+  function guestMenu() { return DB.menu().filter(function (i) { return i.available !== false; }); }
+  function pick(q) {
+    var menu = guestMenu(), cat = catOf(q, menu), max = maxPrice(q), list = menu;
+    var why = [];
+    if (has(q, /\bnonveg|chicken|mutton|fish|egg|prawn|meat/)) { list = list.filter(function (i) { return !i.veg; }); why.push('non-veg'); }
+    else if (has(q, /\bveg\b|jain|paneer/)) { list = list.filter(function (i) { return i.veg; }); why.push('veg'); }
+    if (has(q, /spicy|hot\b/) && !has(q, /not spicy|less spicy|no spicy|mild/)) { list = list.filter(isSpicy); why.push('spicy'); }
+    if (has(q, /not spicy|less spicy|mild|kids|child/)) { list = list.filter(function (i) { return !isSpicy(i); }); why.push('mild'); }
+    if (has(q, /sweet|dessert/)) { list = list.filter(isSweet); why.push('sweet'); }
+    if (has(q, /drink|cold|thirst|coffee|tea|chai|juice|lassi/) && !cat) { list = list.filter(isDrink); why.push('drinks'); }
+    if (cat) { list = list.filter(function (i) { return i.category === cat; }); why.push(cat.toLowerCase()); }
+    if (max) { list = list.filter(function (i) { return i.price <= max || (i.half_price != null && i.half_price <= max); }); why.push('under ' + money(max)); }
+    if (has(q, /quick|hurry|less time/)) { list = list.filter(function (i) { return (i.prep || 10) <= 10; }); why.push('ready in 10 min or less'); }
+    if (has(q, /special/)) { var sp = list.filter(function (i) { return i.special; }); if (sp.length) { list = sp; why.push("today's special"); } }
+    var cheap = has(q, /cheap|budget|lowest|least price|low price/), costly = has(q, /expensive|premium|costly|royal/);
+    if (cheap && !cat && !has(q, /drink|bread/)) { list = list.filter(function (i) { return !isDrink(i) && !/bread|roti|naan|dessert|sweet/i.test(i.category); }); why.push('light on the pocket'); }
+    if (costly) why.push('premium');
+    var sweet = has(q, /sweet|dessert/);
+    list = list.slice().sort(function (a, b) {
+      if (sweet && /dessert|sweet/i.test(a.category) !== /dessert|sweet/i.test(b.category)) return /dessert|sweet/i.test(a.category) ? -1 : 1;
+      if (cheap) return a.price - b.price; if (costly) return b.price - a.price;
+      return (b.special ? 2 : 0) + (b.bestseller ? 1 : 0) - (a.special ? 2 : 0) - (a.bestseller ? 1 : 0) || a.sort - b.sort;
+    });
+    return { list: list, why: why, cheap: cheap, costly: costly };
+  }
+  function dishLine(i) {
+    var half = i.half_price != null ? ' · half ' + money(i.half_price) : '';
+    return (i.veg ? '🟢 ' : '🔴 ') + esc(i.name) + ' — ' + money(i.price) + half;
+  }
+  function dishInfo(i) {
+    var bits = [(i.veg ? 'Veg' : 'Non-veg'), money(i.price) + (i.full_qty ? ' (' + esc(i.full_qty) + ')' : '')];
+    if (i.half_price != null) bits.push('half ' + money(i.half_price) + (i.half_qty ? ' (' + esc(i.half_qty) + ')' : ''));
+    bits.push('about ' + (i.prep || 10) + ' min');
+    var t = '<b>' + esc(i.name) + '</b><br>' + bits.join(' · ') + (i.description ? '<br>' + esc(i.description) : '');
+    if (i.special) t += '<br>⭐ Today’s special'; else if (i.bestseller) t += '<br>🔥 Bestseller';
+    if (i.available === false) t += '<br>Not available right now.';
+    return t;
+  }
+  function meal(q, n) {
+    var menu = guestMenu(), max = maxPrice(q), veg = has(q, /\bveg\b/) && !has(q, /nonveg/), nonveg = has(q, /nonveg/);
+    var pool = menu.filter(function (i) { return veg ? i.veg : true; });
+    function best(re, k, cond) {
+      return pool.filter(function (i) { return re.test(i.category) && (!cond || cond(i)); })
+        .sort(function (a, b) { return (b.bestseller ? 1 : 0) - (a.bestseller ? 1 : 0) || a.price - b.price; }).slice(0, k);
+    }
+    var mainCond = nonveg ? function (i) { return !i.veg; } : null;
+    var plan = [], add = function (arr, qty) { arr.forEach(function (i) { plan.push({ i: i, q: qty }); }); };
+    add(best(/start|snack|appet/i, n > 3 ? 2 : 1), 1);
+    var mains = best(/main|curr|rice|biryani/i, Math.max(1, Math.ceil(n / 2)), mainCond); if (!mains.length) mains = best(/main|curr|rice|biryani/i, Math.max(1, Math.ceil(n / 2)));
+    add(mains, 1);
+    add(best(/bread|roti|naan/i, 1), n * 2);
+    add(best(/bever|drink/i, 1), n);
+    var total = function () { return plan.reduce(function (s, p) { return s + p.i.price * p.q; }, 0); };
+    if (max) { // trim to the budget: drop drinks, then the extra starter, then swap to cheaper picks
+      var order = [/bever|drink/i, /start|snack|appet/i];
+      order.forEach(function (re) { while (total() > max) { var k = plan.findIndex(function (p) { return re.test(p.i.category); }); if (k < 0) break; plan.splice(k, 1); } });
+      if (total() > max) plan = plan.map(function (p) { var c = pool.filter(function (x) { return x.category === p.i.category; }).sort(function (a, b) { return a.price - b.price; })[0]; return { i: c || p.i, q: p.q }; });
+    }
+    return { plan: plan, total: total(), max: max };
+  }
+
+  function guest(q, raw) {
+    var menu = guestMenu();
+    if (has(q, /^(hi|hii+|hello|hey|namaste|namaskar|hlo|yo)\b/) && q.split(' ').length < 4)
+      return { t: 'Namaste! 🙏 I’m Envi. Tell me what you feel like eating and I’ll find it on the menu.', chips: chipsFor() };
+    if (has(q, /waiter|water|bill|cutlery|plate|spoon|napkin|help me|call/)) {
+      var type = has(q, /water/) ? 'water' : has(q, /bill|pay/) ? 'bill' : has(q, /cutlery|plate|spoon/) ? 'cutlery' : 'waiter';
+      var lbl = { water: '💧 Bring water', bill: '🧾 Ask for the bill', cutlery: '🍴 Cutlery and plates', waiter: '🙋 Call the waiter' }[type];
+      return H.call ? { t: 'Sure. Tap below and the staff get it right away.', acts: [{ l: lbl, f: function () { H.call(type); } }] } : { t: 'Please use the 🙋 Help button on the menu to call the staff.' };
+    }
+    if (has(q, /where.*(order|food)|my order|status|how long|kitna time|kab|order ready|track/)) {
+      var tr = H.track ? H.track() : '';
+      return { t: tr || 'You don’t have an order running yet. Add dishes and tap Place order — I’ll show the timer here.' };
+    }
+    var n = people(q);
+    if (n || has(q, /\bmeal|combo|thali|full meal|lunch|dinner/)) {
+      var m = meal(q, n || 2);
+      if (!m.plan.length) return { t: 'I couldn’t build a meal from today’s menu. Try asking for a dish or a category.' };
+      var over = m.max && m.total > m.max;
+      return { t: 'Here’s a meal for ' + plural(n || 2, 'person').replace('persons', 'people') + (m.max ? ' (budget ' + money(m.max) + ')' : '') + ': <b>' + money(m.total) + '</b> before tax' + (over ? ' — this is the closest I can get to your budget.' : '.'),
+        plan: m.plan };
+    }
+    var w1 = q.split(' ').filter(function (w) { return w.length > 3 && !/^(want|show|have|give|some|food|please|what|tell)$/.test(w); });
+    if (w1.length === 1) {
+      var withW = menu.filter(function (i) { return norm(i.name).split(' ').indexOf(w1[0]) >= 0; });
+      if (withW.length > 1) return { t: 'Dishes with ' + esc(w1[0]) + ':', dishes: withW.slice(0, 5) };
+    }
+    var named = dishesIn(q, menu.concat(DB.menu().filter(function (i) { return i.available === false; })));
+    var filters = /spicy|sweet|dessert|veg|cheap|expensive|under|budget|drink|cold|quick|special|recommend|best|popular|good|famous|starter|main|bread|rice|biryani|curry|what.*(eat|have|order)|hungry|food/;
+    if (named.length && (!has(q, filters) || has(q, /price|howmuch|cost|what is|about|tell|half|contain|ingredient|details|time/))) {
+      var i = named[0];
+      if (named.length > 1 && !has(q, /price|howmuch|cost|what is|about|tell|half|contain|ingredient|details|time/)) return { t: 'Dishes with \u201c' + esc(raw.trim()) + '\u201d:', dishes: named.slice(0, 4) };
+      return { t: dishInfo(i), dishes: [i] };
+    }
+    var p = pick(q);
+    if (has(q, filters) || p.why.length) {
+      if (!p.list.length) return { t: 'Sorry, nothing on today’s menu matches ' + (p.why.join(', ') || 'that') + '. Want to try something else?', chips: chipsFor() };
+      var top = p.list.slice(0, 4);
+      return { t: (p.why.length ? 'Best picks — ' + esc(p.why.join(', ')) + ':' : 'My top picks for you:') + (p.list.length > 4 ? ' (' + p.list.length + ' dishes match)' : ''), dishes: top };
+    }
+    if (named.length) return { t: dishInfo(named[0]), dishes: [named[0]] };
+    return { t: 'I can help you choose. Try: “spicy veg under 250”, “meal for 3”, “something sweet” or a dish name.', chips: chipsFor() };
+  }
+
+  // ------------------------------------------------------------------ staff and owner answers
+  function liveOrders() { return DB.orders(dayStart() - 6 * 36e5).filter(function (o) { return o.status !== 'rejected'; }); }
+  function late() {
+    return liveOrders().filter(function (o) {
+      return (o.status === 'placed' && mins(o.created_at) >= 4) || (o.status === 'preparing' && o.eta && Date.parse(o.eta) < now());
+    });
+  }
+  function toCook() {
+    var c = {}, keys = [];
+    liveOrders().filter(function (o) { return o.status === 'placed' || o.status === 'preparing'; }).forEach(function (o) {
+      o.items.forEach(function (l) { if (!c[l.name]) { c[l.name] = 0; keys.push(l.name); } c[l.name] += l.qty; });
+    });
+    return keys.map(function (k) { return [k, c[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+  }
+  function orderLine(o) {
+    var st = { placed: 'new, waiting ' + mins(o.created_at) + ' min', preparing: o.eta && Date.parse(o.eta) < now() ? 'cooking, ' + Math.round((now() - Date.parse(o.eta)) / 6e4) + ' min past time' : 'cooking',
+      ready: 'ready ' + (o.ready_at ? mins(o.ready_at) + ' min ago' : ''), served: 'served', pending: 'waiting for approval' }[o.status] || o.status;
+    return '#' + o.number + ' · ' + esc(tl(o.table)) + ' — ' + st;
+  }
+  function todayBills() { return DB.bills ? DB.bills(dayStart()).filter(function (b) { return b.status !== 'cancelled'; }) : []; }
+  function unpaid() { return (DB.bills ? DB.bills() : []).filter(function (b) { return b.status === 'unpaid'; }); }
+  function sum(bs) { return bs.reduce(function (s, b) { return s + (Number(b.total) || 0); }, 0); }
+  function byDish(bs) {
+    var c = {}; bs.forEach(function (b) { (b.lines || []).forEach(function (l) { var n = l.name.replace(/ \(Half\)$/, ''); c[n] = (c[n] || 0) + l.qty; }); });
+    return Object.keys(c).map(function (k) { return [k, c[k]]; }).sort(function (a, b) { return b[1] - a[1]; });
+  }
+  function range(p) {
+    if (p.today || !boss() || !DB.range) return Promise.resolve({ bills: todayBills(), expenses: DB.expenses ? DB.expenses(p.from, p.to) : [], attendance: DB.attendance ? DB.attendance(p.from, p.to) : [], staff: DB.staff ? DB.staff(true) : [] });
+    return DB.range(p.from, p.to).then(function (d) { d.bills = (d.bills || []).filter(function (b) { return b.status !== 'cancelled'; }); return d; });
+  }
+  function stockLow() { return DB.stock ? DB.stock().filter(function (k) { return k.low_at != null && Number(k.qty) <= Number(k.low_at); }) : []; }
+  function stockSoon() { // items that today's usage says will run out before closing
+    if (!DB.stockLog) return [];
+    var since = dayStart(), hours = Math.max(1, (now() - since) / 36e5 - 9), left = Math.max(0, 23 - new Date(now()).getHours());
+    var use = {}; DB.stockLog().forEach(function (l) { if (l.kind === 'sale' && Date.parse(l.at) >= since) use[l.stock_id] = (use[l.stock_id] || 0) - l.change; });
+    return DB.stock().filter(function (k) { var u = use[k.id]; return u > 0 && Number(k.qty) > Number(k.low_at || 0) && Number(k.qty) < (u / hours) * left; });
+  }
+  function qty(k) { return (Math.round(Number(k.qty) * 100) / 100) + ' ' + k.unit; }
+
+  function staff(q) {
+    var t = tableIn(q);
+    if (has(q, /^(hi|hii+|hello|hey|namaste|hlo)\b/) && q.split(' ').length < 4) return { t: 'Hi! Ask me about orders, tables, bills' + (boss() ? ', sales or stock' : '') + '.', chips: chipsFor() };
+    if (has(q, /advice|what should|any problem|alert|today plan|focus|improve|help/) && !t) return tipsReply(true);
+    if (t) {
+      var os = liveOrders().filter(function (o) { return String(o.table).toUpperCase() === t && !o.bill_id; });
+      var calls = DB.calls().filter(function (c) { return String(c.table).toUpperCase() === t; });
+      var ub = unpaid().filter(function (b) { return String(b.table).toUpperCase() === t; });
+      if (!os.length && !calls.length && !ub.length) return { t: esc(tl(t)) + ' is free — no open orders or calls.' };
+      var lines = os.map(orderLine);
+      calls.forEach(function (c) { lines.push('🔔 Asked for ' + c.type + ' ' + mins(c.created_at) + ' min ago'); });
+      ub.forEach(function (b) { lines.push('🧾 Bill #' + b.number + ' ' + money(b.total) + ' unpaid'); });
+      return { t: '<b>' + esc(tl(t)) + '</b><br>' + lines.join('<br>') };
+    }
+    if (has(q, /late|delay|slow|stuck|waiting/) && !has(q, /bill|pay/)) {
+      var l = late(); return { t: l.length ? '⏰ ' + plural(l.length, 'order') + ' running late:<br>' + l.map(orderLine).join('<br>') : '✅ No orders are late right now.' };
+    }
+    if (has(q, /cook|prepare|make|kitchen|queue|load|bana/)) {
+      var c = toCook(); return { t: c.length ? '🍳 To cook now:<br>' + c.slice(0, 12).map(function (x) { return x[1] + ' × ' + esc(x[0]); }).join('<br>') : 'Nothing to cook right now.' };
+    }
+    if (has(q, /ready|serve|pickup|deliver/)) {
+      var r = liveOrders().filter(function (o) { return o.status === 'ready'; });
+      return { t: r.length ? '🍽️ Ready to serve:<br>' + r.map(orderLine).join('<br>') : 'No orders waiting to be served.' };
+    }
+    if (has(q, /\bcall|calling|bell|asked/)) {
+      var cs = DB.calls(); return { t: cs.length ? '🔔 Tables asking:<br>' + cs.map(function (c) { return esc(tl(c.table)) + ' — ' + c.type + ', ' + mins(c.created_at) + ' min'; }).join('<br>') : 'No table is calling right now.' };
+    }
+    if (has(q, /new|incoming|placed/) && has(q, /order/)) {
+      var nw = liveOrders().filter(function (o) { return o.status === 'placed'; });
+      return { t: nw.length ? plural(nw.length, 'new order') + ':<br>' + nw.map(orderLine).join('<br>') : 'No new orders right now.' };
+    }
+    if (role === 'kitchen' || role === 'waiter') {
+      if (has(q, /table|busy|occupied|free/)) return tablesReply();
+      return { t: 'I can tell you what to cook, which orders are late, what is ready, and any table (“table 5”).', chips: chipsFor() };
+    }
+    // ---- cashier, manager and owner
+    if (has(q, /upi|cash|card|method|mode|collected|payment/)) return money_q(q, 'methods');
+    if (has(q, /average|avg|per bill|per table|ticket size/)) return money_q(q, 'avg');
+    if (has(q, /how many|count|number of/) && has(q, /order|bill|customer|guest/)) return money_q(q, 'orders');
+    if (has(q, /unpaid|bill|\bpay\b/) && !has(q, /sales|month|week/)) {
+      var ub2 = unpaid();
+      return { t: ub2.length ? '🧾 ' + plural(ub2.length, 'unpaid bill') + ', ' + money(sum(ub2)) + ':<br>' + ub2.map(function (b) { return '#' + b.number + ' · ' + esc(tl(b.table)) + ' — ' + money(b.total) + ', ' + mins(b.created_at) + ' min'; }).join('<br>') : '✅ All bills are paid.' };
+    }
+    if (has(q, /table|busy|occupied|free/)) return tablesReply();
+    if (role === 'cashier') {
+      if (has(q, /profit|loss|expense|stock|staff/)) return { t: 'Only the owner and manager can see that. I can help with bills and payments.' };
+      if (has(q, /sales|total|today|how much|howmuch|money/)) return money_q(q, 'sales');
+      return { t: 'I can tell you unpaid bills, money collected by UPI / cash / card, and any table.', chips: chipsFor() };
+    }
+    if (has(q, /stock|finish|run out|low|left/)) {
+      var lo = stockLow(), soon = stockSoon();
+      if (!DB.stock().length) return { t: 'No stock items yet. Add them in the Stock tab and I’ll watch them for you.' };
+      var tx = lo.length ? '⚠️ Low stock:<br>' + lo.map(function (k) { return esc(k.name) + ' — ' + qty(k) + ' left'; }).join('<br>') : '✅ Nothing is low right now.';
+      if (soon.length) tx += '<br><br>📉 May run out tonight at today’s pace:<br>' + soon.map(function (k) { return esc(k.name) + ' (' + qty(k) + ' left)'; }).join('<br>');
+      return { t: tx };
+    }
+    if (has(q, /staff|present|absent|attendance|leave/)) {
+      var st = DB.staff(), at = DB.attendance(key(now()), key(now()));
+      if (!st.length) return { t: 'No staff added yet. Add them in the Staff tab.' };
+      var mark = {}; at.forEach(function (a) { mark[a.staff_id] = a.status; });
+      var pres = st.filter(function (s) { return mark[s.id] === 'present' || mark[s.id] === 'half'; }), abs = st.filter(function (s) { return mark[s.id] === 'absent' || mark[s.id] === 'leave'; }), none = st.filter(function (s) { return !mark[s.id]; });
+      return { t: '👥 Today: ' + pres.length + ' present, ' + abs.length + ' absent' + (none.length ? ', ' + none.length + ' not marked (' + none.map(function (s) { return esc(s.name); }).join(', ') + ')' : '') + '.' };
+    }
+    if (has(q, /feedback|review|rating|complain|customer say|happy/)) {
+      var fb = DB.feedback().filter(function (f) { return Date.parse(f.created_at) >= now() - 7 * 864e5; });
+      if (!fb.length) return { t: 'No feedback in the last 7 days.' };
+      var avg = function (k) { return (fb.reduce(function (s, f) { return s + (Number(f[k]) || 0); }, 0) / fb.length).toFixed(1); };
+      var bad = fb.filter(function (f) { return f.food <= 2 || f.service <= 2; });
+      return { t: '⭐ Last 7 days: food ' + avg('food') + '/5, service ' + avg('service') + '/5 from ' + plural(fb.length, 'guest') + '.' +
+        (bad.length ? '<br>Low ratings:<br>' + bad.slice(0, 3).map(function (f) { return esc(tl(f.table)) + ': ' + (f.comment ? '“' + esc(f.comment) + '”' : 'no comment'); }).join('<br>') : '') };
+    }
+    if (has(q, /profit|loss|expense|spend|cost/)) return money_q(q, 'profit');
+    if (has(q, /best|top|popular|most|selling|sold|worst|least|slow|not selling/)) return money_q(has(q, /today|yesterday|week|month|days/) ? q : q + ' week', has(q, /worst|least|slow|not selling/) ? 'worst' : 'best');
+    if (has(q, /peak|rush|busiest|busy time|which hour|crowd/)) return money_q(q, 'peak');
+    if (has(q, /compare|vs|versus|growth|better|than yesterday/)) return compare();
+    if (has(q, /order/)) return money_q(q, 'orders');
+    if (has(q, /sales|today|yesterday|week|month|howmuch|money|business|total|earn/)) return money_q(q, 'sales');
+    return { t: 'Try: “today’s sales”, “best dish this week”, “low stock”, “unpaid bills” or “table 5”.', chips: chipsFor() };
+  }
+  function tablesReply() {
+    var busy = {}; liveOrders().forEach(function (o) { if (!o.bill_id && o.status !== 'pending' && !UI.isTakeaway(o.table)) busy[o.table] = 1; });
+    unpaid().forEach(function (b) { if (!UI.isTakeaway(b.table)) busy[b.table] = 1; });
+    var all = UI.allTables ? UI.allTables(S()) : [], b = Object.keys(busy);
+    var free = all.filter(function (t) { return !busy[t]; });
+    return { t: '🪑 ' + free.length + ' free, ' + b.length + ' with guests' + (b.length ? ' (' + b.map(function (t) { return esc(tl(t)); }).join(', ') + ')' : '') + '.' +
+      (free.length && free.length <= 12 ? '<br>Free: ' + free.map(function (t) { return esc(tl(t)); }).join(', ') : '') };
+  }
+  function money_q(q, what) {
+    var p = period(q);
+    return range(p).then(function (d) {
+      var bs = d.bills, paid = bs.filter(function (b) { return b.status === 'paid'; });
+      if (what === 'sales') {
+        if (!bs.length) return { t: 'No bills ' + p.label + ' yet.' };
+        return { t: '💰 Sales ' + p.label + ': <b>' + money(sum(bs)) + '</b> from ' + plural(bs.length, 'bill') + '.<br>Collected ' + money(sum(paid)) + (bs.length > paid.length ? ', still unpaid ' + money(sum(bs) - sum(paid)) : '') + '.' };
+      }
+      if (what === 'orders') return { t: '🧾 ' + plural(bs.length, 'bill') + ' ' + p.label + (p.today ? ', ' + liveOrders().filter(function (o) { return o.status !== 'pending'; }).length + ' kitchen orders so far' : '') + '.' };
+      if (what === 'avg') return { t: bs.length ? 'Average bill ' + p.label + ': <b>' + money(sum(bs) / bs.length) + '</b> (' + plural(bs.length, 'bill') + ').' : 'No bills ' + p.label + ' yet.' };
+      if (what === 'methods') {
+        var m = {}; paid.forEach(function (b) { var k = b.method || 'Other'; m[k] = (m[k] || 0) + Number(b.total); });
+        var ks = Object.keys(m); return { t: ks.length ? '💳 Collected ' + p.label + ':<br>' + ks.map(function (k) { return esc(k) + ': ' + money(m[k]); }).join('<br>') + '<br><b>Total ' + money(sum(paid)) + '</b>' : 'Nothing collected ' + p.label + ' yet.' };
+      }
+      if (what === 'best' || what === 'worst') {
+        var dd = byDish(bs);
+        if (what === 'worst') {
+          var sold = {}; dd.forEach(function (x) { sold[x[0]] = x[1]; });
+          var none = DB.menu().filter(function (i) { return !sold[i.name]; }).map(function (i) { return i.name; });
+          var lowest = dd.slice(-3).reverse();
+          return { t: (none.length ? '😴 Not sold ' + p.label + ': ' + none.slice(0, 8).map(esc).join(', ') + (none.length > 8 ? ' and ' + (none.length - 8) + ' more' : '') + '.<br>' : '') +
+            (lowest.length ? 'Lowest sellers: ' + lowest.map(function (x) { return esc(x[0]) + ' (' + x[1] + ')'; }).join(', ') + '.' : '') + (p.days < 7 ? '<br>Tip: ask “least sold this month” for a fairer picture.' : '') };
+        }
+        return { t: dd.length ? '🔥 Top dishes ' + p.label + ':<br>' + dd.slice(0, 5).map(function (x, i) { return (i + 1) + '. ' + esc(x[0]) + ' — ' + x[1] + ' sold'; }).join('<br>') : 'No sales ' + p.label + ' yet.' };
+      }
+      if (what === 'peak') {
+        var h = {}; bs.forEach(function (b) { var k = new Date(b.created_at).getHours(); h[k] = (h[k] || 0) + Number(b.total); });
+        var hs = Object.keys(h).sort(function (a, b) { return h[b] - h[a]; });
+        var lbl = function (x) { x = +x; return (x % 12 || 12) + (x < 12 ? ' am' : ' pm') + '–' + ((x + 1) % 12 || 12) + (x + 1 < 12 || x + 1 === 24 ? ' am' : ' pm'); };
+        return { t: hs.length ? '⏱️ Busiest hour ' + p.label + ': <b>' + lbl(hs[0]) + '</b> (' + money(h[hs[0]]) + ')' + (hs[1] ? ', then ' + lbl(hs[1]) : '') + '.' : 'No bills ' + p.label + ' yet.' };
+      }
+      if (what === 'profit') {
+        if (role !== 'owner' && role !== 'manager') return { t: 'Only the owner and manager can see profit.' };
+        var ex = (d.expenses || []).reduce(function (s, e) { return s + Number(e.amount); }, 0), pr = sum(paid) - ex;
+        var lbl2 = p.today ? 'today' : p.label;
+        return { t: '📊 ' + lbl2[0].toUpperCase() + lbl2.slice(1) + ':<br>Collected ' + money(sum(paid)) + '<br>Expenses ' + money(ex) + '<br><b>' + (pr >= 0 ? 'Profit ' : 'Loss ') + money(Math.abs(pr)) + '</b>' + (p.today ? '<br>Ask “profit this month” for the month.' : '') +
+          '<br><small>Before salaries not entered as expenses.</small>' };
+      }
+    }, function (e) { return { t: (e && e.userMessage) || 'I couldn’t load that right now. Please try again.' }; });
+  }
+  function compare() {
+    var y = { from: key(dayStart() - 864e5), to: key(dayStart() - 864e5), label: 'yesterday', days: 1 };
+    if (!boss()) return money_q('today', 'sales');
+    return range(y).then(function (d) {
+      var cut = now() - dayStart(), yb = d.bills.filter(function (b) { return Date.parse(b.created_at) - (dayStart() - 864e5) <= cut; });
+      var tdy = sum(todayBills()), yst = sum(yb), diff = yst ? Math.round((tdy - yst) / yst * 100) : 0;
+      return { t: '📈 Today so far: <b>' + money(tdy) + '</b><br>Yesterday by this time: ' + money(yst) + (yst ? '<br>' + (diff >= 0 ? '▲ ' + diff + '% up' : '▼ ' + Math.abs(diff) + '% down') : '') };
+    });
+  }
+
+  // ------------------------------------------------------------------ smart tips (shown without asking)
+  function tips() {
+    var out = [];
+    try {
+      if (role === 'guest') {
+        var m = guestMenu(), sp = m.filter(function (i) { return i.special; }), bs = m.filter(function (i) { return i.bestseller; });
+        if (sp.length) out.push({ t: '⭐ Today’s special: ' + sp.map(function (i) { return esc(i.name); }).join(', '), d: sp.slice(0, 2) });
+        else if (bs.length) out.push({ t: '🔥 Guests love: ' + bs.slice(0, 3).map(function (i) { return esc(i.name); }).join(', '), d: bs.slice(0, 2) });
+        return out;
+      }
+      var l = late();
+      if (l.length) out.push({ u: 1, t: '⏰ ' + plural(l.length, 'order') + ' running late (' + l.slice(0, 3).map(function (o) { return esc(tl(o.table)); }).join(', ') + ')' });
+      var cs = DB.calls().filter(function (c) { return mins(c.created_at) >= 2; });
+      if (cs.length && role !== 'kitchen') out.push({ u: 1, t: '🔔 ' + cs.length + (cs.length === 1 ? ' table has' : ' tables have') + ' been calling for 2+ min: ' + cs.slice(0, 3).map(function (c) { return esc(tl(c.table)) + ' (' + c.type + ')'; }).join(', ') });
+      var rd = liveOrders().filter(function (o) { return o.status === 'ready' && o.ready_at && mins(o.ready_at) >= 3; });
+      if (rd.length && role !== 'kitchen') out.push({ u: 1, t: '🍽️ Food ready for 3+ min, not served: ' + rd.map(function (o) { return esc(tl(o.table)); }).join(', ') });
+      if (role === 'kitchen') { var c = toCook(); if (c.length) out.push({ t: '🍳 Biggest need: ' + c.slice(0, 3).map(function (x) { return x[1] + ' × ' + esc(x[0]); }).join(', ') }); }
+      if (role === 'cashier' || boss()) {
+        var ub = unpaid().filter(function (b) { return mins(b.created_at) >= 30; });
+        if (ub.length) out.push({ u: 1, t: '🧾 ' + plural(ub.length, 'bill') + ' unpaid for 30+ min (' + money(sum(ub)) + ')' });
+      }
+      if (boss()) {
+        var lo = stockLow(); if (lo.length) out.push({ u: 1, t: '⚠️ Low stock: ' + lo.slice(0, 4).map(function (k) { return esc(k.name) + ' ' + qty(k); }).join(', ') + ' — time to buy' });
+        var soon = stockSoon(); if (soon.length) out.push({ t: '📉 At today’s pace ' + soon.slice(0, 3).map(function (k) { return esc(k.name); }).join(', ') + ' may run out before closing' });
+        var off = DB.menu().filter(function (i) { return i.bestseller && i.available === false; });
+        if (off.length) out.push({ t: '🔥 Bestseller switched off: ' + off.map(function (i) { return esc(i.name); }).join(', ') + '. Turn it back on when you can.' });
+        var bad = DB.feedback().filter(function (f) { return Date.parse(f.created_at) >= now() - 864e5 && (f.food <= 2 || f.service <= 2); });
+        if (bad.length) out.push({ t: '😟 ' + plural(bad.length, 'low rating') + ' in the last day — ask “feedback” to read them' });
+        var tb = todayBills(), dd = byDish(tb);
+        if (dd.length) out.push({ t: '💡 Top today: ' + esc(dd[0][0]) + ' (' + dd[0][1] + ' sold). Pair it with a drink as a combo to raise the bill size.' });
+      }
+    } catch (e) { console.error(e); }
+    return out;
+  }
+  function tipsReply(asked) {
+    var ts = tips();
+    if (!ts.length) return { t: asked ? '✅ All looks good right now. I’ll flag anything that needs you.' : '' };
+    return { t: (asked ? 'Here’s what needs attention:' : 'Heads up:') + '<br>' + ts.map(function (x) { return x.t; }).join('<br>'), dishes: role === 'guest' && ts[0].d ? ts[0].d : null };
+  }
+
+  function chipsFor() {
+    return {
+      guest: ['Spicy veg under 250', 'Meal for 2', 'Something sweet', 'Cold drinks', 'Bestsellers'],
+      kitchen: ['What to cook now?', 'Late orders', 'Ready not served', 'Any problem?'],
+      waiter: ['Tables calling', 'Ready to serve', 'Late orders', 'Free tables'],
+      cashier: ['Unpaid bills', 'Collected today', 'Tables with guests', 'Any problem?'],
+      manager: ['Today’s sales', 'Low stock', 'Late orders', 'Best dish this week', 'Staff today', 'Any problem?'],
+      owner: ['Today’s sales', 'Profit this month', 'Best dish this week', 'Low stock', 'Compare with yesterday', 'Any problem?']
+    }[role] || [];
+  }
+
+  // ------------------------------------------------------------------ chat window
+  var CSS = '.ai-b{position:fixed;right:16px;z-index:35;width:54px;height:54px;border-radius:50%;border:0;background:#17171c;color:#c6f432;font:700 22px system-ui;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;display:grid;place-items:center;transition:transform .15s}' +
+    '.ai-b:active{transform:scale(.92)}.ai-b svg{width:24px;height:30px}.ai-n{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e5483d;color:#fff;font:800 11px/20px system-ui;box-sizing:border-box}' +
+    '.ai-w{position:fixed;right:16px;bottom:16px;z-index:45;width:min(380px,calc(100vw - 32px));height:min(600px,calc(100vh - 32px));background:#fbfaf7;color:#1b1b1b;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;font:15px/1.45 Inter,system-ui,sans-serif;transform-origin:bottom right;animation:aiin .22s cubic-bezier(.2,.8,.2,1)}' +
+    '@keyframes aiin{from{opacity:0;transform:scale(.9) translateY(10px)}}' +
+    '@media (max-width:520px){.ai-w{right:0;left:0;bottom:0;width:100%;height:min(88vh,640px);border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}}' +
+    '.ai-h{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#17171c;color:#fff}.ai-h b{font:700 16px "Space Grotesk",system-ui}.ai-h small{display:block;color:#a9a9a9;font-size:11px;font-weight:500}' +
+    '.ai-h .ai-x{margin-left:auto;background:none;border:0;color:#fff;font-size:26px;line-height:1;cursor:pointer;padding:0 4px}.ai-av{width:34px;height:34px;border-radius:50%;background:#262626;display:grid;place-items:center}.ai-av svg{width:16px;height:20px}' +
+    '.ai-l{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}' +
+    '.ai-m{max-width:88%;padding:9px 12px;border-radius:14px;background:#fff;border:1px solid #ece7dc;align-self:flex-start;word-wrap:break-word}.ai-m.me{align-self:flex-end;background:#17171c;color:#fff;border-color:#17171c}' +
+    '.ai-m small{color:#888}.ai-d{display:flex;flex-direction:column;gap:6px;align-self:stretch}.ai-c{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #ece7dc;border-radius:12px;padding:8px 10px}' +
+    '.ai-c .e{font-size:22px;width:30px;text-align:center}.ai-c div{flex:1;min-width:0;font-size:13px}.ai-c div b{display:block;font-size:14px}.ai-c button,.ai-a{border:1px solid #2e7d4f;background:#fff;color:#2e7d4f;border-radius:9px;padding:5px 10px;font:800 12px system-ui;cursor:pointer;white-space:nowrap}' +
+    '.ai-c button.on{background:#2e7d4f;color:#fff}.ai-a{align-self:flex-start;padding:8px 12px;font-size:13px}' +
+    '.ai-ch{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}.ai-ch button{flex:none;border:1px solid #dcd5c6;background:#fff;color:#1b1b1b;border-radius:16px;padding:6px 11px;font:600 12.5px Inter,system-ui;cursor:pointer}' +
+    '.ai-f{display:flex;gap:8px;padding:10px 12px 12px}.ai-f input{flex:1;min-width:0;border:1px solid #dcd5c6;border-radius:22px;padding:10px 14px;font:15px Inter,system-ui;background:#fff;color:#1b1b1b;outline:none}.ai-f input:focus{border-color:#17171c}' +
+    '.ai-f button{width:42px;height:42px;border-radius:50%;border:0;background:#17171c;color:#c6f432;font:700 18px system-ui;cursor:pointer}' +
+    '.ai-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#aaa;animation:aidt 1s infinite}.ai-dots span:nth-child(2){animation-delay:.15s}.ai-dots span:nth-child(3){animation-delay:.3s}@keyframes aidt{50%{opacity:.25}}';
+  var LOGO = '<svg viewBox="290 266 500 612"><line x1="327" y1="326" x2="536" y2="742" stroke="#c6f432" stroke-width="44" stroke-linecap="round"/><line x1="752" y1="302" x2="545" y2="746" stroke="#c6f432" stroke-width="66" stroke-linecap="round"/><circle cx="540" cy="800" r="58" fill="#c6f432"/></svg>';
+
+  function add(html, me) { var d = document.createElement('div'); d.className = 'ai-m' + (me ? ' me' : ''); d.innerHTML = html; list.appendChild(d); list.scrollTop = list.scrollHeight; return d; }
+  function cards(items) {
+    var d = document.createElement('div'); d.className = 'ai-d';
+    items.forEach(function (x) {
+      var i = x.i || x, q = x.q || 1, c = document.createElement('div'); c.className = 'ai-c';
+      c.innerHTML = '<span class="e">' + esc(i.emoji || '🍽️') + '</span><div><b>' + (i.veg ? '🟢 ' : '🔴 ') + esc(i.name) + '</b>' + (x.q ? q + ' × ' : '') + money(i.price) + (i.half_price != null && !x.q ? ' · half ' + money(i.half_price) : '') + '</div>' +
+        (H.add && i.available !== false ? '<button type="button">' + (x.q ? 'Add ' + q : 'Add') + '</button>' : '');
+      var b = c.querySelector('button');
+      if (b) b.onclick = function () { for (var k = 0; k < q; k++) H.add(i.id, false); b.textContent = '✓ Added'; b.classList.add('on'); };
+      d.appendChild(c);
+    });
+    list.appendChild(d);
+  }
+  function show(r) {
+    if (!r || !r.t) return;
+    add(r.t);
+    if (r.dishes && r.dishes.length) cards(r.dishes);
+    if (r.plan && r.plan.length) {
+      cards(r.plan);
+      if (H.add) { var all = document.createElement('button'); all.className = 'ai-a'; all.textContent = 'Add all to cart'; all.onclick = function () { r.plan.forEach(function (p) { for (var k = 0; k < p.q; k++) H.add(p.i.id, false); }); all.textContent = '✓ All added'; list.querySelectorAll('.ai-c button').forEach(function (b) { b.disabled = true; }); }; list.appendChild(all); }
+    }
+    (r.acts || []).forEach(function (a) { var b = document.createElement('button'); b.className = 'ai-a'; b.textContent = a.l; b.onclick = function () { a.f(); b.textContent = '✓ Sent'; b.disabled = true; }; list.appendChild(b); });
+    list.scrollTop = list.scrollHeight;
+  }
+  function ask(raw) {
+    raw = String(raw || '').trim(); if (!raw) return;
+    add(esc(raw), true); input.value = '';
+    var dots = add('<span class="ai-dots"><span></span><span></span><span></span></span>');
+    var q = norm(raw);
+    setTimeout(function () {
+      var r; try { r = role === 'guest' ? guest(q, raw) : staff(q); } catch (e) { console.error(e); r = { t: 'Sorry, something went wrong. Please try again.' }; }
+      Promise.resolve(r).then(function (x) { dots.remove(); show(x); }, function () { dots.remove(); show({ t: 'Sorry, I couldn’t load that. Please try again.' }); });
+    }, 350);
+  }
+  function toggle(on) {
+    open = on == null ? !open : on;
+    if (!open) { if (box) box.remove(); box = null; if (!H.inline) btn.style.display = ''; return; }
+    btn.style.display = 'none'; if (box) return;
+    box = document.createElement('div'); box.className = 'ai-w'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Envi helper');
+    box.innerHTML = '<div class="ai-h"><span class="ai-av">' + LOGO + '</span><div><b>Envi</b><small>Your Envedine helper · answers from your live data</small></div><button class="ai-x" aria-label="Close">×</button></div>' +
+      '<div class="ai-l"></div><div class="ai-ch"></div><form class="ai-f"><input placeholder="' + (role === 'guest' ? 'Ask about the menu…' : 'Ask anything about today…') + '" enterkeyhint="send" autocomplete="off"><button aria-label="Send">➤</button></form>';
+    document.body.appendChild(box);
+    list = box.querySelector('.ai-l'); input = box.querySelector('input');
+    box.querySelector('.ai-x').onclick = function () { toggle(false); };
+    box.querySelector('form').onsubmit = function (e) { e.preventDefault(); ask(input.value); };
+    var ch = box.querySelector('.ai-ch');
+    chipsFor().forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.textContent = c; b.onclick = function () { ask(c); }; ch.appendChild(b); });
+    var hello = role === 'guest' ? 'Namaste! 🙏 I’m <b>Envi</b>. Ask me what to eat — “spicy veg under 250”, “meal for 3” — and I’ll add it to your cart.'
+      : 'Hi' + (DB.whoName && DB.whoName() ? ' ' + esc(DB.whoName()) : '') + '! I’m <b>Envi</b>. Ask me anything about ' + (boss() ? 'sales, orders, stock and staff.' : role === 'cashier' ? 'bills and payments.' : 'orders and tables.');
+    add(hello);
+    show(tipsReply(false));
+  }
+  function refresh() {
+    if (!btn || role === 'guest') return;
+    var n = tips().filter(function (x) { return x.u; }).length;
+    badge.textContent = n; badge.style.display = n ? '' : 'none';
+  }
+
+  window.EDAI = {
+    mount: function (o) {
+      if (btn) return; H = o || {}; role = H.role || 'guest';
+      var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+      document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-envi]')) toggle(true); });
+      btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ai-b'; btn.setAttribute('aria-label', 'Ask Envi, your helper'); btn.title = 'Ask Envi';
+      btn.style.bottom = 'calc(' + (H.bottom || 16) + 'px + env(safe-area-inset-bottom))';
+      btn.innerHTML = LOGO + '<span class="ai-n" style="display:none"></span>';
+      badge = btn.querySelector('.ai-n');
+      btn.onclick = function () { toggle(true); };
+      if (H.inline) btn.style.display = 'none'; else document.body.appendChild(btn);
+      if (DB.onChange) unsub = DB.onChange(refresh);
+      refresh(); setInterval(refresh, 30000);
+    },
+    dockBtn: function () { return '<button class="envi" type="button" data-envi="1" aria-label="Ask Envi, your menu helper" title="Ask Envi">' + LOGO + '</button>'; },
+    setBottom: function (px) { if (btn) btn.style.bottom = 'calc(' + px + 'px + env(safe-area-inset-bottom))'; },
+    _ask: function (q) { return role === 'guest' ? guest(norm(q), q) : staff(norm(q)); } // used by tests
+  };
+})();
