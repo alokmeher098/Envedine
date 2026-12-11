@@ -85,6 +85,7 @@
   .served summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
   .served .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); gap: 10px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 800; z-index: 30; max-width: calc(100% - 32px); text-align: center; }
+.aib { padding: 10px 16px 0; }
 </style>
 </head>
 <body>
@@ -122,11 +123,11 @@
   }
   function build() {
     S = DB.settings(); document.title = 'Kitchen · ' + S.name;
-    EDAI.mount({ role: 'kitchen', bottom: 20 });
+    EDAI.mount({ role: 'kitchen', noFab: true });
     app.innerHTML = '<button class="soundbar" id="sb"' + (audio || !sound ? ' hidden' : '') + '>🔔 Tap here to turn on the new-order sound</button>' +
       '<header><h1>' + esc(S.name) + '<small>Kitchen</small></h1><span class="clock" id="clock"></span>' +
       '<button class="hbtn' + (sound ? ' on' : '') + '" id="snd"></button><button class="hbtn' + (autoKot ? ' on' : '') + '" id="akot" aria-pressed="' + autoKot + '">🖨 Auto KOT ' + (autoKot ? 'on' : 'off') + '</button>' + UI.fsBtn('hbtn') + '<button class="hbtn" id="out">Lock</button></header>' +
-      '<div class="calls" id="calls"></div><div class="tabs" id="tabs"></div><div class="board" id="board"></div><div class="served" id="served"></div>';
+      '<div class="aib">' + EDAI.bar(true) + '</div><div class="calls" id="calls"></div><div class="tabs" id="tabs"></div><div class="board" id="board"></div><div class="served" id="served"></div>';
     soundLabel();
     app.onclick = onClick;
     app.oninput = function (e) { var id = e.target.dataset.custom; if (id) { var v = e.target.value | 0; if (v > 0) { pick[id] = Math.min(180, v); marks(id); } } };

@@ -434,6 +434,36 @@
     '.ai-f{display:flex;gap:8px;padding:10px 12px 12px}.ai-f input{flex:1;min-width:0;border:1px solid #dcd5c6;border-radius:22px;padding:10px 14px;font:15px Inter,system-ui;background:#fff;color:#1b1b1b;outline:none}.ai-f input:focus{border-color:#17171c}' +
     '.ai-f button{width:42px;height:42px;border-radius:50%;border:0;background:#17171c;color:#c6f432;font:700 18px system-ui;cursor:pointer}' +
     '.ai-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#aaa;animation:aidt 1s infinite}.ai-dots span:nth-child(2){animation-delay:.15s}.ai-dots span:nth-child(3){animation-delay:.3s}@keyframes aidt{50%{opacity:.25}}';
+  CSS += '.ai-bar{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid #dcd5c6;border-radius:16px;padding:6px 6px 6px 12px;box-shadow:0 2px 10px rgba(0,0,0,.05);color:#1b1b1b;margin:0}' +
+    '.ai-bar:focus-within{border-color:#17171c}.ai-bar>svg{flex:none;width:20px;height:20px;color:#777}.ai-bw{position:relative;flex:1;min-width:0;display:block;cursor:text}' +
+    '.ai-bw input{width:100%;border:0!important;outline:0;background:transparent!important;font:16px Inter,system-ui,sans-serif;color:inherit;padding:8px 0!important;box-shadow:none!important;-webkit-appearance:none;appearance:none}' +
+    '.ai-ph{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);color:#8a8578;font:15px/1.25 Inter,system-ui,sans-serif;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s,transform .35s}' +
+    '.ai-ph.out{opacity:0;transform:translateY(-80%)}.ai-ph.in{opacity:0;transform:translateY(-20%);transition:none}.ai-ph b{color:#1b1b1b;font-weight:700}' +
+    '.ai-tile{position:relative;flex:none;width:42px;height:42px;border:0;border-radius:12px;background:#17171c;display:grid;place-items:center;cursor:pointer;padding:0}.ai-tile svg{width:18px;height:23px}.ai-tile .ai-n{top:-6px;right:-6px}' +
+    '.ai-bar.dark{background:#1f2522;border-color:#34403a;color:#eee}.ai-bar.dark .ai-ph{color:#9aa39d}.ai-bar.dark .ai-ph b{color:#fff}.ai-bar.dark .ai-tile{background:#c6f432}.ai-bar.dark .ai-tile line,.ai-bar.dark .ai-tile circle{stroke:#17171c;fill:#17171c}';
+  var SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>';
+  function hints() {
+    return {
+      guest: ['Search dishes or ask <b>Envi</b>', '\u201cspicy veg under \u20b9250\u201d', '\u201cmeal for 2 under \u20b9800\u201d', '\u201csomething sweet\u201d', '\u201cwhat is in Paneer Tikka?\u201d', '\u201ccold drinks\u201d', '\u201cwhere is my order?\u201d', '\u201ccall the waiter\u201d'],
+      kitchen: ['Ask <b>Envi</b> about the kitchen', '\u201cwhat to cook now?\u201d', '\u201clate orders\u201d', '\u201ctable 5\u201d', '\u201cready not served\u201d'],
+      waiter: ['Ask <b>Envi</b> about your tables', '\u201ctables calling\u201d', '\u201cready to serve\u201d', '\u201cfree tables\u201d', '\u201ctable 5\u201d', '\u201clate orders\u201d'],
+      cashier: ['Ask <b>Envi</b> about bills', '\u201cunpaid bills\u201d', '\u201ccollected today\u201d', '\u201ctable 5\u201d', '\u201ctables with guests\u201d'],
+      manager: ['Ask <b>Envi</b> about your restaurant', '\u201ctoday\u2019s sales\u201d', '\u201clow stock\u201d', '\u201cbest dish this week\u201d', '\u201cstaff today\u201d', '\u201clate orders\u201d', '\u201cfeedback\u201d'],
+      owner: ['Ask <b>Envi</b> about your restaurant', '\u201ctoday\u2019s sales\u201d', '\u201cprofit this month\u201d', '\u201cbest dish this week\u201d', '\u201clow stock\u201d', '\u201ccompare with yesterday\u201d', '\u201cbusiest hour\u201d', '\u201cunpaid bills\u201d']
+    }[role] || ['Ask <b>Envi</b>'];
+  }
+  var hintN = 0;
+  function rotate(first) {
+    var hs = hints(); if (!first) hintN = (hintN + 1) % hs.length;
+    document.querySelectorAll('.ai-bw').forEach(function (w) {
+      var inp = w.querySelector('input'), ph = w.querySelector('.ai-ph'); if (!inp || !ph) return;
+      ph.style.display = inp.value ? 'none' : '';
+      if (inp.value || document.activeElement === inp && !first) return;
+      if (first || !ph.innerHTML) { ph.innerHTML = hs[hintN]; return; }
+      ph.classList.add('out');
+      setTimeout(function () { ph.innerHTML = hs[hintN]; ph.classList.remove('out'); ph.classList.add('in'); void ph.offsetWidth; ph.classList.remove('in'); }, 350);
+    });
+  }
   var LOGO = '<svg viewBox="290 266 500 612"><line x1="327" y1="326" x2="536" y2="742" stroke="#c6f432" stroke-width="44" stroke-linecap="round"/><line x1="752" y1="302" x2="545" y2="746" stroke="#c6f432" stroke-width="66" stroke-linecap="round"/><circle cx="540" cy="800" r="58" fill="#c6f432"/></svg>';
 
   function add(html, me) { var d = document.createElement('div'); d.className = 'ai-m' + (me ? ' me' : ''); d.innerHTML = html; list.appendChild(d); list.scrollTop = list.scrollHeight; return d; }
@@ -472,7 +502,7 @@
   }
   function toggle(on) {
     open = on == null ? !open : on;
-    if (!open) { if (box) box.remove(); box = null; if (!H.inline) btn.style.display = ''; return; }
+    if (!open) { if (box) box.remove(); box = null; if (!H.inline && !H.noFab) btn.style.display = ''; return; }
     btn.style.display = 'none'; if (box) return;
     box = document.createElement('div'); box.className = 'ai-w'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Envi helper');
     box.innerHTML = '<div class="ai-h"><span class="ai-av">' + LOGO + '</span><div><b>Envi</b><small>Your Envedine helper · answers from your live data</small></div><button class="ai-x" aria-label="Close">×</button></div>' +
@@ -491,23 +521,43 @@
   function refresh() {
     if (!btn || role === 'guest') return;
     var n = tips().filter(function (x) { return x.u; }).length;
-    badge.textContent = n; badge.style.display = n ? '' : 'none';
+    [badge].concat([].slice.call(document.querySelectorAll('.ai-tile .ai-n'))).forEach(function (b) { b.textContent = n; b.style.display = n ? '' : 'none'; });
   }
+  function askOpen(text) { toggle(true); if (text && String(text).trim()) ask(text); }
 
   window.EDAI = {
     mount: function (o) {
       if (btn) return; H = o || {}; role = H.role || 'guest';
       var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-      document.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-envi]')) toggle(true); });
+      document.addEventListener('click', function (e) {
+        var t = e.target.closest && e.target.closest('[data-envi]'); if (!t) return;
+        var f = t.closest('form') || t.parentElement, inp = f && f.querySelector('.ai-bw input'); var v = inp ? inp.value : '';
+        if (inp && f.hasAttribute('data-envi-bar')) inp.value = '';
+        askOpen(v); rotate(true);
+      });
+      document.addEventListener('submit', function (e) {
+        var f = e.target; if (!f.hasAttribute || !f.hasAttribute('data-envi-bar')) return;
+        e.preventDefault(); var inp = f.querySelector('input'), v = inp.value; inp.value = ''; inp.blur(); askOpen(v); rotate(true);
+      });
+      document.addEventListener('input', function (e) { if (e.target.closest && e.target.closest('.ai-bw')) rotate(true); });
+      setInterval(function () { rotate(false); }, 3000); setTimeout(function () { rotate(true); }, 0);
       btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ai-b'; btn.setAttribute('aria-label', 'Ask Envi, your helper'); btn.title = 'Ask Envi';
       btn.style.bottom = 'calc(' + (H.bottom || 16) + 'px + env(safe-area-inset-bottom))';
       btn.innerHTML = LOGO + '<span class="ai-n" style="display:none"></span>';
       badge = btn.querySelector('.ai-n');
       btn.onclick = function () { toggle(true); };
-      if (H.inline) btn.style.display = 'none'; else document.body.appendChild(btn);
+      if (H.inline || H.noFab) btn.style.display = 'none'; else document.body.appendChild(btn);
       if (DB.onChange) unsub = DB.onChange(refresh);
       refresh(); setInterval(refresh, 30000);
     },
+    // A search bar that talks to Envi; its hint text changes every 3 seconds. dark = for dark screens.
+    bar: function (dark) {
+      return '<form class="ai-bar' + (dark ? ' dark' : '') + '" data-envi-bar="1" role="search">' + SEARCH + '<label class="ai-bw"><input type="search" enterkeyhint="send" autocomplete="off" aria-label="Ask Envi"><span class="ai-ph"></span></label>' +
+        '<button type="button" class="ai-tile" data-envi="1" aria-label="Open Envi">' + LOGO + '<span class="ai-n" style="display:none"></span></button></form>';
+    },
+    // Envi's tile and rotating hint for a page's own search box (the menu's dish search).
+    tile: function () { return '<button type="button" class="ai-tile" data-envi="1" aria-label="Ask Envi" title="Ask Envi">' + LOGO + '</button>'; },
+    ask: function (text) { askOpen(text); },
     dockBtn: function () { return '<button class="envi" type="button" data-envi="1" aria-label="Ask Envi, your menu helper" title="Ask Envi">' + LOGO + '</button>'; },
     setBottom: function (px) { if (btn) btn.style.bottom = 'calc(' + px + 'px + env(safe-area-inset-bottom))'; },
     _ask: function (q) { return role === 'guest' ? guest(norm(q), q) : staff(norm(q)); } // used by tests

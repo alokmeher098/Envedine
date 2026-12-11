@@ -237,6 +237,7 @@
   .combo-list button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 10px; border-radius: 8px; font: inherit; font-size: 14px; cursor: pointer; color: #17171c; }
   .combo-list button:hover { background: #f3efe7; }
   .combo-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #8a847b; padding: 8px 10px 4px; }
+.aib { padding-top: 12px; padding-bottom: 4px; }
 </style>
 <style id="rcss"></style>
 </head>
@@ -317,11 +318,11 @@
   function draw() {
     S = DB.settings(); UI.brand(S); document.title = 'Admin · ' + S.name;
     var who = DB.who();
-    EDAI.mount({ role: who, bottom: 20 });
+    EDAI.mount({ role: who, noFab: true });
     TABS = ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
     app.innerHTML = '<header><div class="wrap">' + (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '</h1>' +
       (CFG.ownerSession ? '<a href="/account">← Account</a>' : '') + '<span class="who">' + esc(who === 'owner' ? 'Owner' : (DB.whoName('admin') || WHO_LABEL[who] || who)) + '</span>' + (STARTER ? '' : '<a href="waiter.html" target="_blank">Waiter ↗</a>') + '<a href="kitchen.html" target="_blank">Kitchen ↗</a><a href="menu.html?t=1" target="_blank">Customer menu ↗</a>' + UI.fsBtn() + '<button id="out">Lock</button></div></header>' +
-      '<nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav><main class="wrap" id="main"></main>';
+      '<div class="wrap aib">' + EDAI.bar() + '</div><nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav><main class="wrap" id="main"></main>';
     app.onclick = onClick;
     if (!boot.listening) {
       boot.listening = true;
