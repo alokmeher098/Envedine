@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type Req = { id: string; status: string; name: string; email: string; phone: string; panels: string[] | null; active: boolean | null };
 const LABEL: Record<string, string> = { waiter: 'Waiter', kitchen: 'Kitchen (chef)', cashier: 'Cashier', manager: 'Manager' };
@@ -18,7 +18,10 @@ export default function TeamClient({ outlet, code, joinUrl, roles, list, max, us
     location.reload();
   }
   const pending = list.filter((x) => x.status === 'pending'), active = list.filter((x) => x.status === 'active');
-  const share = `Join our restaurant on Envedine: ${joinUrl}`;
+  // Use the address this page is open on, so the link always works even if APP_URL is set wrong.
+  const [link, setLink] = useState(joinUrl);
+  useEffect(() => { setLink(`${location.origin}/join?code=${code}`); }, [code]);
+  const share = `Join our restaurant on Envedine: ${link}`;
   return (
     <section className="card team-card">
       <div className="team-head">
@@ -30,7 +33,7 @@ export default function TeamClient({ outlet, code, joinUrl, roles, list, max, us
       </div>
       <div className="team-actions">
         <a className="btn btn-dark btn-sm" href={`https://wa.me/?text=${encodeURIComponent(share)}`} target="_blank" rel="noopener">Share on WhatsApp</a>
-        <button type="button" className="btn btn-line btn-sm" onClick={() => { navigator.clipboard?.writeText(joinUrl); setErr('Join link copied.'); }}>Copy join link</button>
+        <button type="button" className="btn btn-line btn-sm" onClick={() => { navigator.clipboard?.writeText(link); setErr('Join link copied.'); }}>Copy join link</button>
         <button type="button" className="btn btn-line btn-sm" disabled={!!busy} onClick={() => act('newcode')}>New code</button>
       </div>
       {pending.length > 0 && <h3 className="team-sub">Waiting for you ({pending.length})</h3>}
