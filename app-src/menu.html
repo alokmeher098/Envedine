@@ -34,9 +34,9 @@
   .tools { position: sticky; top: 0; z-index: 5; margin-top: -38px; }
   .tools .box { background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); padding: 10px; }
   .search { display: flex; gap: 8px; }
-  .search .sq { flex: 1; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 0 12px; }
-  .search .sq:focus-within { border-color: var(--brand); }
-  .search .ai-tile { width: 44px; height: auto; align-self: stretch; }
+  .search input { flex: 1; border: 1px solid var(--line); background: var(--bg); border-radius: 12px; padding: 10px 12px; outline: none; font-size: 16px; }
+  .search input:focus { border-color: var(--brand); }
+  .tools .ai-bar { margin-bottom: 10px; }
   .vegt { display: flex; gap: 6px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; font-weight: 700; font-size: 13px; white-space: nowrap; }
   .vegt[aria-pressed="true"] { border-color: var(--veg); background: var(--ok-soft); color: var(--veg); }
   .cats { display: flex; gap: 8px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; }
@@ -250,14 +250,13 @@
       (active.length ? '<div class="pills"><button class="pill" data-go="' + active[0].id + '"><span class="dot"></span>Track order #' + active[0].n + ' →</button>' +
         (active.length > 1 ? '<span class="pill ghost">' + active.length + ' orders</span>' : '') + '</div>' : '') +
       '</div></header>' +
-      '<div class="tools"><div class="wrap"><div class="box"><div class="search"><label class="ai-bw sq"><input id="q" type="search" enterkeyhint="search" autocomplete="off" value="' + esc(query) + '" aria-label="Search dishes or ask Envi"><span class="ai-ph"></span></label>' + EDAI.tile() +
+      '<div class="tools"><div class="wrap"><div class="box">' + EDAI.bar() + '<div class="search"><input id="q" type="search" placeholder="Search dishes" value="' + esc(query) + '" aria-label="Search the menu">' +
       '<button class="vegt" id="veg" aria-pressed="' + vegOnly + '"><span class="mark veg"></span>Veg only</button></div>' +
       '<div class="cats" id="cats">' + (specials().length ? '<button data-cat="__special">⭐ Today\u2019s special</button>' : '') + cats().map(function (c) { return '<button data-cat="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div></div></div></div>' +
       loyaltyBanner() +
       '<main class="wrap" id="list">' + listHtml() + '</main><div class="dock"><div class="in" id="dock"></div></div>';
     var q = document.getElementById('q');
     q.oninput = function () { query = q.value.trim(); document.getElementById('list').innerHTML = listHtml(); spy(); };
-    q.onkeydown = function (e) { if (e.key === 'Enter' && q.value.trim()) { e.preventDefault(); var v = q.value; q.value = ''; query = ''; document.getElementById('list').innerHTML = listHtml(); spy(); q.blur(); EDAI.ask(v); } };
     app.onclick = onMenuClick;
     renderDock(); spy();
     if (keep) window.scrollTo(0, y);
