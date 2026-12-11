@@ -420,29 +420,44 @@
   // ------------------------------------------------------------------ chat window
   var CSS = '.ai-b{position:fixed;right:16px;z-index:35;width:54px;height:54px;border-radius:50%;border:0;background:#17171c;color:#c6f432;font:700 22px system-ui;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;display:grid;place-items:center;transition:transform .15s}' +
     '.ai-b:active{transform:scale(.92)}.ai-b svg{width:40px;height:40px}.ai-n{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e5483d;color:#fff;font:800 11px/20px system-ui;box-sizing:border-box}' +
-    '.ai-w{position:fixed;right:16px;bottom:16px;z-index:45;width:min(380px,calc(100vw - 32px));height:min(600px,calc(100vh - 32px));background:#fbfaf7;color:#1b1b1b;border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;font:15px/1.45 Inter,system-ui,sans-serif;transform-origin:bottom right;animation:aiin .22s cubic-bezier(.2,.8,.2,1)}' +
+    '.ai-w{position:fixed;right:16px;bottom:16px;z-index:45;width:min(380px,calc(100vw - 32px));height:min(600px,calc(100vh - 32px));background:var(--ai-bg,#fbfaf7);color:var(--ai-ink,#1b1b1b);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;font:15px/1.45 Inter,system-ui,sans-serif;transform-origin:bottom right;animation:aiin .22s cubic-bezier(.2,.8,.2,1)}' +
     '@keyframes aiin{from{opacity:0;transform:scale(.9) translateY(10px)}}' +
     '@media (max-width:520px){.ai-w{right:0;left:0;bottom:0;width:100%;height:min(88vh,640px);border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}}' +
-    '.ai-h{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#17171c;color:#fff}.ai-h b{font:700 16px "Space Grotesk",system-ui}.ai-h small{display:block;color:#a9a9a9;font-size:11px;font-weight:500}' +
+    '.ai-h{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--ai-hd,#17171c);color:#fff}.ai-h b{font:700 16px "Space Grotesk",system-ui}.ai-h small{display:block;color:#a9a9a9;font-size:11px;font-weight:500}' +
     '.ai-h .ai-x{margin-left:auto;background:none;border:0;color:#fff;font-size:26px;line-height:1;cursor:pointer;padding:0 4px}.ai-av{width:38px;height:38px;flex:none;display:grid;place-items:center}.ai-av svg{width:38px;height:38px}' +
     '.ai-l{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}' +
-    '.ai-m{max-width:88%;padding:9px 12px;border-radius:14px;background:#fff;border:1px solid #ece7dc;align-self:flex-start;word-wrap:break-word}.ai-m.me{align-self:flex-end;background:#17171c;color:#fff;border-color:#17171c}' +
-    '.ai-m small{color:#888}.ai-d{display:flex;flex-direction:column;gap:6px;align-self:stretch}.ai-c{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid #ece7dc;border-radius:12px;padding:8px 10px}' +
-    '.ai-c .e{font-size:22px;width:30px;text-align:center}.ai-c div{flex:1;min-width:0;font-size:13px}.ai-c div b{display:block;font-size:14px}.ai-c button,.ai-a{border:1px solid #2e7d4f;background:#fff;color:#2e7d4f;border-radius:9px;padding:5px 10px;font:800 12px system-ui;cursor:pointer;white-space:nowrap}' +
-    '.ai-c button.on{background:#2e7d4f;color:#fff}.ai-a{align-self:flex-start;padding:8px 12px;font-size:13px}' +
-    '.ai-ch{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}.ai-ch button{flex:none;border:1px solid #dcd5c6;background:#fff;color:#1b1b1b;border-radius:16px;padding:6px 11px;font:600 12.5px Inter,system-ui;cursor:pointer}' +
-    '.ai-f{display:flex;gap:8px;padding:10px 12px 12px}.ai-f input{flex:1;min-width:0;border:1px solid #dcd5c6;border-radius:22px;padding:10px 14px;font:15px Inter,system-ui;background:#fff;color:#1b1b1b;outline:none}.ai-f input:focus{border-color:#17171c}' +
-    '.ai-f button{width:42px;height:42px;border-radius:50%;border:0;background:#17171c;color:#c6f432;font:700 18px system-ui;cursor:pointer}' +
+    '.ai-m{max-width:88%;padding:9px 12px;border-radius:14px;background:var(--ai-card,#fff);border:1px solid var(--ai-line,#ece7dc);align-self:flex-start;word-wrap:break-word}.ai-m.me{align-self:flex-end;background:var(--ai-hd,#17171c);color:#fff;border-color:transparent}' +
+    '.ai-m small{color:var(--ai-muted,#888)}.ai-d{display:flex;flex-direction:column;gap:6px;align-self:stretch}.ai-c{display:flex;align-items:center;gap:10px;background:var(--ai-card,#fff);border:1px solid var(--ai-line,#ece7dc);border-radius:12px;padding:8px 10px}' +
+    '.ai-c .e{font-size:22px;width:30px;text-align:center}.ai-c div{flex:1;min-width:0;font-size:13px}.ai-c div b{display:block;font-size:14px}.ai-c button,.ai-a{border:1px solid var(--ai-acc,#2e7d4f);background:var(--ai-card,#fff);color:var(--ai-acc,#2e7d4f);border-radius:9px;padding:5px 10px;font:800 12px system-ui;cursor:pointer;white-space:nowrap}' +
+    '.ai-c button.on{background:var(--ai-acc,#2e7d4f);color:#fff}.ai-a{align-self:flex-start;padding:8px 12px;font-size:13px}' +
+    '.ai-ch{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}.ai-ch button{flex:none;border:1px solid var(--ai-line,#dcd5c6);background:var(--ai-card,#fff);color:var(--ai-ink,#1b1b1b);border-radius:16px;padding:6px 11px;font:600 12.5px Inter,system-ui;cursor:pointer}' +
+    '.ai-f{display:flex;gap:8px;padding:10px 12px 12px}.ai-f input{flex:1;min-width:0;border:1px solid var(--ai-line,#dcd5c6);border-radius:22px;padding:10px 14px;font:16px Inter,system-ui;background:var(--ai-card,#fff);color:var(--ai-ink,#1b1b1b);outline:none}.ai-f input:focus{border-color:var(--ai-hd,#17171c)}' +
+    '.ai-f button{width:42px;height:42px;border-radius:50%;border:0;background:var(--ai-hd,#17171c);color:#c6f432;font:700 18px system-ui;cursor:pointer}' +
     '.ai-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#aaa;animation:aidt 1s infinite}.ai-dots span:nth-child(2){animation-delay:.15s}.ai-dots span:nth-child(3){animation-delay:.3s}@keyframes aidt{50%{opacity:.25}}';
-  CSS += '.ai-bar{display:flex;align-items:center;gap:10px;background:#fff;border:1.5px solid #dcd5c6;border-radius:16px;padding:6px 6px 6px 12px;box-shadow:0 2px 10px rgba(0,0,0,.05);color:#1b1b1b;margin:0}' +
-    '.ai-bar:focus-within{border-color:#17171c}.ai-bar>svg{flex:none;width:20px;height:20px;color:#777}.ai-bw{position:relative;flex:1;min-width:0;display:block;cursor:text}' +
+  CSS += '.ai-bar{display:flex;align-items:center;gap:10px;background:var(--ai-card,#fff);border:1.5px solid var(--ai-line,#dcd5c6);border-radius:16px;padding:6px 6px 6px 12px;box-shadow:0 2px 10px rgba(0,0,0,.05);color:var(--ai-ink,#1b1b1b);margin:0}' +
+    '.ai-bar:focus-within{border-color:var(--ai-hd,#17171c)}.ai-bar>svg{flex:none;width:20px;height:20px;color:var(--ai-muted,#777)}.ai-bw{position:relative;flex:1;min-width:0;display:block;cursor:text}' +
     '.ai-bw input{width:100%;border:0!important;outline:0;background:transparent!important;font:16px Inter,system-ui,sans-serif;color:inherit;padding:8px 0!important;box-shadow:none!important;-webkit-appearance:none;appearance:none}' +
-    '.ai-ph{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);color:#8a8578;font:15px/1.25 Inter,system-ui,sans-serif;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s,transform .35s}' +
-    '.ai-ph.out{opacity:0;transform:translateY(-80%)}.ai-ph.in{opacity:0;transform:translateY(-20%);transition:none}.ai-ph b{color:#1b1b1b;font-weight:700}' +
+    '.ai-ph{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);color:var(--ai-muted,#8a8578);font:15px/1.25 Inter,system-ui,sans-serif;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s,transform .35s}' +
+    '.ai-ph.out{opacity:0;transform:translateY(-80%)}.ai-ph.in{opacity:0;transform:translateY(-20%);transition:none}.ai-ph b{color:var(--ai-ink,#1b1b1b);font-weight:700}' +
     '.ai-tile{position:relative;flex:none;width:44px;height:44px;border:0;border-radius:4px;background:none;display:grid;place-items:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}.ai-tile svg{width:44px;height:44px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.18))}.ai-tile .ai-n{top:-6px;right:-6px}' +
     '.ai-bar.dark{background:#1f2522;border-color:#34403a;color:#eee}.ai-bar.dark .ai-ph{color:#9aa39d}.ai-bar.dark .ai-ph b{color:#fff}';
   var SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>';
+  var TABH = {
+    stock: ['Ask <b>Envi</b> about stock', '\u201clow stock\u201d', '\u201cwhat will run out tonight?\u201d', '\u201cbest dish this week\u201d'],
+    bills: ['Ask <b>Envi</b> about bills', '\u201cunpaid bills\u201d', '\u201ccollected today\u201d', '\u201caverage bill\u201d', '\u201csales yesterday\u201d'],
+    expenses: ['Ask <b>Envi</b> about money', '\u201cprofit this month\u201d', '\u201cprofit today\u201d', '\u201csales this month\u201d'],
+    staff: ['Ask <b>Envi</b> about staff', '\u201cstaff today\u201d', '\u201cwho is absent?\u201d'],
+    feedback: ['Ask <b>Envi</b> about guests', '\u201cfeedback\u201d', '\u201cany low ratings?\u201d'],
+    menu: ['Ask <b>Envi</b> about dishes', '\u201cbest dish this week\u201d', '\u201cleast sold this month\u201d', '\u201ctop dishes today\u201d'],
+    live: ['Ask <b>Envi</b> about tables', '\u201ctables with guests\u201d', '\u201clate orders\u201d', '\u201cunpaid bills\u201d', '\u201ctable 5\u201d'],
+    pos: ['Ask <b>Envi</b> while billing', '\u201cunpaid bills\u201d', '\u201ctable 5\u201d', '\u201ccollected today\u201d'],
+    reports: ['Ask <b>Envi</b> about the month', '\u201csales this month\u201d', '\u201cprofit last month\u201d', '\u201cbest dish this month\u201d']
+  };
+  // The page's tabs are its [data-tab] buttons (admin, waiter and kitchen all use them); the open one has class "on".
+  function tabBtn(t) { return document.querySelector('[data-tab="' + t + '"]'); }
+  function tab() { var b = document.querySelector('[data-tab].on'); return b ? b.dataset.tab : ''; }
   function hints() {
+    if (TABH[tab()]) return TABH[tab()];
     return {
       guest: ['Ask <b>Envi</b> what to eat', '\u201cspicy veg under \u20b9250\u201d', '\u201cmeal for 2 under \u20b9800\u201d', '\u201csomething sweet\u201d', '\u201cwhat is in Paneer Tikka?\u201d', '\u201ccold drinks\u201d', '\u201cwhere is my order?\u201d', '\u201ccall the waiter\u201d'],
       kitchen: ['Ask <b>Envi</b> about the kitchen', '\u201cwhat to cook now?\u201d', '\u201clate orders\u201d', '\u201ctable 5\u201d', '\u201cready not served\u201d'],
@@ -452,9 +467,9 @@
       owner: ['Ask <b>Envi</b> about your restaurant', '\u201ctoday\u2019s sales\u201d', '\u201cprofit this month\u201d', '\u201cbest dish this week\u201d', '\u201clow stock\u201d', '\u201ccompare with yesterday\u201d', '\u201cbusiest hour\u201d', '\u201cunpaid bills\u201d']
     }[role] || ['Ask <b>Envi</b>'];
   }
-  var hintN = 0;
+  var hintN = 0, lastTab = '';
   function rotate(first) {
-    var hs = hints(); if (!first) hintN = (hintN + 1) % hs.length;
+    var hs = hints(), tb = tab(); if (tb !== lastTab) { lastTab = tb; hintN = 0; first = true; } else if (!first) hintN = (hintN + 1) % hs.length;
     document.querySelectorAll('.ai-bw').forEach(function (w) {
       var inp = w.querySelector('input'), ph = w.querySelector('.ai-ph'); if (!inp || !ph) return;
       ph.style.display = inp.value ? 'none' : '';
@@ -541,15 +556,36 @@
       var i = x.i || x, q = x.q || 1, c = document.createElement('div'); c.className = 'ai-c';
       c.innerHTML = '<span class="e">' + esc(i.emoji || '🍽️') + '</span><div><b>' + (i.veg ? '🟢 ' : '🔴 ') + esc(i.name) + '</b>' + (x.q ? q + ' × ' : '') + money(i.price) + (i.half_price != null && !x.q ? ' · half ' + money(i.half_price) : '') + '</div>' +
         (H.add && i.available !== false ? '<button type="button">' + (x.q ? 'Add ' + q : 'Add') + '</button>' : '');
+      var dv = c.querySelector('div'), el = document.getElementById('it-' + i.id);
+      if (el && role === 'guest') { dv.style.cursor = 'pointer'; dv.title = 'Show on the menu'; dv.onclick = function () {
+        toggle(false); var e2 = document.getElementById('it-' + i.id); if (!e2) return;
+        e2.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (e2.animate) e2.animate([{ boxShadow: '0 0 0 3px var(--ai-acc,#2e7d4f)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1400, easing: 'ease-out' });
+      }; }
       var b = c.querySelector('button');
       if (b) b.onclick = function () { for (var k = 0; k < q; k++) H.add(i.id, false); b.textContent = '✓ Added'; b.classList.add('on'); };
       d.appendChild(c);
     });
     list.appendChild(d);
   }
+  function goFor(q) {
+    var t = '';
+    if (role === 'guest') return '';
+    if (role === 'kitchen') t = has(q, /ready|serve/) ? 'ready' : has(q, /cook|prepare|late|making/) ? 'prep' : has(q, /new|incoming/) ? 'new' : '';
+    else if (role === 'waiter') t = has(q, /ready|serve|pickup/) ? 'ready' : has(q, /\bcall|calling|bell|water|asked/) ? 'calls' : has(q, /confirm|approv|pending|waiting/) ? 'confirm' : has(q, /take order|new order|free/) ? 'order' : '';
+    else t = has(q, /stock|finish|run out|low|left/) ? 'stock' : has(q, /unpaid|bill|collected|upi|cash|card|payment/) ? 'bills' : has(q, /staff|present|absent|attendance/) ? 'staff'
+      : has(q, /feedback|review|rating/) ? 'feedback' : has(q, /profit|loss|expense/) ? 'expenses' : has(q, /best|top|sold|worst|least|selling/) ? 'menu'
+      : has(q, /table|late|ready|calling|call|serve|busy|free/) ? 'live' : has(q, /sales|peak|compare|average|order|today/) ? 'home' : '';
+    return t && t !== tab() && tabBtn(t) ? t : '';
+  }
   function show(r) {
     if (!r || !r.t) return;
     add(r.t);
+    if (r.go) {
+      var g = document.createElement('button'), nm = (tabBtn(r.go).childNodes[0] || {}).textContent || r.go;
+      g.className = 'ai-a'; g.textContent = 'Open ' + nm.replace(/\s*\(\d+\)$/, '').trim() + ' \u2192';
+      g.onclick = function () { toggle(false); var b = tabBtn(r.go); if (b) b.click(); }; list.appendChild(g);
+    }
     if (r.dishes && r.dishes.length) cards(r.dishes);
     if (r.plan && r.plan.length) {
       cards(r.plan);
@@ -565,14 +601,28 @@
     var q = norm(raw);
     setTimeout(function () {
       var r; try { r = role === 'guest' ? guest(q, raw) : staff(q); } catch (e) { console.error(e); r = { t: 'Sorry, something went wrong. Please try again.' }; }
-      Promise.resolve(r).then(function (x) { dots.remove(); show(x); }, function () { dots.remove(); show({ t: 'Sorry, I couldn’t load that. Please try again.' }); });
+      Promise.resolve(r).then(function (x) { dots.remove(); if (x && !x.go) x.go = goFor(q); show(x); }, function () { dots.remove(); show({ t: 'Sorry, I couldn’t load that. Please try again.' }); });
     }, 350);
+  }
+  // Envi takes the page's own colours (plan theme, kitchen dark screen), so it looks like part of the page.
+  function sync() {
+    var cs = getComputedStyle(document.documentElement), v = function (k, d) { return (cs.getPropertyValue(k) || '').trim() || d; };
+    var hd = document.querySelector('header'), hb = hd ? getComputedStyle(hd).backgroundColor : '';
+    if (!hb || /rgba\(0, 0, 0, 0\)|transparent/.test(hb)) hb = '#17171c';
+    var r = document.documentElement.style, dark = role === 'kitchen';
+    r.setProperty('--ai-bg', dark ? '#1b1813' : v('--bg', '#fbfaf7'));
+    r.setProperty('--ai-card', dark ? '#2b2620' : v('--card', '#fff'));
+    r.setProperty('--ai-ink', dark ? '#f6efe6' : v('--ink', '#1b1b1b'));
+    r.setProperty('--ai-line', dark ? '#3a332b' : v('--line', '#e6ddd2'));
+    r.setProperty('--ai-muted', dark ? '#a99d8f' : v('--muted', '#777'));
+    r.setProperty('--ai-hd', role === 'guest' ? '#17171c' : hb);
+    r.setProperty('--ai-acc', dark ? '#3fb168' : v('--accent', v('--ok', '#2e7d4f')));
   }
   function toggle(on) {
     open = on == null ? !open : on;
     if (!open) { if (box) box.remove(); box = null; if (!H.inline && !H.noFab) btn.style.display = ''; return; }
     btn.style.display = 'none'; if (box) return;
-    box = document.createElement('div'); box.className = 'ai-w'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Envi helper');
+    sync(); box = document.createElement('div'); box.className = 'ai-w'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Envi helper');
     box.innerHTML = '<div class="ai-h"><span class="ai-av">' + LOGO + '</span><div><b>Envi</b><small>Your Envedine helper · answers from your live data</small></div><button class="ai-x" aria-label="Close">×</button></div>' +
       '<div class="ai-l"></div><div class="ai-ch"></div><form class="ai-f"><input placeholder="' + (role === 'guest' ? 'Ask about the menu…' : 'Ask anything about today…') + '" enterkeyhint="send" autocomplete="off"><button aria-label="Send">➤</button></form>';
     document.body.appendChild(box);
@@ -596,7 +646,8 @@
   window.EDAI = {
     mount: function (o) {
       if (btn) return; H = o || {}; role = H.role || 'guest';
-      var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); stampDefs();
+      var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); stampDefs(); sync(); setTimeout(sync, 0);
+      window.addEventListener('hashchange', function () { rotate(true); });
       document.addEventListener('click', function (e) {
         var t = e.target.closest && e.target.closest('[data-envi]'); if (!t) return;
         var f = t.closest('form') || t.parentElement, inp = f && f.querySelector('.ai-bw input'); var v = inp ? inp.value : '';
