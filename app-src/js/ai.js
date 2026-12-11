@@ -510,18 +510,28 @@
     ov.querySelectorAll('svg').forEach(function (x) { x.style.cssText = 'width:48px;height:48px;display:block'; });
     st.style.visibility = 'hidden';
     var ps = [].slice.call(ov.children), spread = function (p, i, k) { var a = PIECES[i][1], b = PIECES[i][2]; return 'translate(' + a * k + 'px,' + b * k + 'px) rotate(' + ((i % 2 ? 1 : -1) * k * 1.3) + 'deg)' + (a || b ? '' : ' scale(' + (1 + k / 60) + ')'); };
-    ps.forEach(function (p, i) { p.animate([{ transform: 'none' }, { transform: spread(p, i, 13) }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }); });
+    // 1 spread (fast)
+    ps.forEach(function (p, i) { p.animate([{ transform: 'none' }, { transform: spread(p, i, 12) }], { duration: 170, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' }); });
     setTimeout(function () {
+      // 2 pieces vanish, Envi swipes up
+      ov.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 70, fill: 'forwards' });
       done();
-      if (box && box.getAnimations) box.getAnimations().forEach(function (x) { x.finish(); });
-      var av = box && box.querySelector('.ai-av .ai-st'), ar = av && av.getBoundingClientRect();
-      if (!ar) { ov.remove(); st.style.visibility = ''; return; }
-      av.style.visibility = 'hidden';
-      var to = 'translate(' + ar.left + 'px,' + ar.top + 'px) scale(' + ar.width / 48 + ')';
-      ov.animate([{ transform: ov.style.transform }, { transform: to }], { duration: 420, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' });
-      ps.forEach(function (p, i) { p.animate([{ transform: spread(p, i, 13) }, { transform: spread(p, i, 16), offset: .55 }, { transform: 'none' }], { duration: 640, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }); });
-      setTimeout(function () { av.style.visibility = ''; ov.remove(); st.style.visibility = ''; av.animate([{ transform: 'scale(1.18)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }); }, 660);
-    }, 330);
+      if (!box) { ov.remove(); st.style.visibility = ''; return; }
+      box.style.animation = 'none';
+      var av = box.querySelector('.ai-av .ai-st'); if (av) av.style.visibility = 'hidden';
+      box.animate([{ transform: 'translateY(105%)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.85,.25,1)' });
+      setTimeout(function () {
+        // 3 teleport: the pieces appear at Envi's badge and snap together
+        var ar = av && av.getBoundingClientRect();
+        st.style.visibility = '';
+        if (!ar) { ov.remove(); return; }
+        ov.style.transform = 'translate(' + ar.left + 'px,' + ar.top + 'px) scale(' + ar.width / 48 + ')';
+        ov.getAnimations().forEach(function (x) { x.cancel(); });
+        ov.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 60, fill: 'forwards' });
+        ps.forEach(function (p, i) { p.getAnimations().forEach(function (x) { x.cancel(); }); p.animate([{ transform: spread(p, i, 9) }, { transform: 'none' }], { duration: 230, easing: 'cubic-bezier(.5,0,.2,1.25)', fill: 'forwards' }); });
+        setTimeout(function () { av.style.visibility = ''; ov.remove(); av.animate([{ transform: 'scale(1.15)' }, { transform: 'none' }], { duration: 180, easing: 'ease-out' }); }, 240);
+      }, 270);
+    }, 180);
   }
 
   function add(html, me) { var d = document.createElement('div'); d.className = 'ai-m' + (me ? ' me' : ''); d.innerHTML = html; list.appendChild(d); list.scrollTop = list.scrollHeight; return d; }
