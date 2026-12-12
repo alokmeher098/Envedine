@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Logo from './Logo';
 
 const LINKS = [
@@ -12,8 +12,34 @@ const LINKS = [
 
 export default function SiteHeader({ loggedIn = false }: { loggedIn?: boolean }) {
   const [open, setOpen] = useState(false);
+  const viaLink = useRef(false);
+  // A menu link: close the menu and go there, without the back button undoing it.
+  const go = (e: React.MouseEvent, href: string) => {
+    viaLink.current = true;
+    if (href.startsWith('/#') && location.pathname === '/') {
+      e.preventDefault();
+      history.replaceState(null, '', href);
+      document.getElementById(href.slice(2))?.scrollIntoView({ behavior: 'smooth' });
+    }
+    setOpen(false);
+  };
+  // The floating menu closes with the phone's back button or the Escape key.
+  useEffect(() => {
+    if (!open) return;
+    history.pushState({ edmenu: 1 }, '');
+    const back = () => setOpen(false);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('popstate', back);
+    window.addEventListener('keydown', key);
+    return () => {
+      window.removeEventListener('popstate', back);
+      window.removeEventListener('keydown', key);
+      if (!viaLink.current && history.state && history.state.edmenu) history.back();
+      viaLink.current = false;
+    };
+  }, [open]);
   return (
-    <header className="site-header">
+    <header className={'site-header' + (open ? ' menu-open' : '')}>
       <div className="wrap">
         <Logo />
         <nav className="nav" aria-label="Main">
@@ -31,10 +57,11 @@ export default function SiteHeader({ loggedIn = false }: { loggedIn?: boolean })
           </svg>
         </button>
       </div>
+      {open && <div className="nav-scrim" onClick={() => setOpen(false)} aria-hidden="true" />}
       <nav className={'mobile-nav' + (open ? ' open' : '')} aria-label="Mobile">
-        {LINKS.map(([href, label]) => <a key={href} href={href} onClick={() => setOpen(false)}>{label}</a>)}
-        <a href="/staff">Staff login</a>
-        {!loggedIn && <a href="/login">Login</a>}
+        {LINKS.map(([href, label]) => <a key={href} href={href} onClick={(e) => go(e, href)}>{label}</a>)}
+        <a href="/staff" onClick={(e) => go(e, '/staff')}>Staff login</a>
+        {!loggedIn && <a href="/login" onClick={(e) => go(e, '/login')}>Login</a>}
       </nav>
     </header>
   );

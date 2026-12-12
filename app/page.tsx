@@ -51,7 +51,7 @@ export default async function Home() {
           <div className="hero-text">
             <span className="pill">QR menu · Orders · Billing · Stock</span>
             <h1>Every order, straight to the kitchen.</h1>
-            <p className="lead">Guests scan the QR on the table, order and pay from their own phone. Your kitchen sees the order instantly. You see sales, stock and profit in one place.</p>
+            <p className="lead">Guests scan the QR on the table and order from their own phone, then pay by UPI at the end of the meal. Your kitchen sees the order instantly. You see sales, stock and profit in one place. Run a food cart? On the Food Cart plan guests pay first, then the food is cooked.</p>
             <div className="actions">
               <a href="/signup" className="btn btn-lime">Start 14-day free trial</a>
               <a href="/demo" className="btn btn-line">Try the live demo</a>
@@ -74,7 +74,7 @@ export default async function Home() {
             <div><b>Ready in a day</b><span>Add your menu, print QR codes, start</span></div>
             <div><b>No new hardware</b><span>Use the phones you already have</span></div>
             <div><b>UPI straight to you</b><span>Guests pay your UPI ID, no commission</span></div>
-            <div><b>Plans from ₹999</b><span>Per month. Start free, upgrade as you grow</span></div>
+            <div><b>Plans from ₹399</b><span>Per month. Start free, upgrade as you grow</span></div>
           </div>
         </section>
 

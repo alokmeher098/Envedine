@@ -4,7 +4,7 @@ export type Billing = 'monthly' | 'yearly';
 export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number; yearly: number; popular?: boolean; lead: string; items: string[] }> = {
   cart: {
     name: 'Food Cart', desc: 'For food carts and stalls run on one phone', monthly: 399, yearly: 3999, lead: 'Includes',
-    items: ['One QR code on your cart: guests scan, order and get a token number', 'Token on the guest’s phone, with a beep when the food is ready', 'Owner panel on your phone: new orders, confirm, ready, and mark paid by UPI or cash', 'Kitchen screen with sound, on the same phone or a second one', 'Walk-in orders in two taps', 'No bills or printer needed', 'Your UPI QR shown to guests', 'Half and full plates', 'Today’s sales: cash and UPI', 'Customer feedback', 'Fake order protection: you confirm QR orders', 'Envi helper', 'Team of 1: a kitchen login'],
+    items: ['One QR code on your cart: guests scan, order and get a token number', 'Token on the guest’s phone, with a beep when the food is ready', 'Pay first: guests pay by UPI or cash, the kitchen checks it, then cooks', 'Kitchen screen with sound, on the same phone or a second one', 'Guests can cancel within 2 minutes of paying; you give the cash back', 'No bills or printer needed', 'Your UPI QR shown to guests', 'Half and full plates', 'Today’s sales: cash and UPI', 'Customer feedback', 'Open / closed switch, sold-out dishes and walk-in orders right on the kitchen screen', 'Envi helper', 'Team of 1: a kitchen login'],
   },
   starter: {
     name: 'Starter', desc: 'For cafes and small restaurants', monthly: 999, yearly: 9999, lead: 'Includes',
