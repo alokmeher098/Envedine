@@ -843,7 +843,8 @@ end $$;
 
 create or replace function {{S}}.qm_set_available(p_pin text, p_id uuid, p_on boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare err text := {{S}}.qm_pin_error('manage', p_pin);
+-- On a Food Cart the cook marks dishes sold out from the kitchen screen.
+declare err text := {{S}}.qm_pin_error(case when coalesce(current_setting('envedine.plan', true), '') = 'cart' then 'kitchen' else 'manage' end, p_pin);
 begin
   if err is not null then return jsonb_build_object('error', err); end if;
   update {{S}}.qm_items set available = coalesce(p_on, true) where id = p_id;
