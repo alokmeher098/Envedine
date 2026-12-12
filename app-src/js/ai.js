@@ -441,7 +441,13 @@
     '.ai-ph{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);color:var(--ai-muted,#8a8578);font:15px/1.25 Inter,system-ui,sans-serif;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .35s,transform .35s}' +
     '.ai-ph.out{opacity:0;transform:translateY(-80%)}.ai-ph.in{opacity:0;transform:translateY(-20%);transition:none}.ai-ph b{color:var(--ai-ink,#1b1b1b);font-weight:700}' +
     '.ai-tile{position:relative;flex:none;width:44px;height:44px;border:0;border-radius:4px;background:none;display:grid;place-items:center;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}.ai-tile svg{width:44px;height:44px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.18))}.ai-tile .ai-n{top:-6px;right:-6px}' +
-    '.ai-bar.dark{background:#1f2522;border-color:#34403a;color:#eee}.ai-bar.dark .ai-ph{color:#9aa39d}.ai-bar.dark .ai-ph b{color:#fff}';
+    // Envi's glowing edge: an electric-green light runs around the bar (like a smart-speaker ring).
+    '@property --ai-a{syntax:"<angle>";inherits:false;initial-value:0deg}' +
+    '.ai-bar{border-color:transparent!important;background:linear-gradient(var(--ai-card,#fff),var(--ai-card,#fff)) padding-box,conic-gradient(from var(--ai-a),rgba(57,255,20,.18),#39ff14 12%,#c6f432 22%,rgba(57,255,20,.18) 38%,rgba(57,255,20,.18) 62%,#00ffa3 74%,#39ff14 84%,rgba(57,255,20,.18)) border-box;animation:ai-spin 3.2s linear infinite,ai-glow 2.4s ease-in-out infinite}' +
+    '.ai-bar.dark{background:linear-gradient(#1f2522,#1f2522) padding-box,conic-gradient(from var(--ai-a),rgba(57,255,20,.2),#39ff14 12%,#c6f432 22%,rgba(57,255,20,.2) 38%,rgba(57,255,20,.2) 62%,#00ffa3 74%,#39ff14 84%,rgba(57,255,20,.2)) border-box}' +
+    '@keyframes ai-spin{to{--ai-a:360deg}}@keyframes ai-glow{0%,100%{box-shadow:0 0 8px rgba(57,255,20,.25),0 0 0 rgba(57,255,20,0)}50%{box-shadow:0 0 16px rgba(57,255,20,.55),0 0 28px rgba(57,255,20,.18)}}' +
+    '@media (prefers-reduced-motion:reduce){.ai-bar{animation:none;box-shadow:0 0 10px rgba(57,255,20,.35)}}' +
+    '.ai-bar.dark{color:#eee}.ai-bar.dark .ai-ph{color:#9aa39d}.ai-bar.dark .ai-ph b{color:#fff}';
   var SEARCH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="16.5" y1="16.5" x2="21" y2="21"/></svg>';
   var TABH = {
     stock: ['Ask <b>Envi</b> about stock', '\u201clow stock\u201d', '\u201cwhat will run out tonight?\u201d', '\u201cbest dish this week\u201d'],
