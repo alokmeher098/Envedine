@@ -5,6 +5,7 @@ import { Check } from './Logo';
 
 export default function Pricing() {
   const [yearly, setYearly] = useState(false);
+  const [sel, setSel] = useState<string>((Object.keys(PLANS) as PlanId[]).find((k) => PLANS[k].popular) || 'growth');
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
     <>
@@ -18,12 +19,12 @@ export default function Pricing() {
         {(Object.keys(PLANS) as PlanId[]).map((id) => {
           const p = PLANS[id];
           return (
-            <div key={id} className={'plan' + (p.popular ? ' popular' : '')}>
+            <div key={id} className={'plan' + (sel === id ? ' popular' : '')} onClick={() => setSel(id)}>
               <div className="plan-top"><h3>{p.name}</h3>{p.popular && <span className="badge">Most popular</span>}{id === 'pro' && <span className="badge badge-ink">All features</span>}{id === 'cart' && <span className="badge badge-ink">One phone</span>}</div>
               <p className="muted" style={{ margin: '6px 0 0', fontSize: 15 }}>{p.desc}</p>
               <div className="price"><b>{inr(yearly ? p.yearly : p.monthly)}</b><span className="muted">{yearly ? '/ year' : '/ month'}</span></div>
               <p className="muted" style={{ margin: '0 0 20px', fontSize: 13 }}>{yearly ? `Save ${inr(p.monthly * 12 - p.yearly)} compared to monthly` : 'Billed monthly. Cancel any time.'}</p>
-              <a href={`/signup?plan=${id}`} className={'btn btn-block ' + (p.popular ? 'btn-lime' : 'btn-line')}>Start free trial</a>
+              <a href={`/signup?plan=${id}`} className={'btn btn-block ' + (sel === id ? 'btn-lime' : 'btn-line')}>Start free trial</a>
               <button type="button" className={'plan-more' + (open[id] ? ' on' : '')} aria-expanded={!!open[id]} aria-controls={'inc-' + id} onClick={() => setOpen((o) => ({ ...o, [id]: !o[id] }))}>
                 <span>{p.lead === 'Includes' ? 'What’s included' : p.lead}</span>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
