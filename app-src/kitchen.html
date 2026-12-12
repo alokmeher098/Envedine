@@ -133,6 +133,7 @@
     app.oninput = function (e) { var id = e.target.dataset.custom; if (id) { var v = e.target.value | 0; if (v > 0) { pick[id] = Math.min(180, v); marks(id); } } };
     load();
     unsub = DB.onChange(load);
+    if (!build.ca) { build.ca = 1; UI.cancelAlerts(); }
     tickT = setInterval(tick, 1000);
     remindT = setInterval(function () {
       if (sound && orders.some(function (o) { return o.status === 'placed' && DB.now() - Date.parse(o.created_at) > 60000; })) UI.beep(2, 990);

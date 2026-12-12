@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 // Every function checks its own PIN inside the restaurant's schema; this route adds the
 // subscription check, the plan limits and the owner's website login.
 const ALLOWED = new Set([
-  'qm_public', 'qm_menu', 'qm_place_order', 'qm_guest', 'qm_call', 'qm_add_feedback', 'qm_check', 'qm_kitchen',
+  'qm_public', 'qm_menu', 'qm_place_order', 'qm_cancel_order', 'qm_guest', 'qm_call', 'qm_add_feedback', 'qm_check', 'qm_kitchen',
   'qm_update_order', 'qm_done_call', 'qm_admin', 'qm_save_settings', 'qm_save_item', 'qm_set_available',
   'qm_delete_item', 'qm_move_item', 'qm_create_bill', 'qm_pay_bill', 'qm_cancel_bill',
   'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range',
@@ -70,8 +70,11 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
 
   // Guests are not signed in, so limit how often one network can place orders, call staff or rate.
   const ip = await clientIp();
-  const LIMITS: Record<string, [number, number]> = { qm_place_order: [30, 600], qm_call: [20, 600], qm_add_feedback: [20, 3600] };
+  const LIMITS: Record<string, [number, number]> = { qm_place_order: [30, 600], qm_call: [20, 600], qm_cancel_order: [20, 600], qm_add_feedback: [20, 3600] };
   if (LIMITS[fn] && !(await rateLimit(`${fn}:${r.id}:${ip}`, LIMITS[fn][0], LIMITS[fn][1]))) return fail('Too many requests from this network. Please wait a few minutes or ask a waiter.');
+
+  // Guests cancelling their own order is a Food Cart plan feature.
+  if (fn === 'qm_cancel_order' && acc.plan !== 'cart') return fail('Please ask the staff to cancel your order.');
 
   // Team size and panels come from the plan, never from the browser.
   if (fn === 'qm_save_member') {

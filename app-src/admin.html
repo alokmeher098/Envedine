@@ -351,6 +351,7 @@
     app.onclick = onClick;
     if (!boot.listening) {
       boot.listening = true;
+      UI.cancelAlerts();
       DB.onChange(function () {
         if (!document.getElementById('main')) return;
         S = DB.settings();

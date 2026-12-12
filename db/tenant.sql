@@ -122,6 +122,8 @@ alter table {{S}}.qm_settings add column if not exists halls jsonb not null defa
 alter table {{S}}.qm_items add column if not exists recipe jsonb not null default '[]'::jsonb;
 -- orders that existed before stock tracking count as already taken from stock
 alter table {{S}}.qm_orders add column if not exists stock_done boolean not null default true;
+-- set when the guest cancels their own order (before the kitchen starts cooking)
+alter table {{S}}.qm_orders add column if not exists cancelled_at timestamptz;
 alter table {{S}}.qm_orders alter column stock_done set default false;
 -- 'pending' = a QR order waiting for staff to confirm it before the kitchen sees it (stops fake orders from a photo of the QR code)
 alter table {{S}}.qm_settings add column if not exists confirm_orders boolean not null default true;
@@ -437,6 +439,22 @@ begin
     'bills', coalesce((select jsonb_agg(to_jsonb(b) - 'phone' || jsonb_build_object('loyal', b.phone <> '')) from {{S}}.qm_bills b
                         where b.id in (select bill_id from {{S}}.qm_orders where id = any(ids))), '[]'::jsonb),
     'fb', coalesce((select jsonb_agg(order_id) from {{S}}.qm_feedback where order_id = any(ids)), '[]'::jsonb));
+end $$;
+
+-- The guest can cancel their own order until the kitchen starts cooking it. The order id is
+-- only known to the phone that placed it, so it works as the guest's key.
+create or replace function {{S}}.qm_cancel_order(p_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare o {{S}}.qm_orders;
+begin
+  select * into o from {{S}}.qm_orders where id = p_id for update;
+  if not found then return jsonb_build_object('error', 'Order not found.'); end if;
+  if o.status = 'rejected' then return to_jsonb(o); end if;
+  if o.status not in ('pending', 'placed') or o.bill_id is not null then
+    return jsonb_build_object('error', 'The kitchen has already started cooking. Please ask the staff to cancel it.');
+  end if;
+  update {{S}}.qm_orders set status = 'rejected', cancelled_at = now() where id = p_id returning * into o;
+  return to_jsonb(o);
 end $$;
 
 create or replace function {{S}}.qm_call(p_table text, p_type text)

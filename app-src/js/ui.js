@@ -76,6 +76,19 @@
   UI.unlockAudio = function () {
     try { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
   };
+  // Kitchen, waiter and owner screens: tell staff when a guest cancels their order.
+  UI.cancelAlerts = function () {
+    var seen = null;
+    function check() {
+      var now = DB.now(), list = DB.orders(now - 6 * 36e5).filter(function (o) { return o.cancelled_at; });
+      if (seen) list.forEach(function (o) {
+        if (seen[o.id]) return;
+        UI.toast('✕ ' + UI.tableLabel(o.table) + ' cancelled by customer'); UI.beep(2, 440);
+      });
+      seen = {}; list.forEach(function (o) { seen[o.id] = 1; });
+    }
+    check(); DB.onChange(check);
+  };
   UI.beep = function (times, freq) {
     if (!ctx) return;
     for (var i = 0; i < (times || 1); i++) {

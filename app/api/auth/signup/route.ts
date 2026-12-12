@@ -41,6 +41,8 @@ export async function POST(req: Request) {
       const plan = b.kind === 'cart' ? 'cart' : 'growth';
       await c.query(`insert into restaurants (slug, schema_name, name, city, owner_id, plan) values ($1, $2, $3, $4, $5, $6)`, [slug, schema, restaurant, city, acc.rows[0].id, plan]);
       await provisionRestaurant(c, schema, restaurant, city);
+      // One person runs a food cart, so QR orders go straight to the kitchen.
+      if (plan === 'cart') await c.query(`update "${schema}".qm_settings set confirm_orders = false, table_service = false`);
       return { accountId: acc.rows[0].id as string, slug };
     });
     await startSession(out.accountId, email);
