@@ -78,6 +78,7 @@
   .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 700; z-index: 40; max-width: calc(100% - 32px); text-align: center; }
 .aib { padding: 10px 16px 10px; }
 .topfix { position: sticky; top: 0; z-index: 20; background: var(--bg); }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .topfix { background: color-mix(in srgb, var(--bg) 58%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 6px 20px rgba(0,0,0,.08); } .topfix header { background: color-mix(in srgb, var(--ink) 88%, transparent); } .topfix .tabs { background: color-mix(in srgb, var(--card) 50%, transparent); } }
 .topfix header, .topfix .tabs { position: static !important; }
 </style>
 </head>
