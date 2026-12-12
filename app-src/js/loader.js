@@ -36,15 +36,15 @@
     function css() {
       if (document.getElementById('ld-css')) return;
       var st = document.createElement('style'); st.id = 'ld-css';
-      st.textContent = '.ld{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;transition:opacity .25s}' +
-        '.ld.out{opacity:0;pointer-events:none}.ld-svg{width:150px;height:auto;overflow:visible}' +
+      st.textContent = '.ld{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;transition:opacity .25s}' +
+        '.ld.out{opacity:0;pointer-events:none}.ld-svg{width:75px;height:auto;overflow:visible}' +
         '.ld-sc{opacity:0}.ld .s-l,.ld-fly,.ld-tip{opacity:0}.ld .s-l.on{opacity:1;transition:opacity .15s}.ld .s-btn{transform-box:fill-box;transform-origin:center}.ld .s-btn.on{animation:ldTap .3s}' +
         '@keyframes ldTap{50%{transform:scale(.9);filter:brightness(1.3)}}' +
         '.ld-fly{transform-box:view-box;transform-origin:160px 55px}.ld.spike .ld-paper{opacity:0}.ld.spike .ld-fly{opacity:1;animation:ldFly .4s cubic-bezier(.45,0,.3,1) forwards}' +
         '.ld.spike .ld-tip{animation:ldTip .05s .34s forwards}' +
         '@keyframes ldFly{0%{opacity:0;transform:translate(92px,-60px) rotate(14deg)}30%{opacity:1}80%{transform:translate(92px,46px) rotate(-6deg)}100%{opacity:1;transform:translate(92px,40px) rotate(-4deg)}}' +
         '@keyframes ldTip{to{opacity:1}}.ld.printing .ld-led{animation:ldLed .5s steps(2) infinite}@keyframes ldLed{50%{fill:#1f6b3d}}' +
-        '.ld p{margin:0;font:600 14px system-ui,sans-serif;opacity:.7}';
+        '.ld p{margin:0;font:600 11px system-ui,sans-serif;opacity:.7}';
       document.head.appendChild(st);
     }
     // One round (seconds): scene 1 (0–0.75) the bill is made on the screen and Print is tapped; scene 2 (0.75–1.45)
