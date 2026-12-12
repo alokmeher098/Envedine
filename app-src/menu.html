@@ -458,7 +458,7 @@
   }
   var STEP = { pending: 0, placed: 0, preparing: 1, ready: 2, served: 3 };
   var rating = { food: 0, service: 0 };
-  function cancelLeft(o, b) { return b && b.status === 'paid' && b.paid_at && o.status !== 'ready' && o.status !== 'served' && o.status !== 'rejected' ? 18e4 - (DB.now() - Date.parse(b.paid_at)) : 0; }
+  function cancelLeft(o, b) { return b && b.status === 'paid' && b.paid_at && o.status !== 'ready' && o.status !== 'served' && o.status !== 'rejected' ? 12e4 - (DB.now() - Date.parse(b.paid_at)) : 0; }
   function mmss(ms) { var s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
   function renderTracker() {
     var o = current, st = STEP[o.status] || 0, bill = DB.billForOrder(o.id);
@@ -474,7 +474,7 @@
         var done = i < st || o.status === 'served';
         return '<div class="step ' + (done ? 'done' : i === st ? 'now' : '') + '"><i>' + (done ? '✓' : s[0]) + '</i>' + s[1] + '<small>' + (i <= st ? UI.time(s[2]) : '&nbsp;') + '</small></div>';
       }).join('') + '</div>';
-    // Food Cart: cancel before paying, or within 3 minutes after paying (money back in cash).
+    // Food Cart: cancel before paying, or within 2 minutes after paying (money back in cash).
     var cleft = cancelLeft(o, bill);
     if (UI.cart() && ((!o.bill_id && (o.status === 'pending' || o.status === 'placed')) || cleft > 0)) html += '<button class="secondary" id="cancelo" style="margin:4px 0 14px;color:#b3261e;border-color:#e8b4ae">✕ Cancel this order</button><p style="text-align:center;color:var(--muted);font-size:12px;margin:-8px 0 14px">' +
       (cleft > 0 ? 'You can cancel for <b id="cleft">' + mmss(cleft) + '</b> more. Your money is given back in cash at the cart.' : 'You can cancel until the kitchen starts cooking.') + '</p>';

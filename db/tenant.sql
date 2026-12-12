@@ -126,7 +126,7 @@ alter table {{S}}.qm_orders add column if not exists stock_done boolean not null
 alter table {{S}}.qm_orders add column if not exists cancelled_at timestamptz;
 -- Food Cart: how many unpaid QR orders may wait at once (set by the owner)
 alter table {{S}}.qm_settings add column if not exists unpaid_max int not null default 10;
--- Food Cart: a guest who cancels within 3 minutes of paying gets this much back in cash
+-- Food Cart: a guest who cancels within 2 minutes of paying gets this much back in cash
 alter table {{S}}.qm_orders add column if not exists refund_due numeric(10,2);
 alter table {{S}}.qm_orders add column if not exists refunded_at timestamptz;
 alter table {{S}}.qm_orders alter column stock_done set default false;
@@ -499,10 +499,10 @@ begin
     update {{S}}.qm_orders set status = 'rejected', cancelled_at = now() where id = p_id returning * into o;
     return to_jsonb(o);
   end if;
-  -- Paid already (Food Cart): allowed for 3 minutes after paying; the cart gives the money back in cash.
+  -- Paid already (Food Cart): allowed for 2 minutes after paying; the cart gives the money back in cash.
   select * into b from {{S}}.qm_bills where id = o.bill_id for update;
-  if b.status <> 'paid' or b.paid_at < now() - interval '3 minutes' or o.status in ('ready', 'served') then
-    return jsonb_build_object('error', 'Orders can be cancelled only within 3 minutes of paying. Please ask at the cart.');
+  if b.status <> 'paid' or b.paid_at < now() - interval '2 minutes' or o.status in ('ready', 'served') then
+    return jsonb_build_object('error', 'Orders can be cancelled only within 2 minutes of paying. Please ask at the cart.');
   end if;
   update {{S}}.qm_bills set status = 'cancelled' where id = b.id;
   update {{S}}.qm_orders set status = 'rejected', cancelled_at = now(), refund_due = b.total where id = p_id returning * into o;

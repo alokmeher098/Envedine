@@ -493,7 +493,7 @@
             if (o.status !== 'pending' && o.status !== 'placed') fail('The kitchen has already started cooking. Please ask the staff to cancel it.');
             o.status = 'rejected'; o.cancelled_at = iso();
           } else {
-            if (b.status !== 'paid' || Date.now() - Date.parse(b.paid_at) > 18e4 || o.status === 'ready' || o.status === 'served') fail('Orders can be cancelled only within 3 minutes of paying. Please ask at the cart.');
+            if (b.status !== 'paid' || Date.now() - Date.parse(b.paid_at) > 12e4 || o.status === 'ready' || o.status === 'served') fail('Orders can be cancelled only within 2 minutes of paying. Please ask at the cart.');
             b.status = 'cancelled'; o.status = 'rejected'; o.cancelled_at = iso(); o.refund_due = b.total;
           }
         }
