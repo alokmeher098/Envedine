@@ -242,6 +242,10 @@
 .cbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 4px; }
 .cbar b { font-size: 22px; }
 .csec { margin: 18px 0 8px; font-size: 16px; }
+.cpk { background: #fff1d6; color: #8a4b00; border: 1px solid #f0c97a; border-radius: 7px; padding: 2px 8px; font-weight: 800; font-size: 12px; }
+.wpm { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.wpm button { padding: 10px; border-radius: 10px; border: 2px solid var(--line); background: var(--card); font-weight: 800; }
+.wpm button.on { border-color: var(--brand); }
 .ccard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
 .ccard.late { border-color: #d9534f; box-shadow: 0 0 0 2px rgba(217,83,79,.15); }
 .ctop { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -910,7 +914,7 @@
         : o.status === 'preparing' ? '<span class="cst">🍳 Cooking' + (o.eta ? ' · ready ' + (late ? 'late' : UI.time(o.eta)) : '') + '</span>'
         : o.status === 'ready' ? '<button class="btn" data-ca="served" data-id="' + o.id + '">🤝 Handed over</button>' : '<span class="cst">🤝 Handed over</span>';
       var pay = paid ? '<span class="cpaid">✓ Paid · ' + esc(b.method) + '</span>' : '<button class="btn line sm" data-ca="UPI" data-id="' + o.id + '">Paid · UPI</button><button class="btn line sm" data-ca="Cash" data-id="' + o.id + '">Paid · Cash</button>';
-      return '<div class="ccard' + (late ? ' late' : '') + '"><div class="ctop"><b class="ctok">#' + esc(o.table.slice(3)) + '</b><span class="muted">' + UI.ago(o.created_at) + (o.status === 'pending' ? ' · QR order' : '') + '</span>' +
+      return '<div class="ccard' + (late ? ' late' : '') + '"><div class="ctop"><b class="ctok">#' + esc(o.table.slice(3)) + '</b>' + (UI.isPack(o) ? '<span class="cpk">🥡 PACK</span>' : '') + '<span class="muted">' + UI.ago(o.created_at) + (o.status === 'pending' ? ' · QR order' : '') + '</span>' +
         (o.status === 'preparing' && o.eta ? '<span class="ceta">' + (late ? 'late' : 'ready ' + UI.time(o.eta)) + '</span>' : '') + '<b class="camt">' + money(o.subtotal) + '</b></div>' +
         '<div class="citems">' + o.items.map(function (l) { return '<span><b>' + l.qty + '×</b> ' + esc(l.name) + '</span>'; }).join('') + '</div>' + (o.note ? '<div class="muted" style="font-size:13px">📝 ' + esc(o.note) + '</div>' : '') +
         '<div class="cacts">' + acts + '<span style="flex:1"></span>' + pay + '</div></div>';
@@ -935,22 +939,24 @@
     }
   }
   function walkIn() {
-    var cartW = {}, items = DB.menu().filter(function (i) { return i.available !== false; });
+    var cartW = {}, packW = false, items = DB.menu().filter(function (i) { return i.available !== false; });
     function draw2() {
       var n = 0, tot = 0; items.forEach(function (i) { var q = cartW[i.id] || 0; n += q; tot += q * i.price; });
       modal('<h2 style="margin-top:0">Walk-in order <button class="x" data-close="1" style="float:right;border:0;background:none;font-size:24px;cursor:pointer" aria-label="Close">×</button></h2>' +
+        '<div class="wpm"><button data-wpm="0" class="' + (packW ? '' : 'on') + '">🍽️ Eat here</button><button data-wpm="1" class="' + (packW ? 'on' : '') + '">🥡 Pack for home</button></div>' +
         '<div class="wgrid">' + items.map(function (i) { var q = cartW[i.id] || 0; return '<button class="wbtn' + (q ? ' on' : '') + '" data-w="' + i.id + '"><span>' + esc(i.emoji || '🍽️') + '</span><b>' + esc(i.name) + '</b><small>' + money(i.price) + '</small>' + (q ? '<i>' + q + '</i>' : '') + '</button>'; }).join('') + '</div>' +
         '<div class="cacts" style="margin-top:12px"><button class="btn line" data-wclr="1">Clear</button><span style="flex:1"></span><button class="btn" data-wsend="1"' + (n ? '' : ' disabled') + '>Send to kitchen · ' + money(tot) + '</button></div>');
     }
     draw2();
     layer.onclick = function (e) {
-      var b = e.target.closest('[data-close],[data-w],[data-wclr],[data-wsend]'); if (!b) return;
+      var b = e.target.closest('[data-close],[data-w],[data-wclr],[data-wsend],[data-wpm]'); if (!b) return;
       if (b.dataset.close) { layer.onclick = null; return closeModal(); }
       if (b.dataset.w) { cartW[b.dataset.w] = (cartW[b.dataset.w] || 0) + 1; return draw2(); }
       if (b.dataset.wclr) { cartW = {}; return draw2(); }
+      if (b.dataset.wpm) { packW = b.dataset.wpm === '1'; return draw2(); }
       var list = Object.keys(cartW).map(function (k) { return { id: k, qty: cartW[k] }; }); if (!list.length) return;
       b.disabled = true;
-      DB.placeOrder('TA', list, '', 'Walk-in').then(function (o) {
+      DB.placeOrder('TA', list, UI.packNote(packW, ''), 'Walk-in').then(function (o) {
         layer.onclick = null; closeModal(); UI.toast('Token #' + String(o.table).slice(3) + ' sent to the kitchen · tell the guest');
       }).then(function () { show('cart', true); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not send.'); });
     };

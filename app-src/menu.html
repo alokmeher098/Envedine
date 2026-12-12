@@ -124,6 +124,10 @@
   .track .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .back { font-weight: 800; color: var(--brand); padding: 8px 0; text-decoration: none; }
   .tag { background: var(--card); border: 1px solid var(--line); padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pmode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .pmode button { padding: 12px 8px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); font-weight: 800; font-size: 15px; color: var(--ink); }
+  .pmode button.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, var(--card)); }
+  .pack { display: inline-block; background: #fff1d6; color: #8a4b00; border: 1px solid #f0c97a; border-radius: 8px; padding: 3px 10px; font-weight: 800; font-size: 13px; }
   .ordno { text-align: center; margin: 10px 0 0; color: var(--muted); font-weight: 700; font-size: 13px; }
   .ordno b { display: block; color: var(--ink); font-size: 30px; }
   .ring { position: relative; width: 230px; height: 230px; margin: 14px auto 4px; }
@@ -183,6 +187,7 @@
   'use strict';
   var esc = UI.esc, S = {}, menu = [];
   var TABLE = UI.param('t') || (UI.cart() ? 'TA' : '') || UI.session('qm-table') || '';
+  var PACK = false; // Food Cart: eat here or pack for home
   function isTA() { return /^TA/i.test(TABLE); } // a takeaway / food cart QR: no waiter, the guest gets a token
   var CART_KEY = 'qm-cart-' + TABLE, MINE = 'qm-mine';
   var cart = UI.local(CART_KEY) || {}, vegOnly = false, query = '', current = null, tickT = null, lastStatus = {}, activeCat = '';
@@ -393,10 +398,11 @@
       '<label class="f" for="note">Cooking instructions (optional)</label><textarea class="field" id="note" rows="2" maxlength="300" placeholder="e.g. less spicy, no onion">' + esc(draft.note || '') + '</textarea>' +
       '<label class="f" for="nm" style="margin-top:10px">Your name (optional)</label><input class="field" id="nm" maxlength="40" value="' + esc(draft.name || '') + '">' +
       '<div style="font-size:12px;color:var(--muted);margin-top:4px">Only used to call out your order. Deleted after 90 days.</div>' +
+      (UI.cart() && isTA() ? '<div class="pmode" role="group" aria-label="Eat here or pack"><button data-pm="0" class="' + (PACK ? '' : 'on') + '">🍽️ Eat here</button><button data-pm="1" class="' + (PACK ? 'on' : '') + '">🥡 Pack for home</button></div>' : '') +
       '<div class="panel bill" style="margin-top:14px;padding:10px 14px"><div><span>Item total</span><span>' + money(sub) + '</span></div>' +
       (S.gstRate ? '<div><span>GST (' + S.gstRate + '%)</span><span>' + money(gst) + '</span></div>' : '') +
       '<div class="tot"><span>Estimated total</span><span>' + money(sub + gst) + '</span></div></div>' +
-      '<button class="primary" id="place">Place order</button><p style="text-align:center;color:var(--muted);font-size:12px;margin:10px 0 0">You pay at the end of your meal. Your bill will appear here and can be paid by UPI.</p>');
+      '<button class="primary" id="place">Place order</button><p style="text-align:center;color:var(--muted);font-size:12px;margin:10px 0 0">' + (UI.cart() && isTA() ? 'You get a token number. Pay by UPI on the next screen, or cash at the cart.' : 'You pay at the end of your meal. Your bill will appear here and can be paid by UPI.') + '</p>');
     var keep = function () { UI.local('qm-draft', { note: document.getElementById('note').value, name: document.getElementById('nm').value }); };
     document.getElementById('note').oninput = keep; document.getElementById('nm').oninput = keep;
     layer.onclick = function (e) {
@@ -404,6 +410,7 @@
       var b = e.target.closest('button'); if (!b) return;
       if (b.dataset.inc || b.dataset.dec) { keep(); change(b.dataset.inc || b.dataset.dec, b.dataset.inc ? 1 : -1); openCart(); }
       else if (b.id === 'place') place(b);
+      else if (b.dataset.pm) { keep(); PACK = b.dataset.pm === '1'; openCart(); }
     };
   }
   function place(btn) {
@@ -412,7 +419,7 @@
     UI.unlockAudio();
     btn.disabled = true; btn.textContent = 'Sending to the kitchen…';
     var nm = document.getElementById('nm').value.trim();
-    DB.placeOrder(table, Object.keys(cart).map(function (k) { return { id: kId(k), qty: cart[k], half: kHalf(k) }; }), document.getElementById('note').value.trim(), nm).then(function (o) {
+    DB.placeOrder(table, Object.keys(cart).map(function (k) { return { id: kId(k), qty: cart[k], half: kHalf(k) }; }), UI.packNote(UI.cart() && isTA() && PACK, document.getElementById('note').value), nm).then(function (o) {
       if (!TABLE) { TABLE = table; UI.session('qm-table', table); }
       addMine(o); cart = {}; saveCart(); UI.local('qm-draft', { name: nm });
       closeSheet(); location.hash = 'order-' + o.id;
@@ -457,7 +464,7 @@
     if (UI.cart()) { steps.pop(); if (st > 2) st = 2; } // food cart: Placed, Cooking, Ready
     var others = mine().filter(function (m) { return m.id !== o.id; });
     var html = '<div class="wrap track"><div class="top"><a href="#" class="back">← Menu</a><span class="tag">' + esc(S.name) + ' · ' + esc(UI.tableLabel(o.table)) + '</span></div>' +
-      (UI.isTakeaway(o.table) ? '<div class="ordno">Your token<b>#' + esc(o.table.slice(3)) + '</b></div>' : '<div class="ordno">Order<b>#' + o.number + '</b></div>');
+      (UI.isTakeaway(o.table) ? '<div class="ordno">Your token<b>#' + esc(o.table.slice(3)) + '</b>' + (UI.isPack(o) ? '<span class="pack">🥡 Packed to take home</span>' : '') + '</div>' : '<div class="ordno">Order<b>#' + o.number + '</b></div>');
     if (o.status === 'rejected') html += o.cancelled_at ? '<div class="notice bad">You cancelled this order. Nothing to pay.</div>' : '<div class="notice bad">Sorry, this order was not accepted. Please ask ' + (UI.cart() ? 'at the counter' : 'a waiter') + '.</div>';
     else html += '<div class="ring" id="ring"><svg viewBox="0 0 200 200"><circle class="bgc" cx="100" cy="100" r="88" fill="none" stroke-width="12"/><circle class="fg" id="arc" cx="100" cy="100" r="88" fill="none" stroke-width="12" stroke-dasharray="553" stroke-dashoffset="553"/></svg><div class="mid" id="mid"></div></div>' +
       '<div class="headline" id="head"></div><p class="subline" id="sub"></p>' +

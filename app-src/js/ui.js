@@ -77,6 +77,10 @@
     try { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
   };
   // Kitchen, waiter and owner screens: tell staff when a guest cancels their order.
+  // Food Cart: "pack for home" is kept at the start of the order note, so every screen sees it.
+  UI.PACK = '🥡 PACK FOR HOME';
+  UI.packNote = function (pack, note) { note = (note || '').trim(); return pack ? UI.PACK + (note ? ' · ' + note : '') : note; };
+  UI.isPack = function (o) { return !!(o && o.note && o.note.indexOf(UI.PACK) === 0); };
   UI.cancelAlerts = function () {
     var seen = null;
     function check() {
