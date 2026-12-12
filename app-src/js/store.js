@@ -266,7 +266,7 @@
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
-             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, halls: s.halls || [], confirmOrders: s.confirm_orders !== false, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
+             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, halls: s.halls || [], confirmOrders: s.confirm_orders !== false, unpaidMax: s.unpaid_max || 10, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
              hasManager: !!s.has_manager, hasCashier: !!s.has_cashier, hasKitchen: !!s.has_kitchen, hasWaiter: !!s.has_waiter };
   }
   function upsert(list, rows) {
@@ -432,7 +432,9 @@
           table = 'TA-' + (tk + 1);
         }
         if (d.settings.tableService !== false && role === 'guest' && !/^TA-/.test(table) && !d.openTables.some(function (t) { return t.table === table; })) fail('Table ' + table + ' is not open for orders yet. Please ask a staff member to start your table.');
-        var st = (d.settings.confirmOrders !== false || (window.UI && UI.cart && UI.cart())) && role === 'guest' ? 'pending' : 'placed';
+        var isCart = !!(window.UI && UI.cart && UI.cart());
+        var st = (d.settings.confirmOrders !== false || isCart) && role === 'guest' ? 'pending' : 'placed';
+        if (isCart && st === 'pending' && d.orders.filter(function (o) { return o.status === 'pending' && /^TA-/.test(o.table) && Date.now() - Date.parse(o.created_at) < 72e5; }).length >= (d.settings.unpaidMax || 10)) fail('Too many unpaid orders right now. Please order and pay at the cart.');
         if (st === 'pending' && d.orders.filter(function (o) { return o.table === table && o.status === 'pending'; }).length >= 3) fail('Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
         var lines = [], sub = 0;
         cart.forEach(function (c) {
@@ -546,6 +548,7 @@
         ['name', 'tagline', 'address', 'phone', 'gstin', 'fssai', 'upiId', 'upiName', 'billFooter', 'currency', 'color', 'logo'].forEach(function (k) { if (f[k] != null) s[k] = String(f[k]).slice(0, k === 'logo' ? 400000 : 160); });
         if (f.gstRate != null && f.gstRate !== '') s.gstRate = Math.max(0, Math.min(28, Number(f.gstRate) || 0));
         if (f.confirmOrders != null) s.confirmOrders = !!f.confirmOrders;
+        if (f.unpaidMax != null && f.unpaidMax !== '') s.unpaidMax = Math.max(1, Math.min(50, parseInt(f.unpaidMax, 10) || 10));
         if (f.tableService != null) s.tableService = !!f.tableService;
         if (f.loyaltyOn != null) s.loyaltyOn = !!f.loyaltyOn;
         if (f.loyaltyGoal != null && f.loyaltyGoal !== '') s.loyaltyGoal = Math.max(2, Math.min(20, f.loyaltyGoal | 0));

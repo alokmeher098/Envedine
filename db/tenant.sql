@@ -124,6 +124,8 @@ alter table {{S}}.qm_items add column if not exists recipe jsonb not null defaul
 alter table {{S}}.qm_orders add column if not exists stock_done boolean not null default true;
 -- set when the guest cancels their own order (before the kitchen starts cooking)
 alter table {{S}}.qm_orders add column if not exists cancelled_at timestamptz;
+-- Food Cart: how many unpaid QR orders may wait at once (set by the owner)
+alter table {{S}}.qm_settings add column if not exists unpaid_max int not null default 10;
 alter table {{S}}.qm_orders alter column stock_done set default false;
 -- 'pending' = a QR order waiting for staff to confirm it before the kitchen sees it (stops fake orders from a photo of the QR code)
 alter table {{S}}.qm_settings add column if not exists confirm_orders boolean not null default true;
@@ -387,7 +389,7 @@ begin
   end if;
   -- Food Cart plan: guests pay first. The order waits as 'pending' until the cart confirms the payment.
   if coalesce(current_setting('envedine.plan', true), '') = 'cart' and not staff then
-    if (select count(*) from {{S}}.qm_orders where status = 'pending' and table_no ~ '^TA-' and created_at > now() - interval '2 hours') >= 25 then
+    if (select count(*) from {{S}}.qm_orders where status = 'pending' and table_no ~ '^TA-' and created_at > now() - interval '2 hours') >= greatest(1, least(50, coalesce(s.unpaid_max, 10))) then
       return jsonb_build_object('error', 'Too many unpaid orders right now. Please order and pay at the cart.');
     end if;
     st := 'pending';
@@ -726,6 +728,7 @@ begin
     loyalty_pct = case when nullif(d->>'loyaltyPct', '') is null then loyalty_pct else greatest(0, least(100, (d->>'loyaltyPct')::numeric)) end,
     loyalty_text = coalesce(left(btrim(d->>'loyaltyText'), 60), loyalty_text),
     table_service = case when d ? 'tableService' then coalesce((d->>'tableService')::boolean, table_service) else table_service end,
+    unpaid_max = case when nullif(d->>'unpaidMax', '') is null then unpaid_max else greatest(1, least(50, (d->>'unpaidMax')::int)) end,
     confirm_orders = case when d ? 'confirmOrders' then coalesce((d->>'confirmOrders')::boolean, confirm_orders) else confirm_orders end,
     tables = case when nullif(d->>'tables', '') is null then tables else greatest(1, least(200, (d->>'tables')::int)) end,
     halls = case when d ? 'halls' then d->'halls' else halls end,
