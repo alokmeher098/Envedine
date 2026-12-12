@@ -96,6 +96,12 @@
     else if (history.state && history.state.edb) history.back(); // an old popup step: skip it
   });
   // Watches a page's popup layer: opening it adds a back step, closing it removes the step.
+  UI.topFix = function (el) {
+    if (!el) return;
+    var set = function () { document.documentElement.style.setProperty('--toph', el.offsetHeight + 'px'); };
+    set();
+    if (window.ResizeObserver) { if (UI._tfo) UI._tfo.disconnect(); UI._tfo = new ResizeObserver(set); UI._tfo.observe(el); }
+  };
   UI.backLayer = function (el, close) {
     var on = false, fn = function () { on = false; close(); };
     new MutationObserver(function () {

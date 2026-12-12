@@ -76,7 +76,9 @@
   .call span { flex: 1; }
   .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
   .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-weight: 700; z-index: 40; max-width: calc(100% - 32px); text-align: center; }
-.aib { padding: 10px 16px 0; }
+.aib { padding: 10px 16px 10px; }
+.topfix { position: sticky; top: 0; z-index: 20; background: var(--bg); }
+.topfix header, .topfix .tabs { position: static !important; }
 </style>
 </head>
 <body>
@@ -117,7 +119,8 @@
   function build() {
     S = DB.settings(); UI.brand(S); document.title = 'Waiter · ' + S.name;
     EDAI.mount({ role: 'waiter', noFab: true });
-    app.innerHTML = '<header><h1>' + esc(S.name) + '<small>Waiter</small></h1>' + UI.fsBtn('fsb') + '<button id="out">Lock</button></header><div class="aib">' + EDAI.bar() + '</div><div class="tabs" id="tabs"></div><main id="main"></main><div id="bar"></div>';
+    app.innerHTML = '<div class="topfix"><header><h1>' + esc(S.name) + '<small>Waiter</small></h1>' + UI.fsBtn('fsb') + '<button id="out">Lock</button></header><div class="aib">' + EDAI.bar() + '</div><div class="tabs" id="tabs"></div></div><main id="main"></main><div id="bar"></div>';
+    UI.topFix(app.querySelector('.topfix'));
     app.onclick = onClick;
     app.oninput = function (e) { if (e.target.id === 'q') { q = e.target.value.trim().toLowerCase(); drawItems(); } };
     DB.onChange(refresh); UI.cancelAlerts();

@@ -33,7 +33,8 @@
   header .logo { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; background: #fff; }
   header h1 { flex: 1; font-size: 18px; min-width: 150px; }
   header a, header button { color: #fff; opacity: .85; font-weight: 700; font-size: 14px; text-decoration: none; }
-  nav { background: var(--card); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+  .topfix { position: sticky; top: 0; z-index: 20; background: var(--bg); }
+  nav { background: var(--card); border-bottom: 1px solid var(--line); }
   nav .wrap { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
   nav button { flex: none; padding: 13px 12px; font-weight: 700; color: var(--muted); border-bottom: 3px solid transparent; white-space: nowrap; position: relative; }
   nav button.on { color: var(--ink); border-bottom-color: var(--brand); }
@@ -186,7 +187,7 @@
   .shares .receipt { width: 220px; } .shares .r-upi svg { width: 120px; height: 120px; }
   .receipt.share { page-break-after: always; break-after: page; } .receipt.share:last-child { page-break-after: auto; break-after: auto; }
   .pos { display: grid; grid-template-columns: 170px minmax(0, 1fr) 360px; gap: 14px; padding: 14px 0 24px; align-items: start; }
-  .pos-cats { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 60px; max-height: calc(100vh - 80px); overflow-y: auto; }
+  .pos-cats { display: flex; flex-direction: column; gap: 4px; position: sticky; top: calc(var(--toph, 60px) + 10px); max-height: calc(100vh - var(--toph, 60px) - 20px); overflow-y: auto; }
   .pos-cats button { text-align: left; padding: 11px 12px; border-radius: 10px; font-weight: 700; color: var(--muted); background: var(--card); border: 1px solid var(--line); min-height: 44px; }
   .pos-cats button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .pos-search { margin-bottom: 10px; }
@@ -200,7 +201,7 @@
   .ptile .pp { font-weight: 800; font-size: 15px; } .ptile .pp small { font-weight: 600; color: var(--muted); font-size: 11px; }
   .ptile .phalf { border-top: 1px dashed var(--line); padding: 9px 12px; text-align: left; font-weight: 700; font-size: 13px; color: var(--ok); min-height: 40px; }
   .ptile .pq { position: absolute; top: 6px; right: 6px; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--ok); color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; }
-  .pos-cart { position: sticky; top: 60px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 76px); }
+  .pos-cart { position: sticky; top: calc(var(--toph, 60px) + 10px); display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - var(--toph, 60px) - 20px); }
   .pc-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
   .pc-mode button { min-height: 40px; border-radius: 9px; font-weight: 800; color: var(--muted); }
   .pc-mode button.on { background: var(--ink); color: #fff; }
@@ -350,9 +351,10 @@
     EDAI.mount({ role: who, noFab: true });
     if (CART && !location.hash && !draw.who) tab = 'cart';
     TABS = CART ? CART_TABS : ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
-    app.innerHTML = '<header><div class="wrap">' + (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '</h1>' +
+    app.innerHTML = '<div class="topfix"><header><div class="wrap">' + (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '</h1>' +
       (CFG.ownerSession ? '<a href="/account">← Account</a>' : '') + '<span class="who">' + esc(who === 'owner' ? 'Owner' : (DB.whoName('admin') || WHO_LABEL[who] || who)) + '</span>' + (STARTER ? '' : '<a href="waiter.html" target="_blank">Waiter ↗</a>') + '<a href="kitchen.html" target="_blank">Kitchen ↗</a><a href="menu.html?t=1" target="_blank">Customer menu ↗</a>' + UI.fsBtn() + '<button id="out">Lock</button></div></header>' +
-      '<div class="wrap aib">' + EDAI.bar() + '</div><nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav><main class="wrap" id="main"></main>';
+      '<div class="wrap aib">' + EDAI.bar() + '</div><nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav></div><main class="wrap" id="main"></main>';
+    UI.topFix(app.querySelector('.topfix'));
     app.onclick = onClick;
     if (!boot.listening) {
       boot.listening = true;

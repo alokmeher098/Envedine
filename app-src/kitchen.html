@@ -85,7 +85,9 @@
   .served summary { cursor: pointer; font-weight: 800; padding: 8px 0; }
   .served .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); gap: 10px; }
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-weight: 800; z-index: 30; max-width: calc(100% - 32px); text-align: center; }
-.aib { padding: 10px 16px 0; }
+.aib { padding: 10px 16px 10px; }
+.topfix { position: sticky; top: 0; z-index: 20; background: var(--bg, #141a16); }
+.topfix header { position: static !important; }
   .pk { display: inline-block; background: #f0a020; color: #1a1205; border-radius: 6px; padding: 2px 8px; font-weight: 900; font-size: 13px; vertical-align: middle; letter-spacing: .5px; }
   .paybox { border: 2px solid #f0a020; border-radius: 14px; padding: 12px; margin-bottom: 14px; background: rgba(240,160,32,.08); }
   .paybox.refund { border-color: #e5534b; background: rgba(229,83,75,.1); } .paybox.refund h2 { color: #ff8a80; } .paybox.refund .big { background: #e5534b; color: #fff; }
@@ -153,11 +155,12 @@
     S = DB.settings(); document.title = 'Kitchen · ' + S.name;
     EDAI.mount({ role: 'kitchen', noFab: true });
     app.innerHTML = '<button class="soundbar" id="sb"' + (audio || !sound ? ' hidden' : '') + '>🔔 Tap here to turn on the new-order sound</button>' +
-      '<header><h1>' + esc(S.name) + '<small>Kitchen</small></h1><span class="clock" id="clock"></span>' +
-      '<button class="hbtn' + (sound ? ' on' : '') + '" id="snd"></button><button class="hbtn' + (autoKot ? ' on' : '') + '" id="akot" aria-pressed="' + autoKot + '">🖨 Auto KOT ' + (autoKot ? 'on' : 'off') + '</button>' + UI.fsBtn('hbtn') + (UI.cart() ? '<span id="opn">' + UI.openBtn(S) + '</span>' : '') + '<button class="hbtn" id="out">Lock</button></header>' +
+      '<div class="topfix"><header><h1>' + esc(S.name) + '<small>Kitchen</small></h1><span class="clock" id="clock"></span>' +
+      '<button class="hbtn' + (sound ? ' on' : '') + '" id="snd"></button><button class="hbtn' + (autoKot ? ' on' : '') + '" id="akot" aria-pressed="' + autoKot + '">🖨 Auto KOT ' + (autoKot ? 'on' : 'off') + '</button>' + UI.fsBtn('hbtn') + (UI.cart() ? '<span id="opn">' + UI.openBtn(S) + '</span>' : '') + '<button class="hbtn" id="out">Lock</button></header><div class="aib">' + EDAI.bar(true) + '</div></div>' +
       (UI.cart() ? '<div class="wbar"><button class="big accept" id="walkin">＋ Walk-in order</button><button class="big" id="dishes">🍽️ Sold out?</button></div><div class="today" id="today"></div>' : '') +
-      '<div class="aib">' + EDAI.bar(true) + '</div><div class="calls" id="calls"></div><div id="pay"></div><div class="tabs" id="tabs"></div><div class="board" id="board"></div><div class="served" id="served"></div>';
+      '<div class="calls" id="calls"></div><div id="pay"></div><div class="tabs" id="tabs"></div><div class="board" id="board"></div><div class="served" id="served"></div>';
     soundLabel();
+    UI.topFix(app.querySelector('.topfix'));
     app.onclick = onClick;
     app.oninput = function (e) { var id = e.target.dataset.custom; if (id) { var v = e.target.value | 0; if (v > 0) { pick[id] = Math.min(180, v); marks(id); } } };
     load();
