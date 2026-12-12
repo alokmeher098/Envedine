@@ -160,6 +160,15 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -0.03em; }
 .plan.popular { border: 2px solid var(--ink); }
 .plan-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .plan h3 { font-size: 24px; margin: 0; }
+.plan-more { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--paper); color: inherit; font: inherit; font-weight: 700; font-size: 14px; cursor: pointer; text-align: left; }
+.plan-more svg { flex: none; transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+.plan-more.on svg { transform: rotate(180deg); }
+.plan-inc { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .4s cubic-bezier(.2,.8,.2,1), opacity .3s ease; }
+.plan-inc.on { grid-template-rows: 1fr; opacity: 1; }
+.plan-inc > div { overflow: hidden; min-height: 0; }
+.plan-inc .list { padding-top: 14px; }
+.plan-inc:not(.on) .list { visibility: hidden; transition: visibility 0s .4s; }
+@media (prefers-reduced-motion: reduce) { .plan-inc, .plan-more svg { transition: none; } }
 .badge-ink { background: var(--ink) !important; color: var(--lime) !important; }
 .all-note { margin: 28px auto 0; max-width: 680px; font-size: 16px; display: flex; gap: 8px; align-items: flex-start; justify-content: center; text-align: left; }
 .all-note svg { flex: none; margin-top: 3px; }

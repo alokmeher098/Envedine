@@ -5,6 +5,7 @@ import { Check } from './Logo';
 
 export default function Pricing() {
   const [yearly, setYearly] = useState(false);
+  const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
     <>
       <div className="center">
@@ -23,8 +24,11 @@ export default function Pricing() {
               <div className="price"><b>{inr(yearly ? p.yearly : p.monthly)}</b><span className="muted">{yearly ? '/ year' : '/ month'}</span></div>
               <p className="muted" style={{ margin: '0 0 20px', fontSize: 13 }}>{yearly ? `Save ${inr(p.monthly * 12 - p.yearly)} compared to monthly` : 'Billed monthly. Cancel any time.'}</p>
               <a href={`/signup?plan=${id}`} className={'btn btn-block ' + (p.popular ? 'btn-lime' : 'btn-line')}>Start free trial</a>
-              <p style={{ margin: '22px 0 10px', fontWeight: 700, fontSize: 14 }}>{p.lead}</p>
-              <ul className="list">{p.items.map((t) => <li key={t}><Check />{t}</li>)}</ul>
+              <button type="button" className={'plan-more' + (open[id] ? ' on' : '')} aria-expanded={!!open[id]} aria-controls={'inc-' + id} onClick={() => setOpen((o) => ({ ...o, [id]: !o[id] }))}>
+                <span>{p.lead === 'Includes' ? 'What’s included' : p.lead}</span>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <div id={'inc-' + id} className={'plan-inc' + (open[id] ? ' on' : '')}><div><ul className="list">{p.items.map((t) => <li key={t}><Check />{t}</li>)}</ul></div></div>
             </div>
           );
         })}
