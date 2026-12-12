@@ -371,10 +371,16 @@ begin
   if not found then return jsonb_build_object('error', 'The restaurant is not set up yet.'); end if;
   p_table := btrim(coalesce(p_table, ''));
   if p_table = '' or char_length(p_table) > 12 then return jsonb_build_object('error', 'Please enter your table number.'); end if;
+  -- "TA" = a takeaway / food cart QR: give the order the next token number of the day (TA-1, TA-2, ...).
+  if upper(p_table) = 'TA' then
+    perform pg_advisory_xact_lock(hashtext('{{S}}.ta-token'));
+    select 'TA-' || (coalesce(max(substring(table_no from 4)::int), 0) + 1) into p_table from {{S}}.qm_orders
+     where table_no ~ '^TA-[0-9]{1,6}$' and (created_at at time zone coalesce(s.tz, 'Asia/Kolkata'))::date = (now() at time zone coalesce(s.tz, 'Asia/Kolkata'))::date;
+  end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then return jsonb_build_object('error', 'Your cart is empty.'); end if;
   if jsonb_array_length(p_items) > 50 then return jsonb_build_object('error', 'Too many different dishes in one order.'); end if;
   staff := (coalesce(p_pin, '') <> '' and {{S}}.qm_pin_error('kitchen', p_pin) is null);
-  if s.table_service and not staff and not exists (select 1 from {{S}}.qm_open_tables where table_no = p_table) then
+  if s.table_service and not staff and p_table !~ '^TA-' and not exists (select 1 from {{S}}.qm_open_tables where table_no = p_table) then
     return jsonb_build_object('error', 'Table ' || p_table || ' is not open for orders yet. Please ask a staff member to start your table.');
   end if;
   if s.confirm_orders and not staff then

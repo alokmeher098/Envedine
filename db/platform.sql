@@ -27,7 +27,7 @@ create table if not exists restaurants (
   name text not null check (char_length(name) between 1 and 80),
   city text not null default '' check (char_length(city) <= 60),
   owner_id uuid not null references accounts(id),
-  plan text not null default 'growth' check (plan in ('starter','growth','pro')),
+  plan text not null default 'growth' check (plan in ('cart','starter','growth','pro')),
   billing text not null default 'monthly' check (billing in ('monthly','yearly')),
   status text not null default 'trial' check (status in ('trial','active','suspended','cancelled')),
   trial_ends_at timestamptz not null default now() + interval '14 days',
@@ -40,7 +40,7 @@ create index if not exists restaurants_owner on restaurants (owner_id);
 create table if not exists payments (
   id uuid primary key default gen_random_uuid(),
   restaurant_id uuid not null references restaurants(id) on delete cascade,
-  plan text not null check (plan in ('starter','growth','pro')),
+  plan text not null check (plan in ('cart','starter','growth','pro')),
   billing text not null check (billing in ('monthly','yearly')),
   amount numeric(10,2) not null check (amount >= 0),
   method text not null check (method in ('upi','razorpay','manual')),
@@ -166,3 +166,9 @@ create table if not exists team_members (
 );
 create index if not exists team_members_account on team_members (account_id);
 alter table team_members enable row level security;
+
+-- Food Cart plan (added later): widen the plan checks on databases created before it.
+alter table restaurants drop constraint if exists restaurants_plan_check;
+alter table restaurants add constraint restaurants_plan_check check (plan in ('cart','starter','growth','pro'));
+alter table payments drop constraint if exists payments_plan_check;
+alter table payments add constraint payments_plan_check check (plan in ('cart','starter','growth','pro'));

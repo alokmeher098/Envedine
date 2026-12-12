@@ -57,12 +57,14 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
       ? 'This restaurant’s online menu is switched off. Please ask the staff.'
       : 'This restaurant’s Envedine plan has ended. Please ask the staff, or the owner can renew at envedine.com/account.');
   }
-  if (acc.plan === 'starter') {
+  if (acc.plan === 'starter' || acc.plan === 'cart') {
     if (GROWTH_ONLY.has(fn)) return fail('This is part of the Growth plan. Upgrade in your Envedine account.');
+    if (acc.plan === 'cart' && fn === 'qm_create_bill' && !/^TA-\d+$/.test(String(args.p_table || ''))) return fail('A food cart takes token orders only.');
     if (fn === 'qm_save_settings') {
       const d = (args.p_data || {}) as Record<string, unknown>;
       if ((d.managerPin && d.managerPin !== 'off') || (d.cashierPin && d.cashierPin !== 'off')) return fail('Manager and cashier logins are part of the Growth plan.');
-      if (d.tables != null && d.tables !== '' && Number(d.tables) > STARTER_TABLES) return fail(`The Starter plan allows up to ${STARTER_TABLES} tables. Upgrade to Growth for more.`);
+      if (acc.plan === 'cart' && Array.isArray(d.halls) && d.halls.length) return fail('Halls are part of the Pro plan.');
+      if (acc.plan === 'starter' && d.tables != null && d.tables !== '' && Number(d.tables) > STARTER_TABLES) return fail(`The Starter plan allows up to ${STARTER_TABLES} tables. Upgrade to Growth for more.`);
     }
   }
 

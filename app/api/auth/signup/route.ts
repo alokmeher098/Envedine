@@ -38,7 +38,8 @@ export async function POST(req: Request) {
       let slug = base;
       for (let i = 2; (await c.query('select 1 from restaurants where slug = $1', [slug])).rowCount; i++) slug = `${base}-${i}`.slice(0, 50);
       const schema = newSchemaName();
-      await c.query(`insert into restaurants (slug, schema_name, name, city, owner_id) values ($1, $2, $3, $4, $5)`, [slug, schema, restaurant, city, acc.rows[0].id]);
+      const plan = b.kind === 'cart' ? 'cart' : 'growth';
+      await c.query(`insert into restaurants (slug, schema_name, name, city, owner_id, plan) values ($1, $2, $3, $4, $5, $6)`, [slug, schema, restaurant, city, acc.rows[0].id, plan]);
       await provisionRestaurant(c, schema, restaurant, city);
       return { accountId: acc.rows[0].id as string, slug };
     });

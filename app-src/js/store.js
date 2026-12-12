@@ -12,6 +12,7 @@
  */
 (function () {
   'use strict';
+  if (window.UI && UI.plan) UI.plan(); // lets demo pages preview a plan with ?plan=
   var CFG = window.QM_CONFIG || {};
   var LIVE = !!CFG.api;
   var KEY = 'qrmenu-demo-v1';
@@ -340,7 +341,7 @@
       var list = clone(C().items);
       if (LIVE) list.forEach(function (i) { i.recipe = live.recipes[i.id] || []; });
       var today = dayKey();
-      var noSpecial = CFG.plan === 'starter'; // Today's special is part of the Growth plan
+      var noSpecial = CFG.plan === 'starter' || CFG.plan === 'cart'; // Today's special is part of the Growth plan
       list.forEach(function (i) { i.special = !noSpecial && !!i.special_day && String(i.special_day).slice(0, 10) === today; });
       return list.sort(function (a, b) { return a.sort - b.sort || (a.name < b.name ? -1 : 1); }); },
     categories: function () { var c = []; DB.menu().forEach(function (i) { if (c.indexOf(i.category) < 0) c.push(i.category); }); return c; },
@@ -425,7 +426,11 @@
         table = String(table || '').trim().slice(0, 12);
         if (!table) fail('Please enter your table number.');
         if (!cart.length) fail('Your cart is empty.');
-        if (d.settings.tableService !== false && role === 'guest' && !d.openTables.some(function (t) { return t.table === table; })) fail('Table ' + table + ' is not open for orders yet. Please ask a staff member to start your table.');
+        if (table.toUpperCase() === 'TA') { // takeaway / food cart QR: next token of the day
+          var tk = 0, d0 = dayStart(); d.orders.forEach(function (o) { if (/^TA-\d+$/.test(o.table) && Date.parse(o.created_at) >= d0) tk = Math.max(tk, parseInt(o.table.slice(3), 10)); });
+          table = 'TA-' + (tk + 1);
+        }
+        if (d.settings.tableService !== false && role === 'guest' && !/^TA-/.test(table) && !d.openTables.some(function (t) { return t.table === table; })) fail('Table ' + table + ' is not open for orders yet. Please ask a staff member to start your table.');
         var st = d.settings.confirmOrders !== false && role === 'guest' ? 'pending' : 'placed';
         if (st === 'pending' && d.orders.filter(function (o) { return o.table === table && o.status === 'pending'; }).length >= 3) fail('Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
         var lines = [], sub = 0;
@@ -707,7 +712,7 @@
     },
     // ------------------------------------------------------------- team (owner only)
     team: function () { return clone(LIVE ? live.team : ddb().members.map(function (m) { var c = Object.assign({}, m); delete c.pin; return c; })); },
-    teamLimit: function () { if (CFG.team) return { max: CFG.team.max, panels: CFG.team.panels.slice() }; var p = CFG.plan || 'growth'; return p === 'starter' ? { max: 3, panels: ['kitchen', 'manager'] } : { max: p === 'pro' ? 0 : 15, panels: ['kitchen', 'waiter', 'cashier', 'manager'] }; },
+    teamLimit: function () { if (CFG.team) return { max: CFG.team.max, panels: CFG.team.panels.slice() }; var p = CFG.plan || 'growth'; return p === 'cart' ? { max: 1, panels: ['kitchen'] } : p === 'starter' ? { max: 3, panels: ['kitchen', 'manager'] } : { max: p === 'pro' ? 0 : 15, panels: ['kitchen', 'waiter', 'cashier', 'manager'] }; },
     saveMember: function (x) {
       if (LIVE) return rpc('qm_save_member', { p_pin: pin, p_data: x }).then(function (m) { upsert(live.team, [m]); changed(); return clone(m); });
       return promise(function () {

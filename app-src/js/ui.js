@@ -88,11 +88,19 @@
   // Apply the restaurant's brand colour
   // Plan colours for the staff screens (no background pictures): Starter = cream, Growth = sage, Pro = dark green and gold.
   // The demo can show any of them with ?theme=starter|growth|pro.
+  // Demo pages can preview a plan with ?plan=cart|starter|growth|pro (live pages get the plan from the server).
+  UI.plan = function () {
+    var c = window.QM_CONFIG || (window.QM_CONFIG = {}), m = location.search.match(/[?&]plan=(cart|starter|growth|pro)\b/);
+    if (!c.api && m) c.plan = m[1];
+    return c.plan || '';
+  };
+  UI.cart = function () { return UI.plan() === 'cart'; };
   UI.theme = function (page) {
-    var q = (location.search.match(/[?&]theme=(starter|growth|pro)/) || [])[1];
+    var q = (location.search.match(/[?&]theme=(cart|starter|growth|pro)/) || [])[1];
     var plan = q || (window.QM_CONFIG && window.QM_CONFIG.plan) || 'growth';
-    if (['starter', 'growth', 'pro'].indexOf(plan) < 0) plan = 'growth';
+    if (['cart', 'starter', 'growth', 'pro'].indexOf(plan) < 0) plan = 'growth';
     var T = {
+      cart: { hd: '#3d2b1c', bg: '#f7efe3', card: '#fffcf7', line: '#eadbc6', head: 'rgba(52,36,22,.72)', bodyFade: 'rgba(247,239,227,.88)', accent: '#c0712a', nav: 'rgba(255,252,247,.92)' },
       starter: { hd: '#3a4338', bg: '#f4efe6', card: '#fffdf9', line: '#e4dccf', head: 'rgba(38,44,36,.72)', bodyFade: 'rgba(246,241,233,.86)', accent: '#5f7a5a', nav: 'rgba(255,253,249,.92)' },
       growth: { hd: '#2e4d3b', bg: '#eef1e6', card: '#fdfefb', line: '#dbe2d0', head: 'rgba(32,58,44,.70)', bodyFade: 'rgba(238,242,230,.88)', accent: '#3f6b51', nav: 'rgba(250,252,246,.92)' },
       pro: { hd: '#10261a', bg: '#f3f0e6', card: '#fffdf7', line: '#e3dcc8', head: 'rgba(8,24,14,.15)', bodyFade: 'rgba(245,241,231,.90)', accent: '#b8913a', nav: 'rgba(255,253,247,.94)' }
@@ -169,13 +177,15 @@
   };
   // Every table id, hall by hall: [{ hall: {name, code} | null, tables: ['AC-1', …] }]
   UI.tableGroups = function (s) {
+    if (UI.cart()) return []; // a food cart has no tables, only token orders
     var hs = UI.halls(s);
     if (!hs.length) { var t = []; for (var i = 1; i <= (s.tables || 12); i++) t.push(String(i)); return [{ hall: null, tables: t }]; }
     return hs.map(function (h) { var t = []; for (var i = 1; i <= h.tables; i++) t.push(h.code + '-' + i); return { hall: h, tables: t }; });
   };
   UI.allTables = function (s) { return [].concat.apply([], UI.tableGroups(s).map(function (g) { return g.tables; })); };
   UI.tableLabel = function (t) {
-    t = String(t || ''); if (UI.isTakeaway(t)) return 'Takeaway #' + t.slice(3);
+    t = String(t || ''); if (t.toUpperCase() === 'TA') return UI.cart() ? 'Token order' : 'Takeaway';
+    if (UI.isTakeaway(t)) return (UI.cart() ? 'Token #' : 'Takeaway #') + t.slice(3);
     var h = UI.hallOf(t); return h ? h.name + ' · Table ' + h.n : 'Table ' + t;
   };
   // KOT (Kitchen Order Ticket) for an 80 mm thermal printer. Several orders print one after another.

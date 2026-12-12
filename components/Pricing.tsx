@@ -18,7 +18,7 @@ export default function Pricing() {
           const p = PLANS[id];
           return (
             <div key={id} className={'plan' + (p.popular ? ' popular' : '')}>
-              <div className="plan-top"><h3>{p.name}</h3>{p.popular && <span className="badge">Most popular</span>}{id === 'pro' && <span className="badge badge-ink">All features</span>}</div>
+              <div className="plan-top"><h3>{p.name}</h3>{p.popular && <span className="badge">Most popular</span>}{id === 'pro' && <span className="badge badge-ink">All features</span>}{id === 'cart' && <span className="badge badge-ink">One phone</span>}</div>
               <p className="muted" style={{ margin: '6px 0 0', fontSize: 15 }}>{p.desc}</p>
               <div className="price"><b>{inr(yearly ? p.yearly : p.monthly)}</b><span className="muted">{yearly ? '/ year' : '/ month'}</span></div>
               <p className="muted" style={{ margin: '0 0 20px', fontSize: 13 }}>{yearly ? `Save ${inr(p.monthly * 12 - p.yearly)} compared to monthly` : 'Billed monthly. Cancel any time.'}</p>

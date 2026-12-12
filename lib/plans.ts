@@ -1,7 +1,11 @@
-export type PlanId = 'starter' | 'growth' | 'pro';
+export type PlanId = 'cart' | 'starter' | 'growth' | 'pro';
 export type Billing = 'monthly' | 'yearly';
 
 export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number; yearly: number; popular?: boolean; lead: string; items: string[] }> = {
+  cart: {
+    name: 'Food Cart', desc: 'For food carts and stalls run on one phone', monthly: 399, yearly: 3999, lead: 'Includes',
+    items: ['One QR code on your cart: guests scan, order and get a token number', 'Token on the guest’s phone, with a beep when the food is ready', 'Owner panel on your phone: new orders, confirm, ready, and mark paid by UPI or cash', 'Kitchen screen with sound, on the same phone or a second one', 'Walk-in orders in two taps', 'No bills or printer needed', 'Your UPI QR shown to guests', 'Half and full plates', 'Today’s sales: cash and UPI', 'Customer feedback', 'Fake order protection: you confirm QR orders', 'Envi helper', 'Team of 1: a kitchen login'],
+  },
   starter: {
     name: 'Starter', desc: 'For cafes and small restaurants', monthly: 999, yearly: 9999, lead: 'Includes',
     items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'POS billing screen with printed KOT and bill (80 mm printer)', 'Takeaway orders with token numbers', 'Split bill, move and merge tables', 'Half and full plates', 'GST bills with UPI QR', 'Daily sales report', 'Customer feedback: food and service ratings with comments', 'Fake order protection: staff confirm QR orders', 'Table service: open a table when guests sit down, close it when they leave', 'Up to 15 tables', 'Team of 3: kitchen and cashier-manager logins'],
@@ -21,6 +25,8 @@ export const TRIAL_DAYS = 14;
 // Team members each plan allows (0 = no limit) and the panels they can be given. The owner is extra.
 export const PANELS = ['kitchen', 'waiter', 'cashier', 'manager'] as const;
 export const TEAM: Record<PlanId, { max: number; panels: readonly string[] }> = {
+  // Food cart: one phone; at most one helper with the kitchen screen.
+  cart: { max: 1, panels: ['kitchen'] },
   // Starter: the cashier also runs the cafe, so their login gets manager access.
   starter: { max: 3, panels: ['kitchen', 'manager'] },
   growth: { max: 15, panels: PANELS },
@@ -60,39 +66,41 @@ export function access(r: RestaurantRow, now = Date.now()): Access {
   if (r.status === 'suspended' || r.status === 'cancelled') return { ok: false, state: r.status, plan: r.plan, until: null, daysLeft: 0 };
   const paid = ms(r.paid_until), trial = ms(r.trial_ends_at);
   if (paid > now) return { ok: true, state: 'active', plan: r.plan, until: paid, daysLeft: days(paid) };
-  if (!paid && trial > now) return { ok: true, state: 'trial', plan: 'growth', until: trial, daysLeft: days(trial) };
+  // The free trial gets Growth features, except a food cart, which tries its own plan.
+  const trialPlan: PlanId = r.plan === 'cart' ? 'cart' : 'growth';
+  if (!paid && trial > now) return { ok: true, state: 'trial', plan: trialPlan, until: trial, daysLeft: days(trial) };
   const end = (paid || trial) + GRACE_DAYS * 864e5;
-  if (now < end) return { ok: true, state: 'grace', plan: paid ? r.plan : 'growth', until: end, daysLeft: days(end) };
-  return { ok: false, state: 'expired', plan: paid ? r.plan : 'growth', until: null, daysLeft: 0 };
+  if (now < end) return { ok: true, state: 'grace', plan: paid ? r.plan : trialPlan, until: end, daysLeft: days(end) };
+  return { ok: false, state: 'expired', plan: paid ? r.plan : trialPlan, until: null, daysLeft: 0 };
 }
 
 // Plan comparison on the pricing page. true = included, false = not included, text = included with a limit.
 // Each higher plan has every feature of the plans below it.
 export const COMPARE: [string, (boolean | string)[]][] = [
-  ['QR menu with photos and ordering from the table', [true, true, true]],
-  ['Live order tracking for guests', [true, true, true]],
-  ['Kitchen screen with sound', [true, true, true]],
-  ['POS billing with printed KOT and bill', [true, true, true]],
-  ['Half and full plates', [true, true, true]],
-  ['Takeaway orders with token numbers', [true, true, true]],
-  ['Split bill, move and merge tables', [true, true, true]],
-  ['GST bills with UPI QR', [true, true, true]],
-  ['Daily sales report', [true, true, true]],
-  ['Customer feedback and ratings', [true, true, true]],
-  ['Fake order protection (staff confirm QR orders)', [true, true, true]],
-  ['Table service (open and close tables)', [true, true, true]],
-  ['Tables', ['Up to 15', 'Unlimited', 'Unlimited']],
-  ['Team members with their own PIN', ['3', '15', 'Unlimited']],
-  ['Waiter ordering page', [false, true, true]],
-  ['Separate cashier, waiter and manager logins', [false, true, true]],
-  ['Today’s special', [false, true, true]],
-  ['Stock with recipes and low-stock alerts', [false, true, true]],
-  ['Expenses and profit dashboard', [false, true, true]],
-  ['Staff attendance', [false, true, true]],
-  ['Monthly reports and Excel download', [false, true, true]],
-  ['Loyalty points for regular guests', [false, false, true]],
-  ['We enter your whole menu from a photo', [false, false, true]],
-  ['Setup and staff help on a video call', [false, false, true]],
-  ['QR table card design with your logo', [false, false, true]],
-  ['Priority WhatsApp support', [false, false, true]],
+  ['QR menu with photos and ordering from the table', ['One QR', true, true, true]],
+  ['Live order tracking for guests', [true, true, true, true]],
+  ['Kitchen screen with sound', [true, true, true, true]],
+  ['POS billing with printed KOT and bill', [false, true, true, true]],
+  ['Half and full plates', [true, true, true, true]],
+  ['Takeaway orders with token numbers', [true, true, true, true]],
+  ['Split bill, move and merge tables', [false, true, true, true]],
+  ['GST bills with UPI QR', ['UPI QR', true, true, true]],
+  ['Daily sales report', [true, true, true, true]],
+  ['Customer feedback and ratings', [true, true, true, true]],
+  ['Fake order protection (staff confirm QR orders)', [true, true, true, true]],
+  ['Table service (open and close tables)', [false, true, true, true]],
+  ['Tables', ['No tables', 'Up to 15', 'Unlimited', 'Unlimited']],
+  ['Team members with their own PIN', ['1', '3', '15', 'Unlimited']],
+  ['Waiter ordering page', [false, false, true, true]],
+  ['Separate cashier, waiter and manager logins', [false, false, true, true]],
+  ['Today’s special', [false, false, true, true]],
+  ['Stock with recipes and low-stock alerts', [false, false, true, true]],
+  ['Expenses and profit dashboard', [false, false, true, true]],
+  ['Staff attendance', [false, false, true, true]],
+  ['Monthly reports and Excel download', [false, false, true, true]],
+  ['Loyalty points for regular guests', [false, false, false, true]],
+  ['We enter your whole menu from a photo', [false, false, false, true]],
+  ['Setup and staff help on a video call', [false, false, false, true]],
+  ['QR table card design with your logo', [false, false, false, true]],
+  ['Priority WhatsApp support', [false, false, false, true]],
 ];

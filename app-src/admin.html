@@ -238,6 +238,27 @@
   .combo-list button:hover { background: #f3efe7; }
   .combo-h { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #8a847b; padding: 8px 10px 4px; }
 .aib { padding-top: 12px; padding-bottom: 4px; }
+/* Food cart counter */
+.cbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 4px; }
+.cbar b { font-size: 22px; }
+.csec { margin: 18px 0 8px; font-size: 16px; }
+.ccard { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+.ccard.late { border-color: #d9534f; box-shadow: 0 0 0 2px rgba(217,83,79,.15); }
+.ctop { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ctok { font-size: 24px; letter-spacing: -.02em; }
+.camt { margin-left: auto; font-size: 17px; }
+.ceta { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+.ccard.late .ceta { background: #fbe3e2; color: #b42d29; }
+.citems { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 8px 0; font-size: 15px; }
+.cacts { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cpaid { color: var(--ok); font-weight: 800; font-size: 14px; }
+.cst { font-weight: 700; font-size: 14px; color: var(--muted); }
+.cempty { padding: 14px; border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; }
+.wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 55vh; overflow: auto; }
+.wbtn { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; font: inherit; text-align: center; }
+.wbtn span { font-size: 24px; } .wbtn b { font-size: 13px; line-height: 1.2; } .wbtn small { color: var(--muted); }
+.wbtn.on { border-color: var(--ok); background: var(--ok-soft); }
+.wbtn i { position: absolute; top: 4px; right: 6px; font-style: normal; background: var(--ok); color: #fff; border-radius: 10px; min-width: 20px; padding: 0 5px; font-weight: 800; font-size: 12px; }
 </style>
 <style id="rcss"></style>
 </head>
@@ -315,11 +336,15 @@
   var TABS = ALL_TABS, WHO_LABEL = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier' };
   // Envedine plan: Starter has no stock, expenses, staff or monthly report (the server checks this too).
   var CFG = window.QM_CONFIG || {}, STARTER = CFG.plan === 'starter', PLAN_HIDE = ['stock', 'expenses', 'staff', 'reports'];
+  // Food Cart plan: the owner panel tracks token orders and payments; cooking happens on the kitchen screen. No tables or bills.
+  var CART = CFG.plan === 'cart'; if (CART) STARTER = true;
+  var CART_TABS = [['cart', 'Orders'], ['home', 'Sales'], ['menu', 'Menu'], ['feedback', 'Feedback'], ['qr', 'QR code'], ['team', 'Team'], ['settings', 'Settings']];
   function draw() {
     S = DB.settings(); UI.brand(S); document.title = 'Admin · ' + S.name;
     var who = DB.who();
     EDAI.mount({ role: who, noFab: true });
-    TABS = ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
+    if (CART && !location.hash && !draw.who) tab = 'cart';
+    TABS = CART ? CART_TABS : ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
     app.innerHTML = '<header><div class="wrap">' + (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '</h1>' +
       (CFG.ownerSession ? '<a href="/account">← Account</a>' : '') + '<span class="who">' + esc(who === 'owner' ? 'Owner' : (DB.whoName('admin') || WHO_LABEL[who] || who)) + '</span>' + (STARTER ? '' : '<a href="waiter.html" target="_blank">Waiter ↗</a>') + '<a href="kitchen.html" target="_blank">Kitchen ↗</a><a href="menu.html?t=1" target="_blank">Customer menu ↗</a>' + UI.fsBtn() + '<button id="out">Lock</button></div></header>' +
       '<div class="wrap aib">' + EDAI.bar() + '</div><nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav><main class="wrap" id="main"></main>';
@@ -330,7 +355,7 @@
         if (!document.getElementById('main')) return;
         S = DB.settings();
         if (DB.who() !== draw.who) { draw.who = DB.who(); return draw(); }
-        if (!layer.innerHTML && ['home', 'live', 'bills', 'feedback', 'expenses', 'staff', 'stock'].indexOf(tab) >= 0 && !editing()) show(tab, true);
+        if (!layer.innerHTML && ['cart', 'home', 'live', 'bills', 'feedback', 'expenses', 'staff', 'stock'].indexOf(tab) >= 0 && !editing()) show(tab, true);
         badges();
         var a = document.activeElement;
         if (layer.dataset.table && !(a && /INPUT|SELECT/.test(a.tagName) && layer.contains(a))) tableModal(layer.dataset.table);
@@ -344,10 +369,15 @@
     var pend = DB.orders(DB.now() - 18 * 36e5).filter(function (o) { return o.status === 'pending'; });
     var fresh = badges.seen ? pend.filter(function (o) { return !badges.seen[o.id]; }) : [];
     badges.seen = {}; pend.forEach(function (o) { badges.seen[o.id] = 1; });
-    if (fresh.length) { UI.beep(3, 740); UI.toast('🔔 New QR order · ' + UI.tableLabel(fresh[0].table) + ' · confirm it on Live tables'); }
+    if (CART) { // tell the owner when the kitchen marks food ready
+      var rdy = DB.orders(DB.dayStart()).filter(function (o) { return o.status === 'ready' && UI.isTakeaway(o.table); }), nr = badges.rseen ? rdy.filter(function (o) { return !badges.rseen[o.id]; }) : [];
+      badges.rseen = {}; rdy.forEach(function (o) { badges.rseen[o.id] = 1; });
+      if (nr.length) { UI.beep(2, 990); UI.toast('✅ Token #' + nr[0].table.slice(3) + ' is ready · hand it over'); }
+    }
+    if (fresh.length) { UI.beep(3, 740); UI.toast('🔔 New QR order · ' + UI.tableLabel(fresh[0].table) + (CART ? '' : ' · confirm it on Live tables')); }
     var calls = DB.calls().length + pend.length, unpaid = DB.bills(DB.dayStart() - 864e5).filter(function (b) { return b.status === 'unpaid'; }).length;
     [].forEach.call(document.querySelectorAll('nav button'), function (b) {
-      var n = b.dataset.tab === 'live' ? calls : b.dataset.tab === 'bills' ? unpaid : 0;
+      var n = b.dataset.tab === 'live' ? calls : b.dataset.tab === 'bills' ? unpaid : b.dataset.tab === 'cart' ? cartOrders().filter(function (o) { return o.status === 'pending' || o.status === 'ready'; }).length : 0;
       var d = b.querySelector('.dot'); if (d) d.remove();
       if (n) { d = document.createElement('span'); d.className = 'dot'; d.textContent = n; b.appendChild(d); }
     });
@@ -357,7 +387,7 @@
     if (!quiet) { history.replaceState(null, '', '#' + t); window.scrollTo(0, 0); }
     [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.tab === t); });
     main().classList.toggle('wide', t === 'pos');
-    ({ home: rHome, pos: rPos, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, team: rTeam, feedback: rFeedback, loyalty: rLoyalty, reports: rReports, qr: rQr, settings: rSettings })[t]();
+    ({ cart: rCart, home: rHome, pos: rPos, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, team: rTeam, feedback: rFeedback, loyalty: rLoyalty, reports: rReports, qr: rQr, settings: rSettings })[t]();
     badges();
   }
   function sampleNote() {
@@ -860,6 +890,70 @@
         '<div class="hbar"><span class="k"><b>Total</b></span><span></span><span class="v">' + money(sum(paid, 'total')) + '</span></div></div>' +
       '</div>';
   }
+  // ---------------------------------------------------------------- Food cart: one counter screen
+  function cartOrders() {
+    return DB.orders(DB.dayStart() - 6 * 36e5).filter(function (o) {
+      if (!UI.isTakeaway(o.table) || o.status === 'rejected') return false;
+      var b = o.bill_id && DB.bill(o.bill_id), paid = b && b.status === 'paid';
+      return !(paid && o.status === 'served');
+    });
+  }
+  function rCart() {
+    var os = cartOrders(), col = function (f) { return os.filter(f).sort(function (a, b) { return Date.parse(a.created_at) - Date.parse(b.created_at); }); };
+    var nw = col(function (o) { return o.status === 'pending'; }), ck = col(function (o) { return o.status === 'placed' || o.status === 'preparing'; }), rd = col(function (o) { return o.status === 'ready' || o.status === 'served'; });
+    var today = DB.bills(DB.dayStart()).filter(function (b) { return b.status === 'paid' && Date.parse(b.created_at) >= DB.dayStart(); });
+    var card = function (o) {
+      var b = o.bill_id && DB.bill(o.bill_id), paid = b && b.status === 'paid', late = o.status === 'preparing' && o.eta && Date.parse(o.eta) < DB.now();
+      var acts = o.status === 'pending' ? '<button class="btn" data-ca="confirm" data-id="' + o.id + '">✓ Send to kitchen</button><button class="btn line" data-ca="reject" data-id="' + o.id + '">✕ Reject</button>'
+        : o.status === 'placed' ? '<span class="cst">⏳ Waiting for the kitchen</span>'
+        : o.status === 'preparing' ? '<span class="cst">🍳 Cooking' + (o.eta ? ' · ready ' + (late ? 'late' : UI.time(o.eta)) : '') + '</span>'
+        : o.status === 'ready' ? '<button class="btn" data-ca="served" data-id="' + o.id + '">🤝 Handed over</button>' : '<span class="cst">🤝 Handed over</span>';
+      var pay = paid ? '<span class="cpaid">✓ Paid · ' + esc(b.method) + '</span>' : '<button class="btn line sm" data-ca="UPI" data-id="' + o.id + '">Paid · UPI</button><button class="btn line sm" data-ca="Cash" data-id="' + o.id + '">Paid · Cash</button>';
+      return '<div class="ccard' + (late ? ' late' : '') + '"><div class="ctop"><b class="ctok">#' + esc(o.table.slice(3)) + '</b><span class="muted">' + UI.ago(o.created_at) + (o.status === 'pending' ? ' · QR order' : '') + '</span>' +
+        (o.status === 'preparing' && o.eta ? '<span class="ceta">' + (late ? 'late' : 'ready ' + UI.time(o.eta)) + '</span>' : '') + '<b class="camt">' + money(o.subtotal) + '</b></div>' +
+        '<div class="citems">' + o.items.map(function (l) { return '<span><b>' + l.qty + '×</b> ' + esc(l.name) + '</span>'; }).join('') + '</div>' + (o.note ? '<div class="muted" style="font-size:13px">📝 ' + esc(o.note) + '</div>' : '') +
+        '<div class="cacts">' + acts + '<span style="flex:1"></span>' + pay + '</div></div>';
+    };
+    var sec = function (t, list, empty) { return '<h3 class="csec">' + t + ' <span class="muted">(' + list.length + ')</span></h3>' + (list.length ? list.map(card).join('') : '<div class="muted cempty">' + empty + '</div>'); };
+    main().innerHTML = '<div class="cbar"><div><b>' + money(today.reduce(function (s, b) { return s + b.total; }, 0)) + '</b><span class="muted"> sold today · ' + today.length + ' paid</span></div><button class="btn" data-ca="walkin">＋ Walk-in order</button></div>' +
+      (nw.length || S.confirmOrders !== false ? sec('🔔 New QR orders · check and send to kitchen', nw, 'No new QR orders.') : '') + sec('🍳 In the kitchen', ck, 'Nothing in the kitchen.') + sec('✅ Ready · hand over and take payment', rd, 'Nothing waiting.') +
+      '<p class="muted" style="font-size:13px;margin-top:16px">Cooking happens on the <a href="kitchen.html" target="_blank">Kitchen screen ↗</a>. Open it on the same phone or a helper\u2019s phone.</p>';
+  }
+  function cartAct(a, id) {
+    var o = id && DB.order(id), err = function (e) { UI.toast(e.userMessage || 'Could not do that. Please try again.'); };
+    if (a === 'walkin') return walkIn();
+    if (!o) return;
+    if (a === 'confirm') return DB.updateOrder(id, 'confirm').then(rCart, err);
+    if (a === 'reject') { if (!confirm('Reject token #' + o.table.slice(3) + '?')) return; return DB.updateOrder(id, 'reject').then(rCart, err); }
+    if (a === 'served') return DB.updateOrder(id, a).then(rCart, err);
+    if (a === 'UPI' || a === 'Cash') {
+      if (o.status === 'pending') return UI.toast('Send it to the kitchen first, then mark it paid.');
+      var b = o.bill_id && DB.bill(o.bill_id);
+      return (b ? Promise.resolve(b) : DB.createBill(o.table, 0)).then(function (b2) { return DB.payBill(b2.id, a); })
+        .then(function () { UI.toast('✓ Token #' + o.table.slice(3) + ' paid by ' + a); if (DB.order(id).status === 'ready') return DB.updateOrder(id, 'served'); }).then(rCart, err);
+    }
+  }
+  function walkIn() {
+    var cartW = {}, items = DB.menu().filter(function (i) { return i.available !== false; });
+    function draw2() {
+      var n = 0, tot = 0; items.forEach(function (i) { var q = cartW[i.id] || 0; n += q; tot += q * i.price; });
+      modal('<h2 style="margin-top:0">Walk-in order <button class="x" data-close="1" style="float:right;border:0;background:none;font-size:24px;cursor:pointer" aria-label="Close">×</button></h2>' +
+        '<div class="wgrid">' + items.map(function (i) { var q = cartW[i.id] || 0; return '<button class="wbtn' + (q ? ' on' : '') + '" data-w="' + i.id + '"><span>' + esc(i.emoji || '🍽️') + '</span><b>' + esc(i.name) + '</b><small>' + money(i.price) + '</small>' + (q ? '<i>' + q + '</i>' : '') + '</button>'; }).join('') + '</div>' +
+        '<div class="cacts" style="margin-top:12px"><button class="btn line" data-wclr="1">Clear</button><span style="flex:1"></span><button class="btn" data-wsend="1"' + (n ? '' : ' disabled') + '>Send to kitchen · ' + money(tot) + '</button></div>');
+    }
+    draw2();
+    layer.onclick = function (e) {
+      var b = e.target.closest('[data-close],[data-w],[data-wclr],[data-wsend]'); if (!b) return;
+      if (b.dataset.close) { layer.onclick = null; return closeModal(); }
+      if (b.dataset.w) { cartW[b.dataset.w] = (cartW[b.dataset.w] || 0) + 1; return draw2(); }
+      if (b.dataset.wclr) { cartW = {}; return draw2(); }
+      var list = Object.keys(cartW).map(function (k) { return { id: k, qty: cartW[k] }; }); if (!list.length) return;
+      b.disabled = true;
+      DB.placeOrder('TA', list, '', 'Walk-in').then(function (o) {
+        layer.onclick = null; closeModal(); UI.toast('Token #' + String(o.table).slice(3) + ' sent to the kitchen · tell the guest');
+      }).then(function () { show('cart', true); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not send.'); });
+    };
+  }
   function rHome() {
     var who = DB.who();
     if (who === 'manager') return rMgrHome();
@@ -1185,13 +1279,21 @@
     }).join('');
   }
   function rQr() {
+    if (CART) {
+      var u = tableUrl('TA');
+      main().innerHTML = '<div class="bar"><h2>Your cart QR code</h2><button class="btn sm" onclick="window.print()">🖨 Print</button></div>' +
+        '<p class="muted" style="margin-top:0">One QR for the whole cart. Guests scan it, order, pay by UPI and get a token number on their phone. Print it and stick it where guests can see it.</p>' +
+        '<div class="qrs"><div class="qr" style="max-width:300px">' + (S.logo ? '<img src="' + esc(S.logo) + '" alt="">' : '') + '<div class="rn">' + esc(S.name) + '</div><div class="tn">Scan · Order · Get your token</div>' + UI.qrSvg(u) +
+        '<div class="cap">No app needed. Pay by UPI or cash.</div><a href="' + esc(u) + '" target="_blank">Open the menu ↗</a></div></div>';
+      return;
+    }
     var local = /^(file:|https?:\/\/(localhost|127\.|10\.|192\.168\.))/.test(location.href);
     main().innerHTML = '<div class="bar"><h2>Table QR codes</h2>' + (DB.can('admin') && !UI.halls(S).length ? '<label class="l" for="ntables" style="margin:0">Tables</label><input class="field" id="ntables" type="number" min="1" max="200" value="' + S.tables + '" style="width:90px"><button class="btn line" id="savetables">Update</button>' : '') + '<button class="btn brand" id="printqr">🖨 Print all</button></div>' +
       (local ? '<div class="sample"><span>These codes point to <b>' + esc(baseUrl()) + '</b>. Guests\' phones can only open them once the menu is on a public web address.</span></div>' : '') +
       hallsCard() + qrCards();
   }
   // Pro plan: halls. Each hall gets a short code (AC, ROOF…) that goes into its QR codes, so keep it once printed.
-  var PRO = !DB.live || CFG.plan === 'pro';
+  var PRO = (!DB.live && !CART) || CFG.plan === 'pro';
   function hallCode(name, used) {
     var base = (String(name).toUpperCase().match(/[A-Z]+/) || ['H'])[0].slice(0, 4), c = base === 'TA' ? 'TAB' : base, i = 2;
     while (used.indexOf(c) >= 0) c = base.slice(0, 3) + String.fromCharCode(64 + i++);
@@ -1272,8 +1374,8 @@
       '<label class="l" for="s-foot">Message at the bottom of the bill</label><input class="field" id="s-foot" maxlength="120" value="' + esc(S.billFooter) + '"></div>' +
       '<div class="card"><b>Fake order protection</b><label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="s-confirm"' + (S.confirmOrders !== false ? ' checked' : '') + ' style="margin-top:3px">' +
       '<span>Staff must confirm QR orders before the kitchen sees them. <span class="muted">Stops fake orders from someone who took a photo of the table QR code. Orders taken by waiters go straight to the kitchen.</span></span></label>' +
-      '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:14px"><input type="checkbox" id="s-tsvc"' + (S.tableService !== false ? ' checked' : '') + ' style="margin-top:3px">' +
-      '<span>Table service: the cashier or manager opens a table when guests sit down, and closes it when they leave. <span class="muted">QR orders from a closed table are blocked.</span></span></label></div>' +
+      (CART ? '' : '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:14px"><input type="checkbox" id="s-tsvc"' + (S.tableService !== false ? ' checked' : '') + ' style="margin-top:3px">' +
+      '<span>Table service: the cashier or manager opens a table when guests sit down, and closes it when they leave. <span class="muted">QR orders from a closed table are blocked.</span></span></label>') + '</div>' +
       (DB.loyalty().pro ? '<div class="card"><b>⭐ Loyalty points</b> <span class="muted" style="font-size:13px">Pro plan</span>' +
         '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="s-loy"' + (S.loyaltyOn ? ' checked' : '') + ' style="margin-top:3px"><span>Give guests 1 point for each paid visit (once a day). <span class="muted">The cashier types the guest\u2019s mobile number when making the bill.</span></span></label>' +
         '<div class="grid2" style="margin-top:8px"><div><label class="l" for="s-lgoal">Points needed for the reward</label><input class="field" id="s-lgoal" type="number" min="2" max="20" value="' + esc(S.loyaltyGoal || 3) + '"></div>' +
@@ -1300,7 +1402,7 @@
       var ko = document.getElementById('s-koff'), wo = document.getElementById('s-woff');
       if (ko && ko.checked) kp = 'off'; if (wo && wo.checked) wp = 'off';
       DB.saveSettings(Object.assign({ name: v('s-name'), tagline: v('s-tag'), color: v('s-color'), logo: logo, address: v('s-addr'), phone: v('s-phone'), gstin: v('s-gstin').toUpperCase(),
-        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, tableService: document.getElementById('s-tsvc').checked, adminPin: ap, kitchenPin: kp, waiterPin: wp }, document.getElementById('s-loy') ? { loyaltyOn: document.getElementById('s-loy').checked, loyaltyGoal: v('s-lgoal'), loyaltyPct: v('s-lpct'), loyaltyText: v('s-ltxt') } : {})).then(function (s2) {
+        fssai: v('s-fssai'), gstRate: v('s-gst'), currency: v('s-cur') || '₹', upiId: v('s-upi'), upiName: v('s-upin'), billFooter: v('s-foot'), confirmOrders: document.getElementById('s-confirm').checked, tableService: document.getElementById('s-tsvc') ? document.getElementById('s-tsvc').checked : S.tableService !== false, adminPin: ap, kitchenPin: kp, waiterPin: wp }, document.getElementById('s-loy') ? { loyaltyOn: document.getElementById('s-loy').checked, loyaltyGoal: v('s-lgoal'), loyaltyPct: v('s-lpct'), loyaltyText: v('s-ltxt') } : {})).then(function (s2) {
         S = s2; draw(); show('settings'); UI.toast('Settings saved');
       }, function (er) { document.getElementById('serr').textContent = er.userMessage || er.message; });
     };
@@ -1317,6 +1419,7 @@
     if (!b) return;
     var d = b.dataset;
     if (d.tab) return show(d.tab);
+    if (d.ca) return cartAct(d.ca, d.id);
     if (b.id === 'out') { DB.logout('admin'); return location.reload(); }
     if (d.seg === 'bf') { billFilter = d.v; return rBills(); }
     if (d.seg === 'rg') { range = d.v; return rHome(); }

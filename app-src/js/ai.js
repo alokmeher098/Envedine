@@ -407,6 +407,7 @@
   }
 
   function chipsFor() {
+    if (UI.cart && UI.cart() && role === 'owner') return ['Today\u2019s sales', 'Late orders', 'Best dish this week', 'Collected today', 'Feedback'];
     return {
       guest: ['Spicy veg under 250', 'Meal for 2', 'Something sweet', 'Cold drinks', 'Bestsellers'],
       kitchen: ['What to cook now?', 'Late orders', 'Ready not served', 'Any problem?'],
@@ -458,6 +459,7 @@
   function tab() { var b = document.querySelector('[data-tab].on'); return b ? b.dataset.tab : ''; }
   function hints() {
     if (TABH[tab()]) return TABH[tab()];
+    if (UI.cart && UI.cart() && role === 'owner') return ['Ask <b>Envi</b> about your cart', '\u201ctoday\u2019s sales\u201d', '\u201clate orders\u201d', '\u201cbest dish this week\u201d', '\u201ccollected today\u201d'];
     return {
       guest: ['Ask <b>Envi</b> what to eat', '\u201cspicy veg under \u20b9250\u201d', '\u201cmeal for 2 under \u20b9800\u201d', '\u201csomething sweet\u201d', '\u201cwhat is in Paneer Tikka?\u201d', '\u201ccold drinks\u201d', '\u201cwhere is my order?\u201d', '\u201ccall the waiter\u201d'],
       kitchen: ['Ask <b>Envi</b> about the kitchen', '\u201cwhat to cook now?\u201d', '\u201clate orders\u201d', '\u201ctable 5\u201d', '\u201cready not served\u201d'],

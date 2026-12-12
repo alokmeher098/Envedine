@@ -22,7 +22,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string; p
   const r = await bySlug(slug);
   if (!r) return notice('Restaurant not found', 'Please check the link or scan the QR code again.', 404);
   const acc = access(r);
-  if (page === 'waiter.html' && acc.plan === 'starter') {
+  if (page === 'waiter.html' && (acc.plan === 'starter' || acc.plan === 'cart')) {
     return notice('Waiter page', 'The waiter page is part of the Growth plan. The owner can upgrade in their Envedine account.');
   }
   const token = /(?:^|;\s*)ed_session=([^;]+)/.exec(req.headers.get('cookie') || '')?.[1];

@@ -181,7 +181,8 @@
 (function () {
   'use strict';
   var esc = UI.esc, S = {}, menu = [];
-  var TABLE = UI.param('t') || UI.session('qm-table') || '';
+  var TABLE = UI.param('t') || (UI.cart() ? 'TA' : '') || UI.session('qm-table') || '';
+  function isTA() { return /^TA/i.test(TABLE); } // a takeaway / food cart QR: no waiter, the guest gets a token
   var CART_KEY = 'qm-cart-' + TABLE, MINE = 'qm-mine';
   var cart = UI.local(CART_KEY) || {}, vegOnly = false, query = '', current = null, tickT = null, lastStatus = {}, activeCat = '';
   var app = document.getElementById('app'), layer = document.getElementById('layer');
@@ -212,6 +213,7 @@
     EDAI.mount({ role: 'guest', inline: true,
       add: function (id) { change(id, 1); },
       call: function (type) {
+        if (isTA()) return UI.toast('Please speak to the person at the counter.');
         if (!TABLE) return UI.toast('Please scan the QR on your table first.');
         DB.call(TABLE, type).then(function () { UI.toast('Sent to the staff at ' + UI.tableLabel(TABLE)); }, function (er) { UI.toast(er.userMessage || 'Could not send. Please try again.'); });
       },
@@ -320,8 +322,8 @@
   function renderDock() {
     var dock = document.getElementById('dock'); if (!dock) return;
     var n = count();
-    dock.innerHTML = '<button class="waiter" id="callw">🙋 Call waiter</button>' +
-      (n ? '<button class="cartbtn" id="opencart"><span>' + n + ' item' + (n > 1 ? 's' : '') + ' · ' + money(subtotal()) + '<small>plus GST</small></span><span>View cart →</span></button>' : '');
+    dock.innerHTML = (isTA() ? '' : '<button class="waiter" id="callw">🙋 Call waiter</button>') +
+      (n ? '<button class="cartbtn" id="opencart"><span>' + n + ' item' + (n > 1 ? 's' : '') + ' · ' + money(subtotal()) + (S.gstRate ? '<small>plus GST</small>' : '') + '</span><span>View cart →</span></button>' : '');
   }
   function onMenuClick(e) {
     var b = e.target.closest('button'); if (!b) return;
@@ -452,7 +454,7 @@
     var steps = [['🧾', 'Placed', o.created_at], ['👨‍🍳', 'Cooking', o.accepted_at], ['✅', 'Ready', o.ready_at], ['🍽️', 'Served', o.served_at]];
     var others = mine().filter(function (m) { return m.id !== o.id; });
     var html = '<div class="wrap track"><div class="top"><a href="#" class="back">← Menu</a><span class="tag">' + esc(S.name) + ' · ' + esc(UI.tableLabel(o.table)) + '</span></div>' +
-      '<div class="ordno">Order<b>#' + o.number + '</b></div>';
+      (UI.isTakeaway(o.table) ? '<div class="ordno">Your token<b>#' + esc(o.table.slice(3)) + '</b></div>' : '<div class="ordno">Order<b>#' + o.number + '</b></div>');
     if (o.status === 'rejected') html += '<div class="notice bad">Sorry, this order was not accepted. Please ask a waiter.</div>';
     else html += '<div class="ring" id="ring"><svg viewBox="0 0 200 200"><circle class="bgc" cx="100" cy="100" r="88" fill="none" stroke-width="12"/><circle class="fg" id="arc" cx="100" cy="100" r="88" fill="none" stroke-width="12" stroke-dasharray="553" stroke-dashoffset="553"/></svg><div class="mid" id="mid"></div></div>' +
       '<div class="headline" id="head"></div><p class="subline" id="sub"></p>' +
@@ -460,7 +462,12 @@
         var done = i < st || o.status === 'served';
         return '<div class="step ' + (done ? 'done' : i === st ? 'now' : '') + '"><i>' + (done ? '✓' : s[0]) + '</i>' + s[1] + '<small>' + (i <= st ? UI.time(s[2]) : '&nbsp;') + '</small></div>';
       }).join('') + '</div>';
-    if (bill && bill.status !== 'cancelled') {
+    if (UI.cart() && UI.isTakeaway(o.table) && o.status !== 'rejected') { // food cart: no bill, just pay
+      if (bill && bill.status === 'paid') html += '<div class="card billcard"><div class="paid">✓ Paid by ' + esc(bill.method) + '. Thank you!</div></div>';
+      else { var gr = Number(S.gstRate) || 0, hf = Math.round(o.subtotal * gr / 2) / 100, due = Math.round(o.subtotal + hf * 2), cl = UI.upiLink(S, due, 'Token ' + o.table.slice(3));
+        html += '<div class="card billcard"><h3>Pay for token #' + esc(o.table.slice(3)) + '</h3><div class="amt">' + money(due) + '</div>' + (gr ? '<div style="color:var(--muted);font-size:13px">includes GST</div>' : '') +
+          (cl ? '<a class="paybtn" href="' + esc(cl) + '">Pay ' + money(due) + ' with UPI app</a><div class="upi">' + UI.qrSvg(cl) + '<div style="font-size:13px;color:var(--muted)">Or scan this code. You can also pay cash at the cart.</div></div>' : '<div style="color:var(--muted);font-size:13px">Please pay at the cart.</div>') + '</div>'; }
+    } else if (bill && bill.status !== 'cancelled') {
       var link = UI.upiLink(S, bill.total, 'Bill ' + bill.number);
       html += '<div class="card billcard"><h3>Your bill · ' + esc(UI.tableLabel(bill.table)) + '</h3><div class="amt">' + money(bill.total) + '</div>' +
         '<div style="color:var(--muted);font-size:13px">Bill no. ' + bill.number + ' · includes GST</div>' +
@@ -475,7 +482,7 @@
     html += '<div class="panel">' + o.items.map(function (l) {
         return '<div class="line"><span class="mark ' + (l.veg ? 'veg' : 'non') + '"></span><div class="n">' + esc(l.name) + ' <span style="color:var(--muted)">× ' + l.qty + '</span></div><div class="amt">' + money(l.price * l.qty) + '</div></div>';
       }).join('') + '</div>' + (o.note ? '<div class="card" style="padding:12px 14px"><b>Note for the kitchen:</b> ' + esc(o.note) + '</div>' : '') +
-      '<button class="primary" id="more">+ Order more food</button><div style="height:10px"></div><button class="secondary" id="callw2">🙋 Call waiter / ask for bill</button>' +
+      '<button class="primary" id="more">+ Order more food</button>' + (UI.isTakeaway(o.table) ? '' : '<div style="height:10px"></div><button class="secondary" id="callw2">🙋 Call waiter / ask for bill</button>') +
       (others.length ? '<div class="others"><h3 style="margin:20px 0 8px;font-size:15px">Your other orders</h3>' + others.map(function (m) {
         var x = DB.order(m.id); return '<button data-go="' + m.id + '"><span>Order #' + m.n + '</span><span class="badge ' + x.status + '">' + label(x.status) + '</span></button>';
       }).join('') + '</div>' : '') + '</div>';
@@ -506,7 +513,7 @@
     if (o.status === 'pending') {
       ring.classList.add('wait');
       mid.innerHTML = '<div class="emoji">🙋</div><div class="small">Order received</div>';
-      h = 'Waiting for staff to confirm'; s = 'A waiter will confirm your order in a moment, then it goes to the kitchen.';
+      h = 'Waiting for staff to confirm'; s = UI.cart() ? 'The cart will confirm your order in a moment, then it goes to the kitchen.' : 'A waiter will confirm your order in a moment, then it goes to the kitchen.';
     } else if (o.status === 'placed') {
       ring.classList.add('wait');
       var est = o.items.reduce(function (m, l) { return Math.max(m, l.prep || 0); }, 0);

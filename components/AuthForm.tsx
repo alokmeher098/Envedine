@@ -1,11 +1,13 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export default function AuthForm({ mode }: { mode: 'signup' | 'login' }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [need2fa, setNeed2fa] = useState(false);
   const [sentTo, setSentTo] = useState('');
+  const [kind, setKind] = useState('restaurant');
+  useEffect(() => { if (/[?&]plan=cart\b/.test(location.search)) setKind('cart'); }, []);
   async function submit(e: React.FormEvent<HTMLFormElement>, resend = false) {
     e.preventDefault();
     const form = (e.currentTarget as HTMLElement).closest('form') as HTMLFormElement;
@@ -46,7 +48,8 @@ export default function AuthForm({ mode }: { mode: 'signup' | 'login' }) {
   return (
     <form className="auth-form" onSubmit={submit}>
       <div><h2>Start your free trial</h2><p className="muted" style={{ margin: 0 }}>Already have an account? <a href="/login">Log in</a></p></div>
-      <label className="field">Restaurant or cafe name<input name="restaurant" required maxLength={80} placeholder="e.g. Midtown Cafe" /></label>
+      <label className="field">Type of business<select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}><option value="restaurant">Restaurant or cafe</option><option value="cart">Food cart or stall (Food Cart plan, ₹399/month)</option></select></label>
+      <label className="field">{kind === 'cart' ? 'Food cart name' : 'Restaurant or cafe name'}<input name="restaurant" required maxLength={80} placeholder={kind === 'cart' ? 'e.g. Raju Chaat Corner' : 'e.g. Midtown Cafe'} /></label>
       <div className="two">
         <label className="field">Your name<input name="name" required maxLength={80} autoComplete="name" /></label>
         <label className="field">City<input name="city" maxLength={60} autoComplete="address-level2" /></label>

@@ -41,7 +41,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     : a.state === 'suspended' || a.state === 'cancelled' ? { cls: 'bad', title: 'Account switched off', text: 'Please contact us to switch it back on.' }
     : a.daysLeft <= 5 ? { cls: 'warn', title: `Your plan renews in ${a.daysLeft} day${a.daysLeft === 1 ? '' : 's'}`, text: `Paid until ${day(a.until)}.` }
     : null;
-  const screens: [string, string, string, 'admin' | 'kitchen' | 'waiter' | 'manager' | 'cashier' | 'qr'][] = [
+  const cart = a.plan === 'cart';
+  const screens: [string, string, string, 'admin' | 'kitchen' | 'waiter' | 'manager' | 'cashier' | 'qr'][] = cart ? [
+    ['Owner panel', 'Token orders, mark paid, menu and today’s sales', `${base}/admin.html`, 'admin'],
+    ['Kitchen', 'On the same phone or a helper’s phone', `${base}/kitchen.html`, 'kitchen'],
+    ['Cart QR code', 'One QR for your cart. Guests scan it to order', `${base}/admin.html#qr`, 'qr'],
+  ] : [
     ['Admin', 'Bills, menu, stock, staff, reports', `${base}/admin.html`, 'admin'],
     ['Kitchen', 'For the chef’s phone or tablet', `${base}/kitchen.html`, 'kitchen'],
     ['Waiter', a.plan === 'starter' ? 'Growth plan' : 'Take orders at the table', `${base}/waiter.html`, 'waiter'],
@@ -56,6 +61,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     ['Add your team and choose what each person can open', Number(st?.team) > 0, `${base}/admin.html#team`],
     ['Print QR codes and place them on the tables', false, `${base}/admin.html#qr`],
   ];
+  if (cart) { todo[1][0] = 'Add your cart details and UPI ID'; todo[3][0] = 'Optional: add a helper with the kitchen screen'; todo[4][0] = 'Print your cart QR and stick it on the cart'; }
   return (
     <>
       <AppHeader name={me.name} superadmin={me.is_superadmin} />
