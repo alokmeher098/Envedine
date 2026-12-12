@@ -92,6 +92,7 @@
   'use strict';
   UI.theme('waiter');
   var esc = UI.esc, S = DB.settings(), app = document.getElementById('app'), layer = document.getElementById('layer');
+  UI.backLayer(layer, function () { layer.innerHTML = ''; });
   var tab = 'order', table = '', cart = {}, q = '', cat = '', seen = null, seenCalls = null, seenP = null;
   function money(n) { return UI.money(n, S.currency); }
   if (S.name) document.title = 'Waiter · ' + S.name;

@@ -626,14 +626,17 @@
     r.setProperty('--ai-hd', role === 'guest' ? '#17171c' : hb);
     r.setProperty('--ai-acc', dark ? '#3fb168' : v('--accent', v('--ok', '#2e7d4f')));
   }
+  var bfn = null;
   function toggle(on) {
     open = on == null ? !open : on;
-    if (!open) { if (box) box.remove(); box = null; if (!H.inline && !H.noFab) btn.style.display = ''; return; }
+    if (!open) { if (bfn) { var f = bfn; bfn = null; if (window.UI && UI.backDrop) UI.backDrop(f); } if (box) box.remove(); box = null; if (!H.inline && !H.noFab) btn.style.display = ''; return; }
     btn.style.display = 'none'; if (box) return;
     sync(); box = document.createElement('div'); box.className = 'ai-w'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Envi helper');
     box.innerHTML = '<div class="ai-h"><span class="ai-av">' + LOGO + '</span><div><b>Envi</b><small>Your Envedine helper · answers from your live data</small></div><button class="ai-x" aria-label="Close">×</button></div>' +
       '<div class="ai-l"></div><div class="ai-ch"></div><form class="ai-f"><input placeholder="' + (role === 'guest' ? 'Ask about the menu…' : 'Ask anything about today…') + '" enterkeyhint="send" autocomplete="off"><button aria-label="Send">➤</button></form>';
     document.body.appendChild(box);
+    bfn = function () { bfn = null; toggle(false); }; // the phone's back button closes Envi
+    if (window.UI && UI.backPush) UI.backPush(bfn);
     list = box.querySelector('.ai-l'); input = box.querySelector('input');
     box.querySelector('.ai-x').onclick = function () { toggle(false); };
     box.querySelector('form').onsubmit = function (e) { e.preventDefault(); ask(input.value); };

@@ -362,6 +362,7 @@
 
   // ---------------- sheets ----------------
   function closeSheet() { layer.innerHTML = ''; document.body.style.overflow = ''; }
+  UI.backLayer(layer, closeSheet);
   function sheet(html) {
     layer.innerHTML = '<div class="scrim" data-close="1"></div><div class="sheet" role="dialog"><div class="wrap"><div class="grab"></div>' + html + '</div></div>';
     document.body.style.overflow = 'hidden';

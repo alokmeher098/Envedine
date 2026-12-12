@@ -289,6 +289,7 @@
   function baseUrl() { return location.href.replace(/[#?].*$/, '').replace(/[^/]*$/, ''); }
   function tableUrl(t) { return baseUrl() + 'menu.html?t=' + encodeURIComponent(t); }
   function closeModal() { layer.innerHTML = ''; }
+  UI.backLayer(layer, closeModal);
   function modal(html) { layer.innerHTML = '<div class="scrim" data-close="1"></div><div class="card modal" role="dialog">' + html + '</div>'; }
   function stars(n) { return '<span class="gold">' + '★★★★★'.slice(0, Math.round(n)) + '</span><span style="color:#ddd">' + '★★★★★'.slice(0, 5 - Math.round(n)) + '</span>'; }
 
@@ -389,7 +390,7 @@
   }
   function show(t, quiet) {
     tab = t;
-    if (!quiet) { history.replaceState(null, '', '#' + t); window.scrollTo(0, 0); }
+    if (!quiet) { history.replaceState(history.state, '', '#' + t); window.scrollTo(0, 0); }
     [].forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.tab === t); });
     main().classList.toggle('wide', t === 'pos');
     ({ cart: rCart, home: rHome, pos: rPos, stock: rStock, live: rLive, bills: rBills, menu: rMenu, expenses: rExpenses, staff: rStaff, team: rTeam, feedback: rFeedback, loyalty: rLoyalty, reports: rReports, qr: rQr, settings: rSettings })[t]();
@@ -1442,7 +1443,7 @@
     var b = e.target.closest('button, tr[data-openbill]');
     if (!b) return;
     var d = b.dataset;
-    if (d.tab) return show(d.tab);
+    if (d.tab) { var pt = tab; if (pt && pt !== d.tab) UI.backPush(function () { show(pt); }); return show(d.tab); }
     if (d.ca) return cartAct(d.ca, d.id);
     if (d.open && CART) return UI.toggleOpen(b);
     if (b.id === 'out') { DB.logout('admin'); return location.reload(); }

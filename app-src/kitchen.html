@@ -258,7 +258,7 @@
   // Food Cart: one person can take a walk-in order right here (paid first, then it joins New orders).
   function walkIn() {
     var cartW = {}, packW = false, items = DB.menu().filter(function (i) { return i.available !== false; });
-    var ov = document.createElement('div'); ov.className = 'wov'; document.body.appendChild(ov);
+    var ov = popup();
     function draw() {
       var n = 0, tot = 0; items.forEach(function (i) { var q = cartW[i.id] || 0; n += q; tot += q * i.price; });
       ov.innerHTML = '<div class="wbox"><div class="wh"><b>Walk-in order</b><button class="sm" data-wx="1" aria-label="Close">✕</button></div>' +
@@ -269,9 +269,9 @@
     }
     draw();
     ov.onclick = function (e) {
-      if (e.target === ov) return ov.remove();
+      if (e.target === ov) return ov.close();
       var b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.wx) return ov.remove();
+      if (b.dataset.wx) return ov.close();
       if (b.dataset.w) { cartW[b.dataset.w] = (cartW[b.dataset.w] || 0) + 1; return draw(); }
       if (b.dataset.wclr) { cartW = {}; return draw(); }
       if (b.dataset.wpm) { packW = b.dataset.wpm === '1'; return draw(); }
@@ -279,13 +279,13 @@
       var list = Object.keys(cartW).map(function (k) { return { id: k, qty: cartW[k] }; }); if (!list.length) return;
       var how = b.dataset.ws; b.disabled = true;
       DB.placeOrder('TA', list, UI.packNote(packW, ''), 'Walk-in').then(function (o) { return DB.cartPaid(o.id, how).then(function () { return o; }); }).then(function (o) {
-        ov.remove(); UI.toast('Token #' + String(o.table).slice(3) + ' paid by ' + how + ' · tell the guest');
+        ov.close(); UI.toast('Token #' + String(o.table).slice(3) + ' paid by ' + how + ' · tell the guest');
       }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not send.'); });
     };
   }
   // Food Cart: mark dishes sold out (or back) without leaving the kitchen screen.
   function dishes() {
-    var ov = document.createElement('div'); ov.className = 'wov'; document.body.appendChild(ov);
+    var ov = popup();
     function draw() {
       var items = DB.menu();
       ov.innerHTML = '<div class="wbox"><div class="wh"><b>Dishes · tap to mark sold out</b><button class="sm" data-wx="1" aria-label="Close">✕</button></div>' +
@@ -293,13 +293,21 @@
     }
     draw();
     ov.onclick = function (e) {
-      if (e.target === ov) return ov.remove();
+      if (e.target === ov) return ov.close();
       var b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.wx) return ov.remove();
+      if (b.dataset.wx) return ov.close();
       if (!b.dataset.av) return;
       b.disabled = true;
       DB.setAvailable(b.dataset.av, b.dataset.on === '1').then(draw, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not save'); });
     };
+  }
+  // A popup that the phone's back button closes.
+  function popup() {
+    var ov = document.createElement('div'); ov.className = 'wov'; document.body.appendChild(ov);
+    var fn = function () { fn.done = 1; ov.remove(); };
+    UI.backPush(fn);
+    ov.close = function () { if (fn.done) return; fn.done = 1; UI.backDrop(fn); ov.remove(); };
+    return ov;
   }
   function due(o) { var gr = Number(S.gstRate) || 0, hf = Math.round(o.subtotal * gr / 2) / 100; return Math.round(o.subtotal + hf * 2); }
   function marks(id) {
@@ -326,7 +334,7 @@
   function onClick(e) {
     var b = e.target.closest('button'); if (!b) return;
     if (b.id === 'sb') { UI.unlockAudio(); audio = true; b.hidden = true; UI.beep(1); return; }
-    if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
+    if (b.dataset.tab) { var pt = tab; if (pt !== b.dataset.tab) UI.backPush(function () { tab = pt; render(); }); tab = b.dataset.tab; render(); return; }
     if (b.dataset.pick) { pick[b.dataset.pick] = +b.dataset.m; var inp = document.querySelector('[data-custom="' + b.dataset.pick + '"]'); if (inp) inp.value = ''; marks(b.dataset.pick); return; }
     if (b.id === 'walkin') return walkIn();
     if (b.id === 'dishes') return dishes();

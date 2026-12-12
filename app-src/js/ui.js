@@ -81,6 +81,29 @@
   UI.PACK = '🥡 PACK FOR HOME';
   UI.packNote = function (pack, note) { note = (note || '').trim(); return pack ? UI.PACK + (note ? ' · ' + note : '') : note; };
   UI.isPack = function (o) { return !!(o && o.note && o.note.indexOf(UI.PACK) === 0); };
+  // ---- Phone back button: closes the open popup or goes back one tab instead of leaving the website.
+  var bStack = [], bSkip = 0;
+  UI.backPush = function (close) { bStack.push(close); try { history.pushState({ edb: bStack.length }, ''); } catch (e) {} };
+  UI.backDrop = function (close) {
+    var i = bStack.lastIndexOf(close); if (i < 0) return;
+    bStack.splice(i, 1);
+    if (history.state && history.state.edb) { bSkip++; history.back(); }
+  };
+  window.addEventListener('popstate', function () {
+    if (bSkip) { bSkip--; return; }
+    var f = bStack.pop();
+    if (f) f();
+    else if (history.state && history.state.edb) history.back(); // an old popup step: skip it
+  });
+  // Watches a page's popup layer: opening it adds a back step, closing it removes the step.
+  UI.backLayer = function (el, close) {
+    var on = false, fn = function () { on = false; close(); };
+    new MutationObserver(function () {
+      var has = !!el.innerHTML.trim();
+      if (has && !on) { on = true; UI.backPush(fn); } else if (!has && on) { on = false; UI.backDrop(fn); }
+    }).observe(el, { childList: true });
+  };
+
   // Food Cart: Open / Closed button for the kitchen and owner screens.
   UI.openBtn = function (S, cls) {
     var on = S.cartOpen !== false;
