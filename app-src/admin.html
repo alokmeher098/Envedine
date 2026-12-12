@@ -29,10 +29,48 @@
   .btn.danger { color: #a5281b; }
   .err { color: #a5281b; min-height: 1.2em; margin-top: 10px; font-size: 14px; }
   header { background: var(--ink); color: #fff; }
-  header .wrap { display: flex; align-items: center; gap: 14px; padding-top: 12px; padding-bottom: 12px; flex-wrap: wrap; }
-  header .logo { width: 34px; height: 34px; border-radius: 9px; object-fit: cover; background: #fff; }
-  header h1 { flex: 1; font-size: 18px; min-width: 150px; }
+  header .wrap { display: flex; align-items: center; gap: 10px 14px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
+  header .hb { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; }
+  header .edv { flex: none; width: 34px; height: 34px; border-radius: 10px; background: #17171c; display: grid; place-items: center; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+  header .edv svg { width: 18px; height: 22px; animation: edvb 3.2s ease-in-out infinite; transform-origin: 50% 90%; }
+  @keyframes edvb { 0%, 70%, 100% { transform: rotate(0); } 78% { transform: rotate(-8deg); } 86% { transform: rotate(6deg); } }
+  header h1 { flex: 1; min-width: 0; font-size: 18px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header h1 small { display: block; font-size: 11px; font-weight: 600; opacity: .7; letter-spacing: .02em; }
+  header .hl { display: flex; align-items: center; gap: 6px; }
+  .ib-sep { width: 1px; height: 22px; background: rgba(255,255,255,.22); margin: 0 2px; }
+  header .ib { position: relative; flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; opacity: 1; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); cursor: pointer; text-decoration: none; transition: background .2s, transform .2s cubic-bezier(.2,.8,.2,1), border-color .2s; -webkit-tap-highlight-color: transparent; }
+  header .ib:hover, header .ib:focus-visible { background: rgba(255,255,255,.18); transform: translateY(-2px); border-color: rgba(198,244,50,.55); outline: none; }
+  header .ib:active { transform: scale(.9); }
+  header .ib.me { background: #c6f432; color: #17171c; border-color: #c6f432; cursor: default; }
+  header .ib.me:hover { transform: none; }
+  .ib .ic { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+  .ib .ic path, .ib .ic rect, .ib .ic circle { stroke-dasharray: 80; stroke-dashoffset: 80; animation: icdraw .9s cubic-bezier(.4,0,.2,1) forwards; }
+  .hl > :nth-child(2) .ic * { animation-delay: .06s; } .hl > :nth-child(4) .ic * { animation-delay: .12s; } .hl > :nth-child(5) .ic * { animation-delay: .18s; } .hl > :nth-child(6) .ic * { animation-delay: .24s; } .hl > :nth-child(7) .ic * { animation-delay: .3s; } .hl > :nth-child(8) .ic * { animation-delay: .36s; } .hl > :nth-child(n+9) .ic * { animation-delay: .42s; }
+  @keyframes icdraw { to { stroke-dashoffset: 0; } }
+  .ib .ic .ic-m { transform-box: fill-box; transform-origin: center; }
+  .ib:hover .ic .ic-m, .ib:focus-visible .ic .ic-m { animation: icdraw .9s forwards, icwig .6s ease-in-out; }
+  .ib.me .ic .ic-m { animation: icdraw .9s forwards, icpulse 2.4s 1s ease-in-out infinite; }
+  @keyframes icwig { 0%, 100% { transform: rotate(0) scale(1); } 30% { transform: rotate(-14deg) scale(1.15); } 65% { transform: rotate(10deg) scale(1.1); } }
+  @keyframes icpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.35); } }
+  .ib[data-tip]::after { content: attr(data-tip); position: absolute; top: calc(100% + 8px); left: 50%; transform: translate(-50%, -4px); background: #17171c; color: #fff; font: 600 12px/1 system-ui, sans-serif; padding: 7px 9px; border-radius: 8px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s, transform .15s; z-index: 40; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  .ib:hover::after, .ib:focus-visible::after { opacity: 1; transform: translate(-50%, 0); }
+  .hl > .ib:last-child::after { left: auto; right: 0; transform: translateY(-4px); } .hl > .ib:last-child:hover::after { transform: none; }
+  .ib-l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  @media (max-width: 760px) {
+    header .hl { width: 100%; justify-content: space-between; gap: 4px; }
+    header .ib { width: 38px; height: 38px; }
+    .ib[data-tip]::after { display: none; }
+    header .ib .ib-l { position: static; width: auto; height: auto; clip: auto; overflow: visible; display: none; }
+  }
+  @media (max-width: 430px) {
+    header .hl { gap: 2px; overflow-x: auto; scrollbar-width: none; }
+    header .ib { width: 32px; height: 34px; border-radius: 10px; }
+    .ib .ic { width: 19px; height: 19px; }
+    .ib-sep { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ib .ic *, header .edv svg { animation: none !important; stroke-dashoffset: 0 !important; } }
   header a, header button { color: #fff; opacity: .85; font-weight: 700; font-size: 14px; text-decoration: none; }
+  header .logo { flex: none; width: 34px; height: 34px; border-radius: 9px; object-fit: cover; background: #fff; }
   .topfix { position: sticky; top: 0; z-index: 20; background: var(--bg); }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .topfix { background: color-mix(in srgb, var(--bg) 58%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 6px 20px rgba(0,0,0,.08); } .topfix header { background: color-mix(in srgb, var(--ink) 88%, transparent); } .topfix nav { background: color-mix(in srgb, var(--card) 50%, transparent); } }
   nav { background: var(--card); border-bottom: 1px solid var(--line); }
@@ -297,6 +335,9 @@
 
   // Manager and cashier panels: admin.html?as=manager or ?as=cashier opens only that role's screen.
   var AS = (/[?&]as=(manager|cashier)\b/.exec(location.search) || [])[1] || '', AS_LABEL = { manager: 'Manager', cashier: 'Cashier' };
+  // A manager or cashier link for a plan without that panel opens the normal sign-in instead.
+  if (AS && DB.teamLimit().panels.indexOf(AS) < 0) AS = '';
+  if (AS === 'manager' && (window.QM_CONFIG || {}).plan === 'starter') AS_LABEL.manager = 'Cashier & manager';
   if (AS) document.title = AS_LABEL[AS] + ' panel';
   function roleOk() { if (!AS || DB.who() === AS) return true; DB.logout('admin'); return false; }
   DB.restore('admin').then(function (ok) { if (ok && roleOk()) boot(); else if (AS) login(); else DB.ownerPinSet().then(function (set) { if (!set && CFG.ownerSession) setPin(); else login(set ? '' : 'Owner: log in to your Envedine account on this phone to set your owner PIN.'); }, function () { login(); }); });
@@ -322,7 +363,7 @@
 
   function login(msg) {
     app.innerHTML = '<div class="login"><form class="card" id="f"><h1>' + (AS ? AS_LABEL[AS] + ' panel' : 'Restaurant admin') + '</h1><p class="muted" style="margin:4px 0 0">' + esc(S.name || '') + '</p>' +
-      '<label class="l" for="pin">' + (AS ? AS_LABEL[AS] + ' PIN' : 'Owner, manager or cashier PIN') + '</label><input class="field" id="pin" type="password" inputmode="numeric" required>' +
+      '<label class="l" for="pin">' + (AS ? AS_LABEL[AS] + ' PIN' : ({ cart: 'Owner PIN', starter: 'Owner or cashier & manager PIN' })[(window.QM_CONFIG || {}).plan] || 'Owner, manager or cashier PIN') + '</label><input class="field" id="pin" type="password" inputmode="numeric" required>' +
       '<button class="btn brand full" type="submit">Sign in</button><div class="err" id="err">' + esc(msg || '') + '</div>' + (DB.live && CFG.ownerSession ? '<button type="button" class="btn line full" id="forgot" style="margin-top:8px">Owner: forgot PIN? Set a new one</button>' : '') + (DB.live ? '' : '<p class="muted" style="font-size:12px;margin:6px 0 0">Demo PINs: owner 1234 · manager 5555 · cashier 7777 (see the Team tab)</p>') + '</form></div>';
     document.getElementById('pin').focus();
     var fg = document.getElementById('forgot'); if (fg) fg.onclick = function () { setPin(true); };
@@ -352,8 +393,22 @@
     EDAI.mount({ role: who, noFab: true });
     if (CART && !location.hash && !draw.who) tab = 'cart';
     TABS = CART ? CART_TABS : ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
-    app.innerHTML = '<div class="topfix"><header><div class="wrap">' + (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '</h1>' +
-      (CFG.ownerSession ? '<a href="/account">← Account</a>' : '') + '<span class="who">' + esc(who === 'owner' ? 'Owner' : (DB.whoName('admin') || WHO_LABEL[who] || who)) + '</span>' + (STARTER ? '' : '<a href="waiter.html" target="_blank">Waiter ↗</a>') + '<a href="kitchen.html" target="_blank">Kitchen ↗</a><a href="menu.html?t=1" target="_blank">Customer menu ↗</a>' + UI.fsBtn() + '<button id="out">Lock</button></div></header>' +
+    var ME = { owner: ['owner', 'Owner'], manager: ['manager', STARTER ? 'Cashier & manager' : 'Manager'], cashier: ['cashier', 'Cashier'] }[who] || ['owner', who];
+    var meName = who === 'owner' ? 'Owner' : (DB.whoName('admin') || ME[1]);
+    var PLAN_P = DB.teamLimit().panels;
+    var links = (CFG.ownerSession ? UI.ibtn('account', 'Account', 'href="/account"', 'a') : '') +
+      '<span class="ib me" aria-label="Signed in as ' + esc(meName) + '" data-tip="You: ' + esc(meName) + '" tabindex="0">' + UI.icon(ME[0]) + '<span class="ib-l">' + esc(meName) + '</span></span>' +
+      '<i class="ib-sep" aria-hidden="true"></i>' +
+      (who === 'owner' && PLAN_P.indexOf('manager') >= 0 ? UI.ibtn('manager', STARTER ? 'Cashier & manager' : 'Manager', 'href="admin.html?as=manager" target="_blank"', 'a') : '') +
+      (who === 'owner' && PLAN_P.indexOf('cashier') >= 0 ? UI.ibtn('cashier', 'Cashier', 'href="admin.html?as=cashier" target="_blank"', 'a') : '') +
+      (PLAN_P.indexOf('waiter') < 0 ? '' : UI.ibtn('waiter', 'Waiter', 'href="waiter.html" target="_blank"', 'a')) +
+      UI.ibtn('kitchen', 'Kitchen', 'href="kitchen.html" target="_blank"', 'a') +
+      UI.ibtn('menu', 'Customer menu', 'href="menu.html?t=1" target="_blank"', 'a') +
+      '<i class="ib-sep" aria-hidden="true"></i>' + UI.fsIcon() + UI.ibtn('lock', 'Lock', 'id="out"');
+    app.innerHTML = '<div class="topfix"><header><div class="wrap"><div class="hb">' +
+      '<span class="edv" title="Envedine"><svg viewBox="290 266 500 612" aria-hidden="true"><line x1="327" y1="326" x2="536" y2="742" stroke="#c6f432" stroke-width="44" stroke-linecap="round"/><line x1="752" y1="302" x2="545" y2="746" stroke="#c6f432" stroke-width="64" stroke-linecap="round"/><circle cx="540" cy="793" r="58" fill="#c6f432"/></svg></span>' +
+      (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '<small>' + esc(ME[1]) + ' panel</small></h1></div>' +
+      '<div class="hl">' + links + '</div></div></header>' +
       '<div class="wrap aib">' + EDAI.bar() + '</div><nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav></div><main class="wrap" id="main"></main>';
     UI.topFix(app.querySelector('.topfix'));
     app.onclick = onClick;
@@ -1111,6 +1166,7 @@
                 ['cashier', 'Cashier', 'Tables and bills, take payments'], ['manager', 'Manager', 'Bills, menu, sold out, stock, expenses, attendance']];
   // On Starter the cashier also runs the cafe: one 'Cashier & manager' login (the manager panel).
   if (STARTER) PANELS = [PANELS[0], ['manager', 'Cashier & manager', 'Tables, bills, payments, menu, sold out, feedback, QR codes'], PANELS[1]];
+  if (CART) PANELS = [PANELS[0]];
   function rTeam() {
     var team = DB.team(), lim = DB.teamLimit(), name = function (p) { return (PANELS.find(function (x) { return x[0] === p; }) || [p, p])[1]; };
     main().innerHTML = '<div class="bar"><h2>Team</h2><span class="muted" style="font-size:13px">' + team.length + (lim.max ? ' of ' + lim.max : '') + ' people</span>' +
@@ -1123,7 +1179,7 @@
         return '<div class="att"' + (m.active && !dead ? '' : ' style="opacity:.55"') + '><div class="av" style="background:' + AV[i % AV.length] + '">' + esc(m.name.charAt(0).toUpperCase()) + '</div><div class="nm"><b>' + esc(m.name) + (m.active ? '' : ' · paused') + (dead ? ' · not on your plan' : '') + '</b><small>' +
           m.panels.map(function (p) { return lim.panels.indexOf(p) < 0 ? '<s>' + name(p) + '</s>' : name(p); }).join(' · ') + (m.account ? ' · own login (team code)' : '') + '</small></div><button class="btn sm line" data-editm="' + m.id + '">Edit</button></div>';
       }).join('') : '<div class="card muted">No team yet. Tap <b>+ Add person</b> to give your chef, waiters or cashier their own login.</div>') +
-      (STARTER ? '<p class="muted" style="font-size:13px;margin-top:14px">On the Starter plan your team can have <b>Kitchen</b> and <b>Cashier &amp; manager</b> logins. The waiter page and separate cashier logins are part of the Growth plan.</p>' : '');
+      (CART ? '<p class="muted" style="font-size:13px;margin-top:14px">On the Food Cart plan you can add <b>1 helper</b> with the <b>Kitchen</b> screen. Cashier, manager and waiter logins are part of the bigger plans.</p>' : STARTER ? '<p class="muted" style="font-size:13px;margin-top:14px">On the Starter plan your team can have <b>Kitchen</b> and <b>Cashier &amp; manager</b> logins. The waiter page and separate cashier logins are part of the Growth plan.</p>' : '');
   }
   function editMember(m) {
     var lim = DB.teamLimit();

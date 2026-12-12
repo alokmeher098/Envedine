@@ -325,8 +325,32 @@
     } catch (er) {}
   });
   ['fullscreenchange', 'webkitfullscreenchange'].forEach(function (ev) {
-    document.addEventListener(ev, function () { [].forEach.call(document.querySelectorAll('[data-fs]'), function (b) { b.textContent = fsLabel(); }); });
+    document.addEventListener(ev, function () { [].forEach.call(document.querySelectorAll('[data-fs]'), function (b) { if (b.getAttribute('data-fs') === 'icon') b.outerHTML = UI.fsIcon(); else b.textContent = fsLabel(); }); });
   });
+
+  // Hand-drawn style line icons for the panel top bar. Each icon draws itself in, and moves on hover.
+  var IC = {
+    account: '<path d="M4.5 19.5c.6-3.4 3.6-5.6 7.6-5.5 3.8.1 6.6 2.3 7.4 5.4"/><path d="M12.2 3.6c2.4-.1 4.2 1.9 4.1 4.2-.1 2.3-1.9 4.1-4.2 4-2.3 0-4-1.9-3.9-4.2.1-2.2 1.8-3.9 4-4z"/><path class="ic-m" d="M3 9.5 1.6 11 3 12.6"/>',
+    owner: '<path d="M3.6 17.6 2.8 7.4l5.1 4.3 4.2-6.9 4 7 5.2-4.4-.9 10.4z"/><path d="M3.9 20.4c5.4-.6 10.6-.6 16.3 0"/><circle class="ic-m" cx="12.1" cy="3.4" r="1.1"/>',
+    manager: '<path d="M8.2 4.6H6.4c-1 0-1.7.8-1.7 1.8l.2 13c0 1 .8 1.7 1.8 1.7l10.6-.1c1 0 1.7-.8 1.7-1.8l-.1-13c0-1-.8-1.7-1.8-1.7h-1.6"/><rect x="8.3" y="2.8" width="7.3" height="3.6" rx="1.3"/><path class="ic-m" d="m8.4 12.4 1.8 1.9 3.9-4"/><path d="M8.6 17.3h6.6"/>',
+    cashier: '<path d="M3.4 10.6h17.2l-1.2 9.6H4.6z"/><path d="M6.6 10.4 7.6 4h8.8l1 6.4"/><path d="M9.6 6.9h4.8"/><path class="ic-m" d="M8.2 15.3h.1M12 15.3h.1M15.8 15.3h.1"/>',
+    waiter: '<path d="M3 17.6c-.2-5 4-8.8 9-8.8s9.2 3.9 9 8.8"/><path d="M1.8 17.8c6.8-.4 13.6-.4 20.4 0"/><path d="M12 6.1v2.6"/><circle cx="12" cy="5.2" r="1"/><path class="ic-m" d="M7.4 14.1c.5-1.6 1.7-2.7 3.2-3.1"/>',
+    kitchen: '<path d="M7 14.2c-2.4-.2-4-2.1-3.8-4.3.2-2.1 2.1-3.6 4.2-3.4.7-2 2.4-3.3 4.6-3.3s4 1.4 4.6 3.4c2.1-.2 4 1.3 4.2 3.4.2 2.2-1.4 4.1-3.8 4.3"/><path d="M7 14l.3 6.4h9.5l.2-6.4"/><path class="ic-m" d="M10.2 17v1.2M13.8 17v1.2"/>',
+    menu: '<rect x="6" y="2.6" width="12" height="18.8" rx="2.6"/><path d="M10.6 18.8h2.8"/><path class="ic-m" d="M9.3 6.8h2.2v2.2H9.3zM12.6 6.8h2.2v2.2h-2.2zM9.3 10.2h2.2v2.2H9.3zM13.6 11.2h.1"/>',
+    full: '<path d="M3.6 8.6V4.1h4.6"/><path d="M15.8 3.9h4.6v4.6"/><path d="M20.4 15.6v4.5h-4.6"/><path d="M8.2 20.2H3.7v-4.6"/><path class="ic-m" d="M9.4 9.6 6.3 6.5M14.6 9.6l3.1-3.1M14.6 14.4l3.1 3.1M9.4 14.4l-3.1 3.1"/>',
+    unfull: '<path d="M8.4 3.6v4.8H3.6"/><path d="M20.4 8.4h-4.8V3.6"/><path d="M15.6 20.4v-4.8h4.8"/><path d="M3.6 15.6h4.8v4.8"/>',
+    lock: '<rect x="4.4" y="10.6" width="15.2" height="10.2" rx="2.4"/><path class="ic-m" d="M7.8 10.4V7.6c0-2.4 1.9-4.3 4.2-4.3s4.2 1.9 4.2 4.3v2.8"/><path d="M12 14.6v2.4"/>'
+  };
+  UI.icon = function (k) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (IC[k] || '') + '</svg>'; };
+  // A round icon button or link with a label that shows on hover/long-press.
+  UI.ibtn = function (k, label, attrs, tag) {
+    tag = tag || 'button';
+    return '<' + tag + ' class="ib" aria-label="' + label + '" data-tip="' + label + '" ' + (attrs || '') + (tag === 'button' ? ' type="button"' : '') + '>' + UI.icon(k) + '<span class="ib-l">' + label + '</span></' + tag + '>';
+  };
+  UI.fsIcon = function () {
+    var ok = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+    return ok ? UI.ibtn(fsOn() ? 'unfull' : 'full', fsOn() ? 'Exit full screen' : 'Full screen', 'data-fs="icon"') : '';
+  };
   UI.loader = window.EDLoader;   // the bill loading screen lives in loader.js
   window.UI = UI;
 })();
