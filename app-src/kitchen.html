@@ -151,7 +151,7 @@
     EDAI.mount({ role: 'kitchen', noFab: true });
     app.innerHTML = '<button class="soundbar" id="sb"' + (audio || !sound ? ' hidden' : '') + '>🔔 Tap here to turn on the new-order sound</button>' +
       '<header><h1>' + esc(S.name) + '<small>Kitchen</small></h1><span class="clock" id="clock"></span>' +
-      '<button class="hbtn' + (sound ? ' on' : '') + '" id="snd"></button><button class="hbtn' + (autoKot ? ' on' : '') + '" id="akot" aria-pressed="' + autoKot + '">🖨 Auto KOT ' + (autoKot ? 'on' : 'off') + '</button>' + UI.fsBtn('hbtn') + '<button class="hbtn" id="out">Lock</button></header>' +
+      '<button class="hbtn' + (sound ? ' on' : '') + '" id="snd"></button><button class="hbtn' + (autoKot ? ' on' : '') + '" id="akot" aria-pressed="' + autoKot + '">🖨 Auto KOT ' + (autoKot ? 'on' : 'off') + '</button>' + UI.fsBtn('hbtn') + (UI.cart() ? '<span id="opn">' + UI.openBtn(S) + '</span>' : '') + '<button class="hbtn" id="out">Lock</button></header>' +
       (UI.cart() ? '<div class="wbar"><button class="big accept" id="walkin">＋ Walk-in order</button></div>' : '') +
       '<div class="aib">' + EDAI.bar(true) + '</div><div class="calls" id="calls"></div><div id="pay"></div><div class="tabs" id="tabs"></div><div class="board" id="board"></div><div class="served" id="served"></div>';
     soundLabel();
@@ -169,6 +169,7 @@
 
   function load() {
     S = DB.settings();
+    var ob = document.getElementById('opn'); if (ob && UI.cart()) ob.innerHTML = UI.openBtn(S);
     orders = DB.orders(DB.now() - 18 * 36e5);
     var fresh = seen ? orders.filter(function (o) { return o.status === 'placed' && !seen[o.id]; }) : [];
     seen = seen || {};
@@ -304,6 +305,7 @@
     if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
     if (b.dataset.pick) { pick[b.dataset.pick] = +b.dataset.m; var inp = document.querySelector('[data-custom="' + b.dataset.pick + '"]'); if (inp) inp.value = ''; marks(b.dataset.pick); return; }
     if (b.id === 'walkin') return walkIn();
+    if (b.dataset.open) return UI.toggleOpen(b);
     if (b.dataset.refund) {
       b.disabled = true;
       DB.refundDone(b.dataset.refund).then(function () { UI.toast('✓ Refund done'); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not save'); });

@@ -924,7 +924,7 @@
         '<div class="cacts">' + acts + '<span style="flex:1"></span>' + pay + '</div></div>';
     };
     var sec = function (t, list, empty) { return '<h3 class="csec">' + t + ' <span class="muted">(' + list.length + ')</span></h3>' + (list.length ? list.map(card).join('') : '<div class="muted cempty">' + empty + '</div>'); };
-    main().innerHTML = '<div class="cbar"><div><b>' + money(today.reduce(function (s, b) { return s + b.total; }, 0)) + '</b><span class="muted"> sold today · ' + today.length + ' paid</span></div><button class="btn" data-ca="walkin">＋ Walk-in order</button></div>' +
+    main().innerHTML = '<div class="cbar"><div><b>' + money(today.reduce(function (s, b) { return s + b.total; }, 0)) + '</b><span class="muted"> sold today · ' + today.length + ' paid</span></div><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' + UI.openBtn(S) + '<button class="btn" data-ca="walkin">＋ Walk-in order</button></span></div>' +
       (refs.length ? '<h3 class="csec">💸 Give money back <span class="muted">(' + refs.length + ')</span></h3>' + refs.map(function (o) {
         return '<div class="ccard late"><div class="ctop"><b class="ctok">#' + esc(o.table.slice(3)) + '</b><span class="muted">cancelled by customer · ' + UI.ago(o.cancelled_at) + '</span><b class="camt">' + money(o.refund_due) + '</b></div>' +
           '<div class="cacts"><button class="btn" data-ca="refund" data-id="' + o.id + '">✓ Cash given back</button></div></div>';
@@ -1444,6 +1444,7 @@
     var d = b.dataset;
     if (d.tab) return show(d.tab);
     if (d.ca) return cartAct(d.ca, d.id);
+    if (d.open && CART) return UI.toggleOpen(b);
     if (b.id === 'out') { DB.logout('admin'); return location.reload(); }
     if (d.seg === 'bf') { billFilter = d.v; return rBills(); }
     if (d.seg === 'rg') { range = d.v; return rHome(); }

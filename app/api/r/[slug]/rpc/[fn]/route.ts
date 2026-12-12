@@ -12,7 +12,7 @@ export const runtime = 'nodejs';
 // Every function checks its own PIN inside the restaurant's schema; this route adds the
 // subscription check, the plan limits and the owner's website login.
 const ALLOWED = new Set([
-  'qm_public', 'qm_menu', 'qm_place_order', 'qm_cancel_order', 'qm_cart_paid', 'qm_refund_done', 'qm_guest', 'qm_call', 'qm_add_feedback', 'qm_check', 'qm_kitchen',
+  'qm_public', 'qm_menu', 'qm_place_order', 'qm_cancel_order', 'qm_cart_paid', 'qm_refund_done', 'qm_set_open', 'qm_guest', 'qm_call', 'qm_add_feedback', 'qm_check', 'qm_kitchen',
   'qm_update_order', 'qm_done_call', 'qm_admin', 'qm_save_settings', 'qm_save_item', 'qm_set_available',
   'qm_delete_item', 'qm_move_item', 'qm_create_bill', 'qm_pay_bill', 'qm_cancel_bill',
   'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range',

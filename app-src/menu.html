@@ -128,6 +128,8 @@
   .pmode button { padding: 12px 8px; border-radius: 12px; border: 2px solid var(--line); background: var(--card); font-weight: 800; font-size: 15px; color: var(--ink); }
   .pmode button.on { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 12%, var(--card)); }
   .pack { display: inline-block; background: #fff1d6; color: #8a4b00; border: 1px solid #f0c97a; border-radius: 8px; padding: 3px 10px; font-weight: 800; font-size: 13px; }
+  .openst { display: inline-block; margin-top: 6px !important; padding: 3px 10px; border-radius: 999px; font-size: 13px !important; font-weight: 700; }
+  .openst.on { background: rgba(34,164,71,.2); color: #b8f5c8 !important; } .openst.off { background: rgba(229,83,75,.25); color: #ffd1cc !important; }
   .ordno { text-align: center; margin: 10px 0 0; color: var(--muted); font-weight: 700; font-size: 13px; }
   .ordno b { display: block; color: var(--ink); font-size: 30px; }
   .ring { position: relative; width: 230px; height: 230px; margin: 14px auto 4px; }
@@ -253,7 +255,7 @@
     var y = window.scrollY, active = mine();
     app.innerHTML = '<header class="hero"><div class="wrap"><div class="row">' +
       (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') +
-      '<div class="grow"><h1>' + esc(S.name) + '</h1><p>' + esc(S.tagline) + '</p></div>' +
+      '<div class="grow"><h1>' + esc(S.name) + '</h1><p>' + esc(S.tagline) + '</p>' + (UI.cart() ? '<p class="openst ' + (S.cartOpen !== false ? 'on' : 'off') + '">' + (S.cartOpen !== false ? '🟢 Open now' + (S.cartOpenAt ? ' · since ' + UI.time(S.cartOpenAt) : '') : '🔴 Closed now · you can see the menu, ordering opens when the cart is open') + '</p>' : '') + '</div>' +
       (TABLE ? '<span class="chip-table">' + esc(UI.tableLabel(TABLE)) + '</span>' : '') + '</div>' +
       (active.length ? '<div class="pills"><button class="pill" data-go="' + active[0].id + '"><span class="dot"></span>Track order #' + active[0].n + ' →</button>' +
         (active.length > 1 ? '<span class="pill ghost">' + active.length + ' orders</span>' : '') + '</div>' : '') +
@@ -329,7 +331,8 @@
     var dock = document.getElementById('dock'); if (!dock) return;
     var n = count();
     dock.innerHTML = (isTA() ? '' : '<button class="waiter" id="callw">🙋 Call waiter</button>') +
-      (n ? '<button class="cartbtn" id="opencart"><span>' + n + ' item' + (n > 1 ? 's' : '') + ' · ' + money(subtotal()) + (S.gstRate ? '<small>plus GST</small>' : '') + '</span><span>View cart →</span></button>' : '');
+      (n && UI.cart() && S.cartOpen === false ? '<button class="cartbtn" disabled style="opacity:.6"><span>🔴 Cart is closed</span><span>Ordering opens soon</span></button>' : '') +
+      (n && !(UI.cart() && S.cartOpen === false) ? '<button class="cartbtn" id="opencart"><span>' + n + ' item' + (n > 1 ? 's' : '') + ' · ' + money(subtotal()) + (S.gstRate ? '<small>plus GST</small>' : '') + '</span><span>View cart →</span></button>' : '');
   }
   function onMenuClick(e) {
     var b = e.target.closest('button'); if (!b) return;

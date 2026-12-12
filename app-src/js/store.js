@@ -74,7 +74,7 @@
       settings: {
         name: 'Midtown Cafe', tagline: 'Coffee, comfort food & more', logo: '', color: '#17171C', currency: '₹',
         address: '12 MG Road, Bhubaneswar 751001', phone: '+91 98765 43210', gstin: '21ABCDE1234F1Z5', fssai: '12345678901234',
-        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', confirmOrders: !(window.UI && UI.cart && UI.cart()), tableService: true, loyaltyOn: true, loyaltyGoal: 3, loyaltyPct: 10, loyaltyText: ''
+        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', cartOpen: true, confirmOrders: !(window.UI && UI.cart && UI.cart()), tableService: true, loyaltyOn: true, loyaltyGoal: 3, loyaltyPct: 10, loyaltyText: ''
       },
       items: items, orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], members: demoTeam(), billCounter: 0, sample: true
     };
@@ -266,7 +266,7 @@
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
-             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, halls: s.halls || [], confirmOrders: s.confirm_orders !== false, unpaidMax: s.unpaid_max || 10, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
+             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, halls: s.halls || [], confirmOrders: s.confirm_orders !== false, unpaidMax: s.unpaid_max || 10, cartOpen: !!s.cart_open, cartOpenAt: s.cart_open_at || null, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
              hasManager: !!s.has_manager, hasCashier: !!s.has_cashier, hasKitchen: !!s.has_kitchen, hasWaiter: !!s.has_waiter };
   }
   function upsert(list, rows) {
@@ -433,6 +433,7 @@
         }
         if (d.settings.tableService !== false && role === 'guest' && !/^TA-/.test(table) && !d.openTables.some(function (t) { return t.table === table; })) fail('Table ' + table + ' is not open for orders yet. Please ask a staff member to start your table.');
         var isCart = !!(window.UI && UI.cart && UI.cart());
+        if (isCart && role === 'guest' && d.settings.cartOpen === false) fail('Sorry, the cart is closed right now.');
         var st = (d.settings.confirmOrders !== false || isCart) && role === 'guest' ? 'pending' : 'placed';
         if (isCart && st === 'pending' && d.orders.filter(function (o) { return o.status === 'pending' && /^TA-/.test(o.table) && Date.now() - Date.parse(o.created_at) < 72e5; }).length >= (d.settings.unpaidMax || 10)) fail('Too many unpaid orders right now. Please order and pay at the cart.');
         if (st === 'pending' && d.orders.filter(function (o) { return o.table === table && o.status === 'pending'; }).length >= 3) fail('Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
@@ -472,6 +473,12 @@
         b.status = 'paid'; b.method = method; b.paid_at = iso();
         if (o.status === 'pending') o.status = 'placed';
         dsave(); return clone(o);
+      });
+    },
+    setOpen: function (open) {
+      if (LIVE) return rpc('qm_set_open', { p_pin: pin, p_open: !!open }).then(function (s) { live.settings = normS(s); live.sv = s.settings_version; changed(); });
+      return promise(function () {
+        var s = ddb().settings; if (open && !s.cartOpen) s.cartOpenAt = iso(); s.cartOpen = !!open; dsave();
       });
     },
     refundDone: function (id) {

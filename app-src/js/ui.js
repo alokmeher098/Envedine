@@ -81,6 +81,26 @@
   UI.PACK = '🥡 PACK FOR HOME';
   UI.packNote = function (pack, note) { note = (note || '').trim(); return pack ? UI.PACK + (note ? ' · ' + note : '') : note; };
   UI.isPack = function (o) { return !!(o && o.note && o.note.indexOf(UI.PACK) === 0); };
+  // Food Cart: Open / Closed button for the kitchen and owner screens.
+  UI.openBtn = function (S, cls) {
+    var on = S.cartOpen !== false;
+    if (!document.getElementById('openbtn-css')) {
+      var st = document.createElement('style'); st.id = 'openbtn-css';
+      st.textContent = '.openbtn{display:inline-flex;align-items:center;gap:10px;padding:6px 12px 6px 6px;border-radius:999px;border:0;font:inherit;font-weight:800;font-size:14px;cursor:pointer;white-space:nowrap}' +
+        '.openbtn i{position:relative;width:46px;height:26px;border-radius:999px;background:#c9c2ba;transition:background .2s}' +
+        '.openbtn i:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}' +
+        '.openbtn.is-open{background:#e3f6e8;color:#14692f}.openbtn.is-open i{background:#22a447}.openbtn.is-open i:after{transform:translateX(20px)}' +
+        '.openbtn.is-closed{background:#fde4e2;color:#a8281f}';
+      document.head.appendChild(st);
+    }
+    return '<button class="' + (cls || '') + ' openbtn ' + (on ? 'is-open' : 'is-closed') + '" data-open="' + (on ? '0' : '1') + '" role="switch" aria-checked="' + on + '" aria-label="Cart open or closed"><i></i>' + (on ? 'Open' : 'Closed') + '</button>';
+  };
+  UI.toggleOpen = function (btn) {
+    var open = btn.dataset.open === '1';
+    if (!confirm(open ? 'Open the cart? Customers can order by QR.' : 'Close the cart? Customers cannot order until you open it again.')) return;
+    btn.disabled = true;
+    DB.setOpen(open).then(function () { UI.toast(open ? '🟢 Cart is open · taking orders' : '🔴 Cart is closed'); }, function (er) { btn.disabled = false; UI.toast(er.userMessage || 'Could not save'); });
+  };
   UI.cancelAlerts = function () {
     var seen = null;
     function check() {

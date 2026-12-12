@@ -129,6 +129,9 @@ alter table {{S}}.qm_settings add column if not exists unpaid_max int not null d
 -- Food Cart: a guest who cancels within 2 minutes of paying gets this much back in cash
 alter table {{S}}.qm_orders add column if not exists refund_due numeric(10,2);
 alter table {{S}}.qm_orders add column if not exists refunded_at timestamptz;
+-- Food Cart: the owner marks the cart open when it is set up and closed when packing up
+alter table {{S}}.qm_settings add column if not exists cart_open boolean not null default false;
+alter table {{S}}.qm_settings add column if not exists cart_open_at timestamptz;
 alter table {{S}}.qm_orders alter column stock_done set default false;
 -- 'pending' = a QR order waiting for staff to confirm it before the kitchen sees it (stops fake orders from a photo of the QR code)
 alter table {{S}}.qm_settings add column if not exists confirm_orders boolean not null default true;
@@ -392,6 +395,7 @@ begin
   end if;
   -- Food Cart plan: guests pay first. The order waits as 'pending' until the cart confirms the payment.
   if coalesce(current_setting('envedine.plan', true), '') = 'cart' and not staff then
+    if not s.cart_open then return jsonb_build_object('error', 'Sorry, the cart is closed right now.'); end if;
     if (select count(*) from {{S}}.qm_orders where status = 'pending' and table_no ~ '^TA-' and created_at > now() - interval '2 hours') >= greatest(1, least(50, coalesce(s.unpaid_max, 10))) then
       return jsonb_build_object('error', 'Too many unpaid orders right now. Please order and pay at the cart.');
     end if;
@@ -507,6 +511,18 @@ begin
   update {{S}}.qm_bills set status = 'cancelled' where id = b.id;
   update {{S}}.qm_orders set status = 'rejected', cancelled_at = now(), refund_due = b.total where id = p_id returning * into o;
   return to_jsonb(o);
+end $$;
+
+-- Food Cart: open or close the cart. Guests can order only while it is open.
+create or replace function {{S}}.qm_set_open(p_pin text, p_open boolean)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('kitchen', p_pin);
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  update {{S}}.qm_settings set cart_open = coalesce(p_open, false),
+    cart_open_at = case when coalesce(p_open, false) and not cart_open then now() else cart_open_at end,
+    settings_version = settings_version + 1 where id = 1;
+  return {{S}}.qm_settings_json();
 end $$;
 
 -- Food Cart: the kitchen (or owner) gave the cancelled order's money back in cash.
