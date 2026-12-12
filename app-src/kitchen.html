@@ -183,7 +183,7 @@
       '<div class="act"><button class="big done" data-act="ready" data-id="' + o.id + '">✓ Food ready</button><button class="sm" data-act="extend" data-id="' + o.id + '">+5 min</button></div></div></div>';
   }
   function tReady(o) {
-    return '<div class="ticket ready" id="t-' + o.id + '">' + head(o) + items(o) + '<div class="t-foot"><div class="act"><button class="big serve" data-act="served" data-id="' + o.id + '">🍽️ Served to table</button><button class="sm" data-act="undo" data-id="' + o.id + '" aria-label="Back to cooking">↩</button></div></div></div>';
+    return '<div class="ticket ready" id="t-' + o.id + '">' + head(o) + items(o) + '<div class="t-foot"><div class="act"><button class="big serve" data-act="served" data-id="' + o.id + '">' + (UI.cart() ? '🤝 Handed over' : '🍽️ Served to table') + '</button><button class="sm" data-act="undo" data-id="' + o.id + '" aria-label="Back to cooking">↩</button></div></div></div>';
   }
   function render(flash, calls) {
     flash = flash || [];
@@ -201,7 +201,7 @@
     }).join('');
     f('placed', 'created_at').forEach(function (o) { marks(o.id); });
     if (focusId) { var el = document.querySelector('[data-custom="' + focusId + '"]'); if (el) { el.value = focusVal; el.focus(); } }
-    document.getElementById('served').innerHTML = '<details><summary>Served today (' + sv.length + ')</summary>' + sv.slice(0, 40).map(function (o) {
+    document.getElementById('served').innerHTML = '<details><summary>' + (UI.cart() ? 'Handed over' : 'Served') + ' today (' + sv.length + ')</summary>' + sv.slice(0, 40).map(function (o) {
       return '<div class="row"><span>#' + o.number + ' · ' + esc(UI.tableLabel(o.table)) + ' · ' + o.items.reduce(function (s, l) { return s + l.qty; }, 0) + ' items</span><span>' + UI.time(o.served_at) + ' <button class="sm" style="padding:4px 10px" data-act="undo" data-id="' + o.id + '" aria-label="Undo served">↩</button></span></div>';
     }).join('') + '</details>';
     tick();
