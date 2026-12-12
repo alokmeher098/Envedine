@@ -529,12 +529,13 @@
     if (o.status === 'pending') {
       ring.classList.add('wait');
       mid.innerHTML = '<div class="emoji">🙋</div><div class="small">Order received</div>';
-      h = 'Waiting for staff to confirm'; s = UI.cart() ? 'The cart will confirm your order in a moment, then it goes to the kitchen.' : 'A waiter will confirm your order in a moment, then it goes to the kitchen.';
+      if (UI.cart() && isTA()) { h = 'Pay to confirm your order'; s = 'Pay by UPI below or cash at the cart. Your food is cooked after the cart confirms payment.'; }
+      else h = 'Waiting for staff to confirm', s = UI.cart() ? 'The cart will confirm your order in a moment, then it goes to the kitchen.' : 'A waiter will confirm your order in a moment, then it goes to the kitchen.';
     } else if (o.status === 'placed') {
       ring.classList.add('wait');
       var est = o.items.reduce(function (m, l) { return Math.max(m, l.prep || 0); }, 0);
       mid.innerHTML = '<div class="emoji">🧾</div><div class="small">Sent to kitchen</div>';
-      h = 'Waiting for the chef to confirm'; s = 'Usually ready in about ' + est + '–' + (est + 5) + ' min';
+      h = UI.cart() && isTA() ? '✓ Paid · the kitchen starts soon' : 'Waiting for the chef to confirm'; s = 'Usually ready in about ' + est + '–' + (est + 5) + ' min';
     } else if (o.status === 'preparing') {
       var now = DB.now(), a = Date.parse(o.accepted_at), z = Date.parse(o.eta), left = z - now;
       arc.style.strokeDashoffset = String(553 * (1 - Math.min(1, Math.max(0, (now - a) / Math.max(1, z - a)))));

@@ -385,7 +385,13 @@ begin
   if s.table_service and not staff and p_table !~ '^TA-' and not exists (select 1 from {{S}}.qm_open_tables where table_no = p_table) then
     return jsonb_build_object('error', 'Table ' || p_table || ' is not open for orders yet. Please ask a staff member to start your table.');
   end if;
-  if s.confirm_orders and not staff then
+  -- Food Cart plan: guests pay first. The order waits as 'pending' until the cart confirms the payment.
+  if coalesce(current_setting('envedine.plan', true), '') = 'cart' and not staff then
+    if (select count(*) from {{S}}.qm_orders where status = 'pending' and table_no ~ '^TA-' and created_at > now() - interval '2 hours') >= 25 then
+      return jsonb_build_object('error', 'Too many unpaid orders right now. Please order and pay at the cart.');
+    end if;
+    st := 'pending';
+  elsif s.confirm_orders and not staff then
     st := 'pending';
     if (select count(*) from {{S}}.qm_orders where table_no = p_table and status = 'pending') >= 3 then
       return jsonb_build_object('error', 'Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
@@ -439,6 +445,37 @@ begin
     'bills', coalesce((select jsonb_agg(to_jsonb(b) - 'phone' || jsonb_build_object('loyal', b.phone <> '')) from {{S}}.qm_bills b
                         where b.id in (select bill_id from {{S}}.qm_orders where id = any(ids))), '[]'::jsonb),
     'fb', coalesce((select jsonb_agg(order_id) from {{S}}.qm_feedback where order_id = any(ids)), '[]'::jsonb));
+end $$;
+
+-- Food Cart plan: the kitchen (or owner) confirms the guest paid by UPI or cash. The order then
+-- goes to the cooking list and a paid bill is saved so sales reports stay correct.
+create or replace function {{S}}.qm_cart_paid(p_pin text, p_id uuid, p_method text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('kitchen', p_pin); o {{S}}.qm_orders; s {{S}}.qm_settings; b {{S}}.qm_bills;
+  sub numeric; half numeric; exact numeric; total numeric; n int;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  if coalesce(current_setting('envedine.plan', true), '') <> 'cart' then return jsonb_build_object('error', 'This is only for the Food Cart plan.'); end if;
+  if p_method not in ('UPI', 'Cash') then return jsonb_build_object('error', 'Only UPI or cash.'); end if;
+  select * into o from {{S}}.qm_orders where id = p_id for update;
+  if not found then return jsonb_build_object('error', 'Order not found.'); end if;
+  if o.status = 'rejected' then return jsonb_build_object('error', 'This order was cancelled.'); end if;
+  if o.bill_id is not null then return jsonb_build_object('error', 'This order is already paid.'); end if;
+  select * into s from {{S}}.qm_settings where id = 1 for update;
+  sub := round(o.subtotal, 2);
+  half := round(sub * s.gst_rate / 200, 2);
+  exact := sub + half * 2;
+  total := round(exact);
+  n := s.bill_counter + 1;
+  update {{S}}.qm_settings set bill_counter = n where id = 1;
+  insert into {{S}}.qm_bills (number, table_no, order_ids, lines, subtotal, discount, taxable, gst_rate, cgst, sgst, round_off, total, customer, phone, reward, status, method, paid_at)
+  values (n, o.table_no, jsonb_build_array(o.id),
+          (select coalesce(jsonb_agg(jsonb_build_object('name', l->>'name', 'price', (l->>'price')::numeric, 'qty', (l->>'qty')::int,
+                    'amount', round((l->>'price')::numeric * (l->>'qty')::int, 2))), '[]'::jsonb) from jsonb_array_elements(o.items) l),
+          sub, 0, sub, s.gst_rate, half, half, total - exact, total, coalesce(o.name, ''), '', '', 'paid', p_method, now())
+  returning * into b;
+  update {{S}}.qm_orders set bill_id = b.id, status = case when status = 'pending' then 'placed' else status end where id = p_id returning * into o;
+  return jsonb_build_object('order', to_jsonb(o), 'bill', to_jsonb(b));
 end $$;
 
 -- The guest can cancel their own order until the kitchen starts cooking it. The order id is

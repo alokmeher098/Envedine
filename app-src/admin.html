@@ -903,25 +903,27 @@
       return !(paid && o.status === 'served');
     });
   }
+  // Food Cart: what the guest pays for one token (same rounding as the bill).
+  function due(o) { var gr = Number(S.gstRate) || 0, hf = Math.round(o.subtotal * gr / 2) / 100; return Math.round(o.subtotal + hf * 2); }
   function rCart() {
     var os = cartOrders(), col = function (f) { return os.filter(f).sort(function (a, b) { return Date.parse(a.created_at) - Date.parse(b.created_at); }); };
     var nw = col(function (o) { return o.status === 'pending'; }), ck = col(function (o) { return o.status === 'placed' || o.status === 'preparing'; }), rd = col(function (o) { return o.status === 'ready' || o.status === 'served'; });
     var today = DB.bills(DB.dayStart()).filter(function (b) { return b.status === 'paid' && Date.parse(b.created_at) >= DB.dayStart(); });
     var card = function (o) {
       var b = o.bill_id && DB.bill(o.bill_id), paid = b && b.status === 'paid', late = o.status === 'preparing' && o.eta && Date.parse(o.eta) < DB.now();
-      var acts = o.status === 'pending' ? '<button class="btn" data-ca="confirm" data-id="' + o.id + '">✓ Send to kitchen</button><button class="btn line" data-ca="reject" data-id="' + o.id + '">✕ Reject</button>'
+      var acts = o.status === 'pending' ? '<span class="cst">💰 Due ' + money(due(o)) + '</span><button class="btn line" data-ca="reject" data-id="' + o.id + '">✕ Reject</button>'
         : o.status === 'placed' ? '<span class="cst">⏳ Waiting for the kitchen</span>'
         : o.status === 'preparing' ? '<span class="cst">🍳 Cooking' + (o.eta ? ' · ready ' + (late ? 'late' : UI.time(o.eta)) : '') + '</span>'
         : o.status === 'ready' ? '<button class="btn" data-ca="served" data-id="' + o.id + '">🤝 Handed over</button>' : '<span class="cst">🤝 Handed over</span>';
-      var pay = paid ? '<span class="cpaid">✓ Paid · ' + esc(b.method) + '</span>' : '<button class="btn line sm" data-ca="UPI" data-id="' + o.id + '">Paid · UPI</button><button class="btn line sm" data-ca="Cash" data-id="' + o.id + '">Paid · Cash</button>';
-      return '<div class="ccard' + (late ? ' late' : '') + '"><div class="ctop"><b class="ctok">#' + esc(o.table.slice(3)) + '</b>' + (UI.isPack(o) ? '<span class="cpk">🥡 PACK</span>' : '') + '<span class="muted">' + UI.ago(o.created_at) + (o.status === 'pending' ? ' · QR order' : '') + '</span>' +
+      var pay = paid ? '<span class="cpaid">✓ Paid · ' + esc(b.method) + '</span>' : '<button class="btn' + (o.status === 'pending' ? '' : ' line') + ' sm" data-ca="UPI" data-id="' + o.id + '">✓ UPI received</button><button class="btn' + (o.status === 'pending' ? '' : ' line') + ' sm" data-ca="Cash" data-id="' + o.id + '">✓ Cash received</button>';
+      return '<div class="ccard' + (late ? ' late' : '') + '"><div class="ctop"><b class="ctok">#' + esc(o.table.slice(3)) + '</b>' + (UI.isPack(o) ? '<span class="cpk">🥡 PACK</span>' : '') + '<span class="muted">' + UI.ago(o.created_at) + (o.status === 'pending' ? ' · not paid yet' : '') + '</span>' +
         (o.status === 'preparing' && o.eta ? '<span class="ceta">' + (late ? 'late' : 'ready ' + UI.time(o.eta)) + '</span>' : '') + '<b class="camt">' + money(o.subtotal) + '</b></div>' +
         '<div class="citems">' + o.items.map(function (l) { return '<span><b>' + l.qty + '×</b> ' + esc(l.name) + '</span>'; }).join('') + '</div>' + (o.note ? '<div class="muted" style="font-size:13px">📝 ' + esc(o.note) + '</div>' : '') +
         '<div class="cacts">' + acts + '<span style="flex:1"></span>' + pay + '</div></div>';
     };
     var sec = function (t, list, empty) { return '<h3 class="csec">' + t + ' <span class="muted">(' + list.length + ')</span></h3>' + (list.length ? list.map(card).join('') : '<div class="muted cempty">' + empty + '</div>'); };
     main().innerHTML = '<div class="cbar"><div><b>' + money(today.reduce(function (s, b) { return s + b.total; }, 0)) + '</b><span class="muted"> sold today · ' + today.length + ' paid</span></div><button class="btn" data-ca="walkin">＋ Walk-in order</button></div>' +
-      (nw.length || S.confirmOrders !== false ? sec('🔔 New QR orders · check and send to kitchen', nw, 'No new QR orders.') : '') + sec('🍳 In the kitchen', ck, 'Nothing in the kitchen.') + sec('✅ Ready · hand over and take payment', rd, 'Nothing waiting.') +
+      sec('💰 Waiting for payment · check UPI or cash, then it goes to the kitchen', nw, 'No unpaid orders.') + sec('🍳 In the kitchen', ck, 'Nothing in the kitchen.') + sec('✅ Ready · hand over', rd, 'Nothing waiting.') +
       '<p class="muted" style="font-size:13px;margin-top:16px">Cooking happens on the <a href="kitchen.html" target="_blank">Kitchen screen ↗</a>. Open it on the same phone or a helper\u2019s phone.</p>';
   }
   function cartAct(a, id) {
@@ -932,10 +934,12 @@
     if (a === 'reject') { if (!confirm('Reject token #' + o.table.slice(3) + '?')) return; return DB.updateOrder(id, 'reject').then(rCart, err); }
     if (a === 'served') return DB.updateOrder(id, a).then(rCart, err);
     if (a === 'UPI' || a === 'Cash') {
-      if (o.status === 'pending') return UI.toast('Send it to the kitchen first, then mark it paid.');
-      var b = o.bill_id && DB.bill(o.bill_id);
-      return (b ? Promise.resolve(b) : DB.createBill(o.table, 0)).then(function (b2) { return DB.payBill(b2.id, a); })
-        .then(function () { UI.toast('✓ Token #' + o.table.slice(3) + ' paid by ' + a); if (DB.order(id).status === 'ready') return DB.updateOrder(id, 'served'); }).then(rCart, err);
+      if (!confirm((a === 'UPI' ? 'UPI payment of ' : 'Cash of ') + money(due(o)) + ' received for token #' + o.table.slice(3) + '?')) return;
+      var wasPending = o.status === 'pending';
+      return DB.cartPaid(id, a).then(function () {
+        UI.toast('✓ Token #' + o.table.slice(3) + ' paid by ' + a + (wasPending ? ' · sent to the kitchen' : ''));
+        if (DB.order(id).status === 'ready') return DB.updateOrder(id, 'served');
+      }).then(rCart, err);
     }
   }
   function walkIn() {
@@ -945,7 +949,7 @@
       modal('<h2 style="margin-top:0">Walk-in order <button class="x" data-close="1" style="float:right;border:0;background:none;font-size:24px;cursor:pointer" aria-label="Close">×</button></h2>' +
         '<div class="wpm"><button data-wpm="0" class="' + (packW ? '' : 'on') + '">🍽️ Eat here</button><button data-wpm="1" class="' + (packW ? 'on' : '') + '">🥡 Pack for home</button></div>' +
         '<div class="wgrid">' + items.map(function (i) { var q = cartW[i.id] || 0; return '<button class="wbtn' + (q ? ' on' : '') + '" data-w="' + i.id + '"><span>' + esc(i.emoji || '🍽️') + '</span><b>' + esc(i.name) + '</b><small>' + money(i.price) + '</small>' + (q ? '<i>' + q + '</i>' : '') + '</button>'; }).join('') + '</div>' +
-        '<div class="cacts" style="margin-top:12px"><button class="btn line" data-wclr="1">Clear</button><span style="flex:1"></span><button class="btn" data-wsend="1"' + (n ? '' : ' disabled') + '>Send to kitchen · ' + money(tot) + '</button></div>');
+        '<div class="cacts" style="margin-top:12px"><button class="btn line" data-wclr="1">Clear</button><span style="flex:1"></span><button class="btn" data-wsend="UPI"' + (n ? '' : ' disabled') + '>Paid UPI · ' + money(due({ subtotal: tot })) + '</button><button class="btn" data-wsend="Cash"' + (n ? '' : ' disabled') + '>Paid Cash</button></div><p class="muted" style="font-size:12px;margin:8px 0 0">Take the money first. The order goes to the kitchen as paid.</p>');
     }
     draw2();
     layer.onclick = function (e) {
@@ -956,8 +960,9 @@
       if (b.dataset.wpm) { packW = b.dataset.wpm === '1'; return draw2(); }
       var list = Object.keys(cartW).map(function (k) { return { id: k, qty: cartW[k] }; }); if (!list.length) return;
       b.disabled = true;
-      DB.placeOrder('TA', list, UI.packNote(packW, ''), 'Walk-in').then(function (o) {
-        layer.onclick = null; closeModal(); UI.toast('Token #' + String(o.table).slice(3) + ' sent to the kitchen · tell the guest');
+      var how = b.dataset.wsend;
+      DB.placeOrder('TA', list, UI.packNote(packW, ''), 'Walk-in').then(function (o) { return DB.cartPaid(o.id, how).then(function () { return o; }); }).then(function (o) {
+        layer.onclick = null; closeModal(); UI.toast('Token #' + String(o.table).slice(3) + ' paid by ' + how + ' · sent to the kitchen');
       }).then(function () { show('cart', true); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not send.'); });
     };
   }
@@ -1379,7 +1384,7 @@
       '<div><label class="l" for="s-upi">UPI ID for payments</label><input class="field" id="s-upi" maxlength="60" placeholder="name@bank" value="' + esc(S.upiId) + '"></div>' +
       '<div><label class="l" for="s-upin">Name shown in UPI apps</label><input class="field" id="s-upin" maxlength="60" placeholder="Same as restaurant name" value="' + esc(S.upiName) + '"></div></div>' +
       '<label class="l" for="s-foot">Message at the bottom of the bill</label><input class="field" id="s-foot" maxlength="120" value="' + esc(S.billFooter) + '"></div>' +
-      '<div class="card"><b>Fake order protection</b><label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="s-confirm"' + (S.confirmOrders !== false ? ' checked' : '') + ' style="margin-top:3px">' +
+      '<div class="card"' + (CART ? ' hidden' : '') + '><b>Fake order protection</b><label style="display:flex;gap:10px;align-items:flex-start;margin-top:8px;font-size:14px"><input type="checkbox" id="s-confirm"' + (S.confirmOrders !== false ? ' checked' : '') + ' style="margin-top:3px">' +
       '<span>Staff must confirm QR orders before the kitchen sees them. <span class="muted">Stops fake orders from someone who took a photo of the table QR code. Orders taken by waiters go straight to the kitchen.</span></span></label>' +
       (CART ? '' : '<label style="display:flex;gap:10px;align-items:flex-start;margin-top:10px;font-size:14px"><input type="checkbox" id="s-tsvc"' + (S.tableService !== false ? ' checked' : '') + ' style="margin-top:3px">' +
       '<span>Table service: the cashier or manager opens a table when guests sit down, and closes it when they leave. <span class="muted">QR orders from a closed table are blocked.</span></span></label>') + '</div>' +

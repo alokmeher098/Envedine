@@ -280,11 +280,12 @@
   }
   function loadSettings() { return rpc('qm_public').then(function (s) { live.settings = normS(s); live.sv = s.settings_version; live.mv0 = s.menu_version; offset = Date.parse(s.now) - Date.now(); }); }
   function loadMenu() { return rpc('qm_menu').then(function (m) { live.items = m || []; }); }
+  function cartKitchen() { return !!(window.UI && UI.cart && UI.cart()); }
   function versions(v) {
     if (v.now) offset = Date.parse(v.now) - Date.now();
     var jobs = [];
     if (v.sv !== live.sv) jobs.push(loadSettings());
-    if (v.mv !== live.mv && role !== 'kitchen') jobs.push(loadMenu());
+    if (v.mv !== live.mv && (role !== 'kitchen' || cartKitchen())) jobs.push(loadMenu());
     live.mv = v.mv;
     return Promise.all(jobs);
   }
@@ -382,7 +383,7 @@
       if (opts.track) track = opts.track.slice(0, 30);
       pin = pinStore(r);
       var first = [loadSettings()];
-      if (r !== 'kitchen') first.push(loadMenu());
+      if (r !== 'kitchen' || cartKitchen()) first.push(loadMenu()); // a Food Cart kitchen also takes walk-in orders
       return Promise.all(first).then(function () { live.mv = live.mv0; return poll(true); }).then(function () { lastSig = ''; changed(); startPolling(); });
     },
     track: function (id) { if (LIVE && track.indexOf(id) < 0) { track.unshift(id); track = track.slice(0, 30); return poll(); } return Promise.resolve(); },
@@ -431,7 +432,7 @@
           table = 'TA-' + (tk + 1);
         }
         if (d.settings.tableService !== false && role === 'guest' && !/^TA-/.test(table) && !d.openTables.some(function (t) { return t.table === table; })) fail('Table ' + table + ' is not open for orders yet. Please ask a staff member to start your table.');
-        var st = d.settings.confirmOrders !== false && role === 'guest' ? 'pending' : 'placed';
+        var st = (d.settings.confirmOrders !== false || (window.UI && UI.cart && UI.cart())) && role === 'guest' ? 'pending' : 'placed';
         if (st === 'pending' && d.orders.filter(function (o) { return o.table === table && o.status === 'pending'; }).length >= 3) fail('Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
         var lines = [], sub = 0;
         cart.forEach(function (c) {
@@ -450,6 +451,24 @@
         d.orders.push(o);
         var cut = Date.now() - 30 * 864e5;
         d.orders = d.orders.filter(function (x) { return Date.parse(x.created_at) > cut; });
+        dsave(); return clone(o);
+      });
+    },
+    // Food Cart: the guest paid (UPI or cash) -> save a paid bill and send the order to the kitchen.
+    cartPaid: function (id, method) {
+      if (LIVE) return rpc('qm_cart_paid', { p_pin: pin, p_id: id, p_method: method }).then(function (r) {
+        norm(r.order); upsert(live.orders, [r.order]); if (r.bill) { norm(r.bill); upsert(live.bills, [r.bill]); }
+        changed(); return clone(r.order);
+      });
+      return promise(function () {
+        var d = ddb(), o = d.orders.find(function (x) { return x.id === id; });
+        if (!o) fail('Order not found.');
+        if (o.status === 'rejected') fail('This order was cancelled.');
+        if (o.bill_id) fail('This order is already paid.');
+        if (method !== 'UPI' && method !== 'Cash') fail('Only UPI or cash.');
+        var b = makeBill(d, [o], 0, o.name || '', '', '');
+        b.status = 'paid'; b.method = method; b.paid_at = iso();
+        if (o.status === 'pending') o.status = 'placed';
         dsave(); return clone(o);
       });
     },
