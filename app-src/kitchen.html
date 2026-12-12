@@ -88,6 +88,7 @@
 .aib { padding: 10px 16px 0; }
   .pk { display: inline-block; background: #f0a020; color: #1a1205; border-radius: 6px; padding: 2px 8px; font-weight: 900; font-size: 13px; vertical-align: middle; letter-spacing: .5px; }
   .paybox { border: 2px solid #f0a020; border-radius: 14px; padding: 12px; margin-bottom: 14px; background: rgba(240,160,32,.08); }
+  .paybox.refund { border-color: #e5534b; background: rgba(229,83,75,.1); } .paybox.refund h2 { color: #ff8a80; } .paybox.refund .big { background: #e5534b; color: #fff; }
   .paybox h2 { margin: 0 0 10px; font-size: 14px; letter-spacing: .5px; color: #f0a020; }
   .payc { background: var(--card, #222); border-radius: 12px; padding: 12px; margin-top: 8px; }
   .payc .pt { display: flex; align-items: center; gap: 8px; font-size: 20px; }
@@ -225,11 +226,16 @@
     document.getElementById('calls').innerHTML = calls.map(function (c) { return '<div class="call">' + icon[c.type] + ' · ' + esc(UI.tableLabel(c.table)) + ' <span style="opacity:.7;font-weight:500">' + UI.ago(c.created_at) + '</span><button data-call="' + c.id + '">Done</button></div>'; }).join('');
     // Food Cart: the guest pays first. The kitchen checks UPI or cash, then the order joins the New list.
     var unpaid = UI.cart() ? f('pending', 'created_at') : [];
-    document.getElementById('pay').innerHTML = unpaid.length ? '<div class="paybox"><h2>💰 CHECK PAYMENT <span class="n">' + unpaid.length + '</span></h2>' + unpaid.map(function (o) {
+    var refunds = UI.cart() ? orders.filter(function (o) { return o.refund_due > 0 && !o.refunded_at; }) : [];
+    document.getElementById('pay').innerHTML = (refunds.length ? '<div class="paybox refund"><h2>💸 GIVE MONEY BACK <span class="n">' + refunds.length + '</span></h2>' + refunds.map(function (o) {
+      return '<div class="payc"><div class="pt"><b>' + esc(UI.tableLabel(o.table)) + '</b> <span style="font-size:14px;opacity:.8">cancelled by customer</span><span class="pa">' + UI.money(o.refund_due, S.currency) + '</span></div>' +
+        '<div class="pi">' + o.items.map(function (l) { return l.qty + '× ' + esc(l.name); }).join(' · ') + ' · ' + UI.ago(o.cancelled_at) + '</div>' +
+        '<div class="pb"><button class="big" data-refund="' + o.id + '">✓ Cash given back</button></div></div>';
+    }).join('') + '</div>' : '') + (unpaid.length ? '<div class="paybox"><h2>💰 CHECK PAYMENT <span class="n">' + unpaid.length + '</span></h2>' + unpaid.map(function (o) {
       return '<div class="payc"><div class="pt"><b>' + esc(UI.tableLabel(o.table)) + '</b>' + (UI.isPack(o) ? ' <span class="pk">🥡 PACK</span>' : '') + '<span class="pa">' + UI.money(due(o), S.currency) + '</span></div>' +
         '<div class="pi">' + o.items.map(function (l) { return l.qty + '× ' + esc(l.name); }).join(' · ') + (o.name ? ' · 👤 ' + esc(o.name) : '') + ' · ' + UI.ago(o.created_at) + '</div>' +
         '<div class="pb"><button class="big" data-paid="' + o.id + '" data-m="UPI">✓ UPI received</button><button class="big" data-paid="' + o.id + '" data-m="Cash">✓ Cash received</button><button class="sm" data-act="reject" data-id="' + o.id + '">Reject</button></div></div>';
-    }).join('') + '</div>' : '';
+    }).join('') + '</div>' : '');
     document.getElementById('tabs').innerHTML = cols.map(function (c) { return '<button data-tab="' + c[0] + '" class="' + (tab === c[0] ? 'on' : '') + '">' + c[1] + ' (' + c[2].length + ')</button>'; }).join('');
     document.getElementById('board').innerHTML = cols.map(function (c) {
       return '<div class="col ' + c[0] + (tab === c[0] ? ' show' : '') + '"><h2>' + c[1].toUpperCase() + ' <span class="n">' + c[2].length + '</span></h2>' +
@@ -298,6 +304,11 @@
     if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
     if (b.dataset.pick) { pick[b.dataset.pick] = +b.dataset.m; var inp = document.querySelector('[data-custom="' + b.dataset.pick + '"]'); if (inp) inp.value = ''; marks(b.dataset.pick); return; }
     if (b.id === 'walkin') return walkIn();
+    if (b.dataset.refund) {
+      b.disabled = true;
+      DB.refundDone(b.dataset.refund).then(function () { UI.toast('✓ Refund done'); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not save'); });
+      return;
+    }
     if (b.dataset.paid) {
       var po = orders.find(function (o) { return o.id === b.dataset.paid; }); if (!po) return;
       if (!confirm((b.dataset.m === 'UPI' ? 'UPI payment of ' : 'Cash of ') + UI.money(due(po), S.currency) + ' received for ' + UI.tableLabel(po.table) + '?')) return;

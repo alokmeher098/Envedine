@@ -458,6 +458,8 @@
   }
   var STEP = { pending: 0, placed: 0, preparing: 1, ready: 2, served: 3 };
   var rating = { food: 0, service: 0 };
+  function cancelLeft(o, b) { return b && b.status === 'paid' && b.paid_at && o.status !== 'ready' && o.status !== 'served' && o.status !== 'rejected' ? 18e4 - (DB.now() - Date.parse(b.paid_at)) : 0; }
+  function mmss(ms) { var s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
   function renderTracker() {
     var o = current, st = STEP[o.status] || 0, bill = DB.billForOrder(o.id);
     var steps = [['🧾', 'Placed', o.created_at], ['👨‍🍳', 'Cooking', o.accepted_at], ['✅', 'Ready', o.ready_at], ['🍽️', 'Served', o.served_at]];
@@ -465,14 +467,19 @@
     var others = mine().filter(function (m) { return m.id !== o.id; });
     var html = '<div class="wrap track"><div class="top"><a href="#" class="back">← Menu</a><span class="tag">' + esc(S.name) + ' · ' + esc(UI.tableLabel(o.table)) + '</span></div>' +
       (UI.isTakeaway(o.table) ? '<div class="ordno">Your token<b>#' + esc(o.table.slice(3)) + '</b>' + (UI.isPack(o) ? '<span class="pack">🥡 Packed to take home</span>' : '') + '</div>' : '<div class="ordno">Order<b>#' + o.number + '</b></div>');
-    if (o.status === 'rejected') html += o.cancelled_at ? '<div class="notice bad">You cancelled this order. Nothing to pay.</div>' : '<div class="notice bad">Sorry, this order was not accepted. Please ask ' + (UI.cart() ? 'at the counter' : 'a waiter') + '.</div>';
+    if (o.status === 'rejected') html += o.cancelled_at ? '<div class="notice bad">' + (o.refund_due ? (o.refunded_at ? '✓ Order cancelled. ' + money(o.refund_due) + ' given back in cash.' : 'Order cancelled. Collect ' + money(o.refund_due) + ' back in cash at the cart.') : 'You cancelled this order. Nothing to pay.') + '</div>' : '<div class="notice bad">Sorry, this order was not accepted. Please ask ' + (UI.cart() ? 'at the counter' : 'a waiter') + '.</div>';
     else html += '<div class="ring" id="ring"><svg viewBox="0 0 200 200"><circle class="bgc" cx="100" cy="100" r="88" fill="none" stroke-width="12"/><circle class="fg" id="arc" cx="100" cy="100" r="88" fill="none" stroke-width="12" stroke-dasharray="553" stroke-dashoffset="553"/></svg><div class="mid" id="mid"></div></div>' +
       '<div class="headline" id="head"></div><p class="subline" id="sub"></p>' +
       '<div class="steps' + (steps.length === 3 ? ' s3' : '') + '"><div class="bar" style="width:' + st * (steps.length === 3 ? 33.3 : 25) + '%"></div>' + steps.map(function (s, i) {
         var done = i < st || o.status === 'served';
         return '<div class="step ' + (done ? 'done' : i === st ? 'now' : '') + '"><i>' + (done ? '✓' : s[0]) + '</i>' + s[1] + '<small>' + (i <= st ? UI.time(s[2]) : '&nbsp;') + '</small></div>';
       }).join('') + '</div>';
-    if (UI.cart() && (o.status === 'pending' || o.status === 'placed') && !o.bill_id) html += '<button class="secondary" id="cancelo" style="margin:4px 0 14px;color:#b3261e;border-color:#e8b4ae">✕ Cancel this order</button><p style="text-align:center;color:var(--muted);font-size:12px;margin:-8px 0 14px">You can cancel until the kitchen starts cooking.</p>';
+    // Food Cart: cancel before paying, or within 3 minutes after paying (money back in cash).
+    var cleft = cancelLeft(o, bill);
+    if (UI.cart() && ((!o.bill_id && (o.status === 'pending' || o.status === 'placed')) || cleft > 0)) html += '<button class="secondary" id="cancelo" style="margin:4px 0 14px;color:#b3261e;border-color:#e8b4ae">✕ Cancel this order</button><p style="text-align:center;color:var(--muted);font-size:12px;margin:-8px 0 14px">' +
+      (cleft > 0 ? 'You can cancel for <b id="cleft">' + mmss(cleft) + '</b> more. Your money is given back in cash at the cart.' : 'You can cancel until the kitchen starts cooking.') + '</p>';
+    clearInterval(renderTracker.t);
+    if (cleft > 0) renderTracker.t = setInterval(function () { var l = cancelLeft(o, DB.billForOrder(o.id)), el = document.getElementById('cleft'); if (l <= 0) { clearInterval(renderTracker.t); if (current && current.id === o.id) renderTracker(); } else if (el) el.textContent = mmss(l); }, 1000);
     if (UI.cart() && UI.isTakeaway(o.table) && o.status !== 'rejected') { // food cart: no bill, just pay
       if (bill && bill.status === 'paid') html += '<div class="card billcard"><div class="paid">✓ Paid by ' + esc(bill.method) + '. Thank you!</div></div>';
       else { var gr = Number(S.gstRate) || 0, hf = Math.round(o.subtotal * gr / 2) / 100, due = Math.round(o.subtotal + hf * 2), cl = UI.upiLink(S, due, 'Token ' + o.table.slice(3));
@@ -503,7 +510,8 @@
       if (b.id === 'more') location.hash = '';
       else if (b.id === 'callw2') openCall();
       else if (b.id === 'cancelo') {
-        if (!confirm('Cancel this order?')) return;
+        var pb = DB.billForOrder(o.id);
+        if (!confirm(pb && pb.status === 'paid' ? 'Cancel this order? Collect ' + money(pb.total) + ' back in cash at the cart.' : 'Cancel this order?')) return;
         b.disabled = true;
         DB.cancelOrder(o.id).then(function () { UI.toast('Order cancelled'); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not cancel'); });
       }

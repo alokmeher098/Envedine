@@ -87,7 +87,7 @@
       var now = DB.now(), list = DB.orders(now - 6 * 36e5).filter(function (o) { return o.cancelled_at; });
       if (seen) list.forEach(function (o) {
         if (seen[o.id]) return;
-        UI.toast('✕ ' + UI.tableLabel(o.table) + ' cancelled by customer'); UI.beep(2, 440);
+        UI.toast('✕ ' + UI.tableLabel(o.table) + ' cancelled by customer' + (o.refund_due ? ' · give back ' + UI.money(o.refund_due, (DB.settings() || {}).currency) + ' cash' : '')); UI.beep(o.refund_due ? 3 : 2, 440);
       });
       seen = {}; list.forEach(function (o) { seen[o.id] = 1; });
     }

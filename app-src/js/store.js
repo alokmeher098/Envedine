@@ -474,14 +474,28 @@
         dsave(); return clone(o);
       });
     },
+    refundDone: function (id) {
+      if (LIVE) return rpc('qm_refund_done', { p_pin: pin, p_id: id }).then(function (o) { upsert(live.orders, [norm(o)]); changed(); return clone(o); });
+      return promise(function () {
+        var o = ddb().orders.find(function (x) { return x.id === id; });
+        if (!o || !o.refund_due || o.refunded_at) fail('This refund is already done.');
+        o.refunded_at = iso(); dsave(); return clone(o);
+      });
+    },
     cancelOrder: function (id) {
       if (LIVE) return rpc('qm_cancel_order', { p_id: id }).then(function (o) { upsert(live.orders, [norm(o)]); changed(); return clone(o); });
       return promise(function () {
         var o = ddb().orders.find(function (x) { return x.id === id; });
         if (!o) fail('Order not found.');
         if (o.status !== 'rejected') {
-          if ((o.status !== 'pending' && o.status !== 'placed') || o.bill_id) fail('The kitchen has already started cooking. Please ask the staff to cancel it.');
-          o.status = 'rejected'; o.cancelled_at = iso();
+          var b = o.bill_id && ddb().bills.find(function (x) { return x.id === o.bill_id; });
+          if (!b) {
+            if (o.status !== 'pending' && o.status !== 'placed') fail('The kitchen has already started cooking. Please ask the staff to cancel it.');
+            o.status = 'rejected'; o.cancelled_at = iso();
+          } else {
+            if (b.status !== 'paid' || Date.now() - Date.parse(b.paid_at) > 18e4 || o.status === 'ready' || o.status === 'served') fail('Orders can be cancelled only within 3 minutes of paying. Please ask at the cart.');
+            b.status = 'cancelled'; o.status = 'rejected'; o.cancelled_at = iso(); o.refund_due = b.total;
+          }
         }
         dsave(); return clone(o);
       });

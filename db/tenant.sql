@@ -126,6 +126,9 @@ alter table {{S}}.qm_orders add column if not exists stock_done boolean not null
 alter table {{S}}.qm_orders add column if not exists cancelled_at timestamptz;
 -- Food Cart: how many unpaid QR orders may wait at once (set by the owner)
 alter table {{S}}.qm_settings add column if not exists unpaid_max int not null default 10;
+-- Food Cart: a guest who cancels within 3 minutes of paying gets this much back in cash
+alter table {{S}}.qm_orders add column if not exists refund_due numeric(10,2);
+alter table {{S}}.qm_orders add column if not exists refunded_at timestamptz;
 alter table {{S}}.qm_orders alter column stock_done set default false;
 -- 'pending' = a QR order waiting for staff to confirm it before the kitchen sees it (stops fake orders from a photo of the QR code)
 alter table {{S}}.qm_settings add column if not exists confirm_orders boolean not null default true;
@@ -484,15 +487,36 @@ end $$;
 -- only known to the phone that placed it, so it works as the guest's key.
 create or replace function {{S}}.qm_cancel_order(p_id uuid)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare o {{S}}.qm_orders;
+declare o {{S}}.qm_orders; b {{S}}.qm_bills;
 begin
   select * into o from {{S}}.qm_orders where id = p_id for update;
   if not found then return jsonb_build_object('error', 'Order not found.'); end if;
   if o.status = 'rejected' then return to_jsonb(o); end if;
-  if o.status not in ('pending', 'placed') or o.bill_id is not null then
-    return jsonb_build_object('error', 'The kitchen has already started cooking. Please ask the staff to cancel it.');
+  if o.bill_id is null then
+    if o.status not in ('pending', 'placed') then
+      return jsonb_build_object('error', 'The kitchen has already started cooking. Please ask the staff to cancel it.');
+    end if;
+    update {{S}}.qm_orders set status = 'rejected', cancelled_at = now() where id = p_id returning * into o;
+    return to_jsonb(o);
   end if;
-  update {{S}}.qm_orders set status = 'rejected', cancelled_at = now() where id = p_id returning * into o;
+  -- Paid already (Food Cart): allowed for 3 minutes after paying; the cart gives the money back in cash.
+  select * into b from {{S}}.qm_bills where id = o.bill_id for update;
+  if b.status <> 'paid' or b.paid_at < now() - interval '3 minutes' or o.status in ('ready', 'served') then
+    return jsonb_build_object('error', 'Orders can be cancelled only within 3 minutes of paying. Please ask at the cart.');
+  end if;
+  update {{S}}.qm_bills set status = 'cancelled' where id = b.id;
+  update {{S}}.qm_orders set status = 'rejected', cancelled_at = now(), refund_due = b.total where id = p_id returning * into o;
+  return to_jsonb(o);
+end $$;
+
+-- Food Cart: the kitchen (or owner) gave the cancelled order's money back in cash.
+create or replace function {{S}}.qm_refund_done(p_pin text, p_id uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('kitchen', p_pin); o {{S}}.qm_orders;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  update {{S}}.qm_orders set refunded_at = now() where id = p_id and refund_due > 0 and refunded_at is null returning * into o;
+  if not found then return jsonb_build_object('error', 'This refund is already done.'); end if;
   return to_jsonb(o);
 end $$;
 
