@@ -339,7 +339,7 @@
   if (AS && DB.teamLimit().panels.indexOf(AS) < 0) AS = '';
   if (AS === 'manager' && (window.QM_CONFIG || {}).plan === 'starter') AS_LABEL.manager = 'Cashier & manager';
   if (AS) document.title = AS_LABEL[AS] + ' panel';
-  function roleOk() { if (!AS || DB.who() === AS) return true; DB.logout('admin'); return false; }
+  function roleOk() { if (!AS || DB.who() === AS || DB.who() === 'owner') return true; DB.logout('admin'); return false; }
   DB.restore('admin').then(function (ok) { if (ok && roleOk()) boot(); else if (AS) login(); else DB.ownerPinSet().then(function (set) { if (!set && CFG.ownerSession) setPin(); else login(set ? '' : 'Owner: log in to your Envedine account on this phone to set your owner PIN.'); }, function () { login(); }); });
 
   // Owner signed in on the website: choose (or reset) the owner PIN. Every screen asks for a PIN.
@@ -381,6 +381,9 @@
   }
   // Which tabs each login sees. The database checks every action again, so hiding is only for clarity.
   var ACCESS = { owner: null, manager: ['home', 'pos', 'live', 'bills', 'menu', 'stock', 'expenses', 'staff', 'feedback', 'loyalty', 'qr'], cashier: ['home', 'pos', 'live', 'bills'] };
+  // Starter, Growth and Pro: the owner is the boss. Billing and tables live in the manager and cashier panels;
+  // the owner panel is for tracking (sales, bills, stock, reports, team, settings). Food Cart keeps everything.
+  var OWNER_HIDE = ['pos', 'live'], VIEW = 'owner';
   var TABS = ALL_TABS, WHO_LABEL = { owner: 'Owner', manager: 'Manager', cashier: 'Cashier' };
   // Envedine plan: Starter has no stock, expenses, staff or monthly report (the server checks this too).
   var CFG = window.QM_CONFIG || {}, STARTER = CFG.plan === 'starter', PLAN_HIDE = ['stock', 'expenses', 'staff', 'reports'];
@@ -390,17 +393,18 @@
   function draw() {
     S = DB.settings(); UI.brand(S); document.title = 'Admin · ' + S.name;
     var who = DB.who();
+    VIEW = AS && who === 'owner' ? AS : who;
     EDAI.mount({ role: who, noFab: true });
     if (CART && !location.hash && !draw.who) tab = 'cart';
-    TABS = CART ? CART_TABS : ALL_TABS.filter(function (t) { return (!ACCESS[who] || ACCESS[who].indexOf(t[0]) >= 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
-    var ME = { owner: ['owner', 'Owner'], manager: ['manager', STARTER ? 'Cashier & manager' : 'Manager'], cashier: ['cashier', 'Cashier'] }[who] || ['owner', who];
-    var meName = who === 'owner' ? 'Owner' : (DB.whoName('admin') || ME[1]);
+    TABS = CART ? CART_TABS : ALL_TABS.filter(function (t) { return (ACCESS[VIEW] ? ACCESS[VIEW].indexOf(t[0]) >= 0 : OWNER_HIDE.indexOf(t[0]) < 0) && !(STARTER && PLAN_HIDE.indexOf(t[0]) >= 0) && !(t[0] === 'loyalty' && DB.live && CFG.plan !== 'pro'); });
+    var ME = { owner: ['owner', 'Owner'], manager: ['manager', STARTER ? 'Cashier & manager' : 'Manager'], cashier: ['cashier', 'Cashier'] }[VIEW] || ['owner', who];
+    var meName = who === 'owner' ? (VIEW === 'owner' ? 'Owner' : 'Owner (' + ME[1] + ' panel)') : (DB.whoName('admin') || ME[1]);
     var PLAN_P = DB.teamLimit().panels;
     var links = (CFG.ownerSession ? UI.ibtn('account', 'Account', 'href="/account"', 'a') : '') +
       '<span class="ib me" aria-label="Signed in as ' + esc(meName) + '" data-tip="You: ' + esc(meName) + '" tabindex="0">' + UI.icon(ME[0]) + '<span class="ib-l">' + esc(meName) + '</span></span>' +
       '<i class="ib-sep" aria-hidden="true"></i>' +
-      (who === 'owner' && PLAN_P.indexOf('manager') >= 0 ? UI.ibtn('manager', STARTER ? 'Cashier & manager' : 'Manager', 'href="admin.html?as=manager" target="_blank"', 'a') : '') +
-      (who === 'owner' && PLAN_P.indexOf('cashier') >= 0 ? UI.ibtn('cashier', 'Cashier', 'href="admin.html?as=cashier" target="_blank"', 'a') : '') +
+      (VIEW === 'owner' && PLAN_P.indexOf('manager') >= 0 ? UI.ibtn('manager', STARTER ? 'Cashier & manager' : 'Manager', 'href="admin.html?as=manager" target="_blank"', 'a') : '') +
+      (VIEW === 'owner' && PLAN_P.indexOf('cashier') >= 0 ? UI.ibtn('cashier', 'Cashier', 'href="admin.html?as=cashier" target="_blank"', 'a') : '') +
       (PLAN_P.indexOf('waiter') < 0 ? '' : UI.ibtn('waiter', 'Waiter', 'href="waiter.html" target="_blank"', 'a')) +
       UI.ibtn('kitchen', 'Kitchen', 'href="kitchen.html" target="_blank"', 'a') +
       UI.ibtn('menu', 'Customer menu', 'href="menu.html?t=1" target="_blank"', 'a') +
@@ -1036,7 +1040,7 @@
     };
   }
   function rHome() {
-    var who = DB.who();
+    var who = VIEW;
     if (who === 'manager') return rMgrHome();
     if (who === 'cashier') return rCashHome();
     var from = since(range), now = DB.now(), fk = DB.dayKey(from), tk = DB.dayKey(now);
@@ -1059,7 +1063,7 @@
     var staff = DB.staff(), att = DB.attendance(DB.dayKey()), present = att.filter(function (a) { return a.status === 'present' || a.status === 'half'; }).length;
     var top = topDishes(paid).slice(0, 5), when = range === 'today' ? 'Today' : 'Last ' + range + ' days';
     var low = lowStock();
-    main().innerHTML = sampleNote() + (low.length ? '<div class="sample" style="background:#fdecea;border-color:#f3b8b0"><span>⚠️ <b>Stock running low:</b> ' + low.map(function (k) { return esc(k.name) + ' ' + num(k.qty) + ' ' + esc(k.unit); }).join(', ') + '</span><button class="btn sm line" data-go="stock">Open stock</button></div>' : '') +
+    main().innerHTML = sampleNote() + (CART ? '' : '<div class="sample" style="background:#eef6d6;border-color:#cfe39a"><span>👔 <b>You are the boss.</b> Billing (POS) and tables are on the ' + (STARTER ? '<a href="admin.html?as=manager" target="_blank">Cashier &amp; manager</a> panel' : '<a href="admin.html?as=cashier" target="_blank">Cashier</a> and <a href="admin.html?as=manager" target="_blank">Manager</a> panels') + '. Need to cover a shift? Open one and sign in with your owner PIN.</span></div>') + (low.length ? '<div class="sample" style="background:#fdecea;border-color:#f3b8b0"><span>⚠️ <b>Stock running low:</b> ' + low.map(function (k) { return esc(k.name) + ' ' + num(k.qty) + ' ' + esc(k.unit); }).join(', ') + '</span><button class="btn sm line" data-go="stock">Open stock</button></div>' : '') +
       '<div class="bar"><h2>' + (range === 'today' ? 'Today · ' + dayLabel(tk, true) : when) + '</h2>' +
       seg('rg', range, [['today', 'Today'], ['7', '7 days'], ['30', '30 days']]) + '<button class="btn brand" id="addexp">+ Expense</button></div>' +
       '<div class="stats"><div class="card stat"><b>' + money(sales) + '</b><span>Sales (' + paid.length + ' paid bills)</span></div>' +
