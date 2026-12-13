@@ -161,6 +161,13 @@
     return c.plan || '';
   };
   UI.cart = function () { return UI.plan() === 'cart'; };
+  // Owner's panel colour: repaints the top bar (and the active tab line) on staff panels. '' keeps the plan's colour.
+  UI.panelColor = function (c) {
+    var el = document.getElementById('ed-pc');
+    if (!/^#[0-9a-f]{6}$/i.test(c || '')) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('style'); el.id = 'ed-pc'; document.head.appendChild(el); }
+    el.textContent = 'header{background:' + c + ' !important}nav button.on{border-bottom-color:' + c + '}';
+  };
   UI.theme = function (page) {
     var q = (location.search.match(/[?&]theme=(cart|starter|growth|pro)/) || [])[1];
     var plan = q || (window.QM_CONFIG && window.QM_CONFIG.plan) || 'growth';

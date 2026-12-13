@@ -266,7 +266,7 @@
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
-             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, halls: s.halls || [], confirmOrders: s.confirm_orders !== false, unpaidMax: s.unpaid_max || 10, cartOpen: !!s.cart_open, cartOpenAt: s.cart_open_at || null, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
+             gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, halls: s.halls || [], confirmOrders: s.confirm_orders !== false, unpaidMax: s.unpaid_max || 10, panelColor: s.panel_color || '', cartOpen: !!s.cart_open, cartOpenAt: s.cart_open_at || null, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
              hasManager: !!s.has_manager, hasCashier: !!s.has_cashier, hasKitchen: !!s.has_kitchen, hasWaiter: !!s.has_waiter };
   }
   function upsert(list, rows) {
@@ -569,6 +569,7 @@
         ['name', 'tagline', 'address', 'phone', 'gstin', 'fssai', 'upiId', 'upiName', 'billFooter', 'currency', 'color', 'logo'].forEach(function (k) { if (f[k] != null) s[k] = String(f[k]).slice(0, k === 'logo' ? 400000 : 160); });
         if (f.gstRate != null && f.gstRate !== '') s.gstRate = Math.max(0, Math.min(28, Number(f.gstRate) || 0));
         if (f.confirmOrders != null) s.confirmOrders = !!f.confirmOrders;
+        if (f.panelColor != null) s.panelColor = /^#[0-9a-f]{6}$/i.test(f.panelColor) ? f.panelColor : '';
         if (f.unpaidMax != null && f.unpaidMax !== '') s.unpaidMax = Math.max(1, Math.min(50, parseInt(f.unpaidMax, 10) || 10));
         if (f.tableService != null) s.tableService = !!f.tableService;
         if (f.loyaltyOn != null) s.loyaltyOn = !!f.loyaltyOn;

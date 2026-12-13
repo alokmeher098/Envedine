@@ -118,7 +118,7 @@
     DB.init('waiter').then(build, function (e) { login(e.userMessage); });
   }
   function build() {
-    S = DB.settings(); UI.brand(S); document.title = 'Waiter · ' + S.name;
+    S = DB.settings(); UI.brand(S); UI.panelColor(S.panelColor); document.title = 'Waiter · ' + S.name;
     EDAI.mount({ role: 'waiter', noFab: true });
     app.innerHTML = '<div class="topfix"><header><h1>' + esc(S.name) + '<small>Waiter</small></h1>' + UI.fsBtn('fsb') + '<button id="out">Lock</button></header><div class="aib">' + EDAI.bar() + '</div><div class="tabs" id="tabs"></div></div><main id="main"></main><div id="bar"></div>';
     UI.topFix(app.querySelector('.topfix'));

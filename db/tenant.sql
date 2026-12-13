@@ -126,6 +126,8 @@ alter table {{S}}.qm_orders add column if not exists stock_done boolean not null
 alter table {{S}}.qm_orders add column if not exists cancelled_at timestamptz;
 -- Food Cart: how many unpaid QR orders may wait at once (set by the owner)
 alter table {{S}}.qm_settings add column if not exists unpaid_max int not null default 10;
+-- Owner's colour for the panels' top bar ('' = the plan's own colour).
+alter table {{S}}.qm_settings add column if not exists panel_color text not null default '' check (panel_color = '' or panel_color ~ '^#[0-9a-fA-F]{6}$');
 -- Food Cart: a guest who cancels within 2 minutes of paying gets this much back in cash
 alter table {{S}}.qm_orders add column if not exists refund_due numeric(10,2);
 alter table {{S}}.qm_orders add column if not exists refunded_at timestamptz;
@@ -769,6 +771,7 @@ begin
     loyalty_text = coalesce(left(btrim(d->>'loyaltyText'), 60), loyalty_text),
     table_service = case when d ? 'tableService' then coalesce((d->>'tableService')::boolean, table_service) else table_service end,
     unpaid_max = case when nullif(d->>'unpaidMax', '') is null then unpaid_max else greatest(1, least(50, (d->>'unpaidMax')::int)) end,
+    panel_color = case when not d ? 'panelColor' then panel_color when d->>'panelColor' ~ '^#[0-9a-fA-F]{6}$' then d->>'panelColor' else '' end,
     confirm_orders = case when d ? 'confirmOrders' then coalesce((d->>'confirmOrders')::boolean, confirm_orders) else confirm_orders end,
     tables = case when nullif(d->>'tables', '') is null then tables else greatest(1, least(200, (d->>'tables')::int)) end,
     halls = case when d ? 'halls' then d->'halls' else halls end,
