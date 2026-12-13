@@ -37,6 +37,11 @@
   header h1 { flex: 1; min-width: 0; font-size: 18px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   header h1 small { display: block; font-size: 11px; font-weight: 600; opacity: .7; letter-spacing: .02em; }
   header .hl { display: flex; align-items: center; gap: 6px; }
+  header .hdt { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.16); font-size: 13px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  header .hdt b { color: #c6f432; font-weight: 800; }
+  header .hdt i { width: 4px; height: 4px; border-radius: 50%; background: #c6f432; animation: hdtb 2s ease-in-out infinite; }
+  @keyframes hdtb { 50% { opacity: .25; } }
+  @media (max-width: 420px) { header .hdt { font-size: 11.5px; padding: 6px 9px; gap: 5px; } }
   .ib-sep { width: 1px; height: 22px; background: rgba(255,255,255,.22); margin: 0 2px; }
   header .ib { position: relative; flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff; opacity: 1; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); cursor: pointer; text-decoration: none; transition: background .2s, transform .2s cubic-bezier(.2,.8,.2,1), border-color .2s; -webkit-tap-highlight-color: transparent; }
   header .ib:hover, header .ib:focus-visible { background: rgba(255,255,255,.18); transform: translateY(-2px); border-color: rgba(198,244,50,.55); outline: none; }
@@ -498,7 +503,7 @@
       '<i class="ib-sep" aria-hidden="true"></i>' + UI.fsIcon() + UI.ibtn('lock', 'Lock', 'id="out"');
     app.innerHTML = '<div class="topfix"><header><div class="wrap"><div class="hb">' +
       '<span class="edv" title="Envedine"><svg viewBox="290 266 500 612" aria-hidden="true"><line x1="327" y1="326" x2="536" y2="742" stroke="#c6f432" stroke-width="44" stroke-linecap="round"/><line x1="752" y1="302" x2="545" y2="746" stroke="#c6f432" stroke-width="64" stroke-linecap="round"/><circle cx="540" cy="793" r="58" fill="#c6f432"/></svg></span>' +
-      (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '<small>' + esc(ME[1]) + ' panel</small></h1></div>' +
+      (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') + '<h1>' + esc(S.name) + '<small>' + esc(ME[1]) + ' panel</small></h1><span class="hdt" id="hdt">' + clockTxt() + '</span></div>' +
       '<div class="hl">' + links + '</div></div></header>' +
       '<div class="wrap aib">' + EDAI.bar() + '</div><nav><div class="wrap">' + TABS.map(function (t) { return '<button data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div></nav></div>' + (!CART || VIEW === 'owner' ? '<aside class="side" aria-label="Sections">' + TABS.map(function (t) { return '<button class="sb" data-tab="' + t[0] + '" aria-label="' + t[1] + '" data-tip="' + t[1] + '">' + UI.icon(TAB_IC[t[0]] || 'home') + '</button>'; }).join('') + '</aside>' + '<a class="slogo" href="/" target="_blank" aria-label="Envedine" title="Envedine"><svg viewBox="290 266 500 612" aria-hidden="true"><line x1="327" y1="326" x2="536" y2="742" stroke="#c6f432" stroke-width="44" stroke-linecap="round"/><line x1="752" y1="302" x2="545" y2="746" stroke="#c6f432" stroke-width="64" stroke-linecap="round"/><circle cx="540" cy="793" r="58" fill="#c6f432"/></svg></a>' : '') + '<main class="wrap" id="main"></main>';
     document.body.classList.add('has-side');
@@ -1015,11 +1020,20 @@
     var orders = DB.orders(from).filter(function (o) { return o.status !== 'rejected'; }), cnt = function (st) { return orders.filter(function (o) { return o.status === st; }).length; };
     var busy = busyTables(), low = lowStock(), top = topDishes(paid).slice(0, 5), calls = DB.calls();
     var staff = DB.staff(), present = DB.attendance(DB.dayKey()).filter(function (a) { return a.status === 'present' || a.status === 'half'; }).length;
+    var pend = cnt('pending'), unp = DB.bills(from - 864e5).filter(function (b) { return b.status === 'unpaid'; }), why = [], acts = [];
+    if (pend) { why.push([pend, 'QR order' + (pend > 1 ? 's' : '') + ' waiting to confirm']); acts.push(['live', 'waiter', 'Confirm QR orders', 'on Tables']); }
+    if (calls.length) { why.push([calls.length, 'table' + (calls.length > 1 ? 's' : '') + ' calling for staff']); if (!pend) acts.push(['live', 'waiter', 'Answer table calls', 'on Tables']); }
+    if (unp.length) { why.push([unp.length, 'bill' + (unp.length > 1 ? 's' : '') + ' not paid yet']); acts.push(['bills', 'bills', 'Collect unpaid bills', money(sum(unp, 'total')) + ' waiting']); }
+    if (!STARTER && low.length) { why.push([low.length, 'stock item' + (low.length > 1 ? 's' : '') + ' running low']); acts.push(['stock', 'box', 'Refill stock', low.slice(0, 2).map(function (k) { return k.name; }).join(', ')]); }
+    if (!STARTER && staff.length && present < staff.length) { why.push([staff.length - present, 'staff not marked present']); acts.push(['staff', 'staff', 'Mark attendance', present + ' of ' + staff.length + ' present']); }
+    acts.push(['menu', 'book', 'Mark dishes sold out', 'keep the guest menu right']);
+    var mHead = orders.length ? cnt('preparing') + ' cooking, ' + busy.length + ' table' + (busy.length === 1 ? '' : 's') + ' with guests.' : 'No orders yet today.';
     main().innerHTML = sampleNote() + hello('Here\u2019s what needs your attention at <b>' + esc(S.name) + '</b> today.') +
       '<div class="stats kp"><div class="card stat"><b>' + money(sum(paid, 'total')) + '</b><span>Sales today (' + paid.length + ' bills)</span></div>' +
       '<div class="card stat"><b>' + orders.length + '</b><span>Orders today</span></div>' +
       '<div class="card stat"><b>' + busy.length + ' / ' + UI.allTables(S).length + '</b><span>Tables with guests</span></div>' +
       (STARTER ? '<div class="card stat"><b>' + money(sum(DB.bills(from - 864e5).filter(function (b) { return b.status === 'unpaid'; }), 'total')) + '</b><span>Unpaid now</span></div>' : '<div class="card stat"><b class="' + (low.length ? 'loss' : '') + '">' + low.length + '</b><span>Stock items running low</span></div>') + '</div>' +
+      '<div class="dash"><div>' +
       '<div class="grid2" style="align-items:start">' +
       '<div class="card"><b>Kitchen right now</b>' + row('Waiting to confirm', cnt('pending')) + row('New', cnt('placed')) + row('Cooking', cnt('preparing')) + row('Ready to serve', cnt('ready')) +
         (calls.length ? row('Tables calling', '<span style="color:var(--call);font-weight:800">' + calls.length + '</span>') : '') + '</div>' +
@@ -1027,24 +1041,31 @@
       '<div class="card"><b>Top dishes today</b>' + (top.length ? hbars(top.map(function (t) { return { k: t.name, v: t.qty, t: t.qty }; })) : '<p class="muted">No paid bills yet.</p>') + '</div>' +
       (STARTER ? '' : '<div class="card"><b>Staff and stock</b>' + row('Staff present', present + ' / ' + staff.length + ' <button class="btn sm line" data-go="staff">Attendance</button>') +
         (low.length ? low.slice(0, 5).map(function (k) { return row('⚠️ ' + esc(k.name), num(k.qty) + ' ' + esc(k.unit)); }).join('') + '<button class="btn sm line" data-go="stock" style="margin-top:8px">Open stock</button>' : row('Stock', 'All fine')) + '</div>') +
-      '</div>';
+      '</div></div>' + briefCard(mHead, why, acts) + '</div>';
   }
   function rCashHome() {
     var from = DB.dayStart(), today = DB.bills(from).filter(function (b) { return Date.parse(b.created_at) >= from; });
     var paid = today.filter(function (b) { return b.status === 'paid'; }), unpaid = DB.bills(from - 864e5).filter(function (b) { return b.status === 'unpaid'; });
     var by = {}; paid.forEach(function (b) { by[b.method] = (by[b.method] || 0) + b.total; });
     var toBill = busyTables().filter(function (x) { return !x.s.bills.length; }), asks = DB.calls().filter(function (c) { return c.type === 'bill'; });
+    var why = [], acts = [];
+    if (asks.length) { why.push([asks.length, 'guest' + (asks.length > 1 ? 's' : '') + ' asking for the bill']); acts.push(['live', 'waiter', 'Take the bill to them', 'on Tables']); }
+    if (toBill.length) { why.push([toBill.length, 'table' + (toBill.length > 1 ? 's' : '') + ' to bill']); if (!asks.length) acts.push(['live', 'waiter', 'Make table bills', 'tap a table']); }
+    if (unpaid.length) { why.push([unpaid.length, 'bill' + (unpaid.length > 1 ? 's' : '') + ' waiting for payment']); acts.push(['bills', 'bills', 'Collect payment', money(sum(unpaid, 'total')) + ' waiting']); }
+    acts.push(['pos', 'cashier', 'New bill (POS)', 'takeaway or walk-in']);
+    var cHead = 'Collected ' + money(sum(paid, 'total')) + ' today from ' + paid.length + ' bill' + (paid.length === 1 ? '' : 's') + '.';
     main().innerHTML = sampleNote() + hello('Bills and payments at <b>' + esc(S.name) + '</b> today.', '<button class="btn brand" data-go="pos">+ New bill (POS)</button>') +
       '<div class="stats kp"><div class="card stat"><b>' + money(sum(paid, 'total')) + '</b><span>Collected today (' + paid.length + ' bills)</span></div>' +
       '<div class="card stat"><b>' + money(sum(unpaid, 'total')) + '</b><span>Waiting for payment (' + unpaid.length + ')</span></div>' +
       '<div class="card stat"><b>' + toBill.length + '</b><span>Tables to bill</span></div>' +
       '<div class="card stat"><b style="color:' + (asks.length ? 'var(--call)' : 'inherit') + '">' + asks.length + '</b><span>Guests asking for the bill</span></div></div>' +
+      '<div class="dash"><div>' +
       '<div class="grid2" style="align-items:start">' +
       '<div class="card"><b>Bills waiting for payment</b>' + (unpaid.length ? '<div class="calls" style="margin-top:10px">' + unpaid.map(function (b) { return '<button class="btn sm line" data-openbill="' + b.id + '">#' + b.number + ' · ' + esc(UI.tableLabel(b.table)) + ' · ' + money(b.total) + '</button>'; }).join('') + '</div>' : '<p class="muted">No unpaid bills. 👍</p>') + '</div>' +
       '<div class="card"><b>Tables to bill</b> <span class="muted" style="font-size:13px">tap to make the bill</span>' + tblBtns(toBill, 'No tables waiting.') + '</div>' +
       '<div class="card"><b>Money collected today</b>' + hbars(['Cash', 'UPI', 'Card'].map(function (m) { return { k: m, v: by[m] || 0, t: money(by[m] || 0) }; }), 'var(--ok)') +
         '<div class="hbar"><span class="k"><b>Total</b></span><span></span><span class="v">' + money(sum(paid, 'total')) + '</span></div></div>' +
-      '</div>';
+      '</div></div>' + briefCard(cHead, why, acts) + '</div>';
   }
   // ---------------------------------------------------------------- Food cart: one counter screen
   function cartOrders() {
@@ -1127,9 +1148,24 @@
       }).then(function () { show('cart', true); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not send.'); });
     };
   }
+  // Day, date and time in the top bar, kept fresh every 20 seconds.
+  function clockTxt() {
+    var d = new Date(DB.now());
+    return '<b>' + d.toLocaleDateString(undefined, { weekday: 'short' }) + '</b> ' + d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) + '<i></i>' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  setInterval(function () { var c = document.getElementById('hdt'); if (c) c.innerHTML = clockTxt(); }, 2e4);
+  // Envi brief card: one line on how things are going, what needs a look, and next steps for this role.
+  function briefCard(head, why, acts) {
+    var maxW = Math.max.apply(null, why.map(function (w) { return w[0]; }).concat([1]));
+    return '<div class="brief"><div class="bh"><span class="bi">' + UI.icon('spark') + '</span><div><b>Envi brief</b><small>Updated ' + new Date(DB.now()).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</small></div></div>' +
+      '<p class="bt">' + head + (why.length ? ' ' + why.length + ' thing' + (why.length > 1 ? 's need' : ' needs') + ' a look.' : ' Everything else looks fine.') + '</p>' +
+      (why.length ? '<p class="bk">Needs a look</p>' + why.map(function (w) { return '<div class="bw"><span class="bn">' + (w[0] < 10 ? '0' : '') + w[0] + '</span><span class="bx">' + esc(w[1]) + '</span><i style="--w:' + Math.max(12, Math.round(w[0] / maxW * 100)) + '%"></i></div>'; }).join('') : '') +
+      (acts.length ? '<p class="bk">Next steps</p>' + acts.slice(0, 4).map(function (a) { return '<button class="ba" ' + (a[0] === 'exp' ? 'id="addexp2"' : 'data-go="' + a[0] + '"') + '>' + UI.icon(a[1]) + '<span><b>' + esc(a[2]) + '</b><small>' + esc(a[3]) + '</small></span><em>›</em></button>'; }).join('') : '') +
+      '<button class="bask" id="askenvi">' + UI.icon('spark') + ' Ask Envi anything</button></div>';
+  }
   function hello(sub, right) {
     var now = DB.now(), hr = new Date(now).getHours(), nm = DB.whoName('admin');
-    return '<div class="hello"><div><p class="hd">' + new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase() + ' · ' + new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase() + '</p>' +
+    return '<div class="hello"><div>' +
       '<h2>' + (hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening') + (nm ? ', ' + esc(String(nm).replace(/\s*\(.*\)$/, '')) : '') + '</h2><p class="hs">' + sub + '</p></div>' + (right ? '<div class="ha">' + right + '</div>' : '') + '</div>';
   }
   function rHome() {
@@ -1184,15 +1220,10 @@
     var head = !paid.length ? 'No paid bills yet ' + (range === 'today' ? 'today' : 'in this period') + '.' :
       (trend == null ? 'Sales are ' + money(sales) + ' so far.' : 'Sales are ' + (trend >= 0 ? 'up ' : 'down ') + Math.abs(trend) + '% ' + vsTxt.replace('vs ', 'on ') + '.') +
       (top[0] ? ' ' + esc(top[0].name) + ' is selling most.' : '');
-    var maxW = Math.max.apply(null, why.map(function (w) { return w[0]; }).concat([1]));
-    var brief = '<div class="brief"><div class="bh"><span class="bi">' + UI.icon('spark') + '</span><div><b>Envi brief</b><small>Updated ' + new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '</small></div></div>' +
-      '<p class="bt">' + head + (why.length ? ' ' + why.length + ' thing' + (why.length > 1 ? 's need' : ' needs') + ' a look.' : ' Everything else looks fine.') + '</p>' +
-      (why.length ? '<p class="bk">Needs a look</p>' + why.map(function (w) { return '<div class="bw"><span class="bn">' + (w[0] < 10 ? '0' : '') + w[0] + '</span><span class="bx">' + esc(w[1]) + '</span><i style="--w:' + Math.max(12, Math.round(w[0] / maxW * 100)) + '%"></i></div>'; }).join('') : '') +
-      (acts.length ? '<p class="bk">Next steps</p>' + acts.slice(0, 4).map(function (a) { return '<button class="ba" ' + (a[0] === 'exp' ? 'id="addexp2"' : 'data-go="' + a[0] + '"') + '>' + UI.icon(a[1]) + '<span><b>' + esc(a[2]) + '</b><small>' + esc(a[3]) + '</small></span><em>›</em></button>'; }).join('') : '') +
-      '<button class="bask" id="askenvi">' + UI.icon('spark') + ' Ask Envi anything</button></div>';
+    var brief = briefCard(head, why, acts);
     main().innerHTML = sampleNote() + (CART ? '' : '<div class="boss">👔 <span><b>You are the boss.</b> Billing (POS) and tables are on the ' + (STARTER ? '<a href="admin.html?as=manager" target="_blank">Cashier &amp; manager</a> panel' : '<a href="admin.html?as=cashier" target="_blank">Cashier</a> and <a href="admin.html?as=manager" target="_blank">Manager</a> panels') + '. Covering a shift? Open one with your owner PIN.</span></div>') +
       (low.length && STARTER ? '' : '') +
-      '<div class="hello"><div><p class="hd">' + new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).toUpperCase() + ' · ' + new Date(now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase() + '</p>' +
+      '<div class="hello"><div>' +
       '<h2>' + hello + (DB.whoName('admin') ? ', ' + esc(DB.whoName('admin')) : '') + '</h2><p class="hs">Here’s how <b>' + esc(S.name) + '</b> is doing ' + (range === 'today' ? 'today' : 'in the ' + (range === '7' ? 'last 7 days' : 'last 30 days')) + '.</p></div>' +
       '<div class="ha">' + seg('rg', range, [['today', 'Today'], ['7', '7 days'], ['30', '30 days']]) + '<button class="btn brand" id="addexp">+ Expense</button></div></div>' +
       '<div class="kpis card">' +
