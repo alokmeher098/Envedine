@@ -25,10 +25,13 @@ d.documentElement.appendChild(el);
 var W=el.querySelector('.edw'),TL=el.querySelector('.edt');
 function fit(){TL.style.letterSpacing='0px';var n=TL.textContent.length-1,gap=W.offsetWidth-TL.offsetWidth;TL.style.letterSpacing=(gap/n)+'px';TL.style.marginRight=(-gap/n)+'px'}
 fit();setTimeout(fit,1850);window.addEventListener('load',fit);
-var t0=Date.now(),END=3.0,loaded=false,gone=false;
+var t0=Date.now(),END=3.0,loaded=false,gone=false,started=false;
 function finish(){if(gone)return;gone=true;el.classList.add('up');setTimeout(function(){el.remove()},650)}
 function tick(){if(gone)return;var t=(Date.now()-t0)/1000;if((t>=END&&loaded)||t>=8)return finish();setTimeout(tick,50)}
-tick();
+// Some app browsers load the page in the background before showing it. Start (or restart) the animation and the
+// timer only when the page is really on screen, so the full splash is always seen.
+function start(){if(started||gone)return;if(d.prerendering||d.visibilityState==='hidden')return;started=true;d.documentElement.appendChild(el);el.offsetWidth;t0=Date.now();fit();tick()}
+d.addEventListener('prerenderingchange',start);d.addEventListener('visibilitychange',start);start();
 function ready(){var f=d.fonts&&d.fonts.ready?d.fonts.ready:Promise.resolve();f.then(function(){loaded=true},function(){loaded=true})}
 if(d.readyState==='complete')ready();else window.addEventListener('load',ready);
 })();`;
