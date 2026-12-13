@@ -1,9 +1,9 @@
 // First-visit splash for the website: small "tables" light up one by one in the shape of a V, a scan line sweeps over it, then the
 // Envedine logo and tagline appear, then the splash slides up to show the page (it waits if the page is still loading).
-// The page loads behind it the whole time. Shown once per visit; reduced motion skips the dots.
+// The page loads behind it the whole time. Shown each time the website is opened or reloaded, but not when moving between its own pages.
 export const SPLASH = `(function(){try{
-if(sessionStorage.getItem('ed-splash'))return;sessionStorage.setItem('ed-splash','1');
-}catch(e){return}
+var r=document.referrer;if(r&&r.indexOf(location.origin+'/')===0&&!/\\/r\\/|\\/demo\\//.test(r))return;
+}catch(e){}
 var d=document;
 var V='<svg viewBox="290 266 500 612"><line x1="327" y1="326" x2="536" y2="742" stroke="#c6f432" stroke-width="38" stroke-linecap="round"/><line x1="752" y1="302" x2="545" y2="746" stroke="#c6f432" stroke-width="60" stroke-linecap="round"/><circle cx="540" cy="793" r="54" fill="#c6f432"/></svg>';
 var css='#eds{will-change:transform;position:fixed;inset:0;z-index:99999;background:#111;color:#fff;display:flex;align-items:center;justify-content:center;transition:transform .6s cubic-bezier(.7,0,.3,1)}'+
