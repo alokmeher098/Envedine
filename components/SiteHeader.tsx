@@ -48,11 +48,11 @@ export default function SiteHeader({ loggedIn = false }: { loggedIn?: boolean })
         {loggedIn
           ? <a href="/account" className="btn btn-lime btn-sm">My account</a>
           : <>
-              <a href="/login" className="hide-sm" style={{ fontWeight: 600, textDecoration: 'none', color: 'var(--ink-2)', fontSize: 15 }}>Log in</a>
+              <a href="/login" className="hide-sm login-link">Log in</a>
               <a href="/signup" className="btn btn-lime btn-sm">Start free trial</a>
             </>}
         <button type="button" className="menu-btn" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => setOpen(!open)}>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#17171C" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
           </svg>
         </button>
