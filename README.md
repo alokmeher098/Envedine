@@ -32,9 +32,9 @@ Built for the Digital Personal Data Protection Act, 2023 and DPDP Rules, 2025: i
 
 Have a lawyer review the Terms, Privacy notice and Refund policy before launch.
 
-## Hosting on Netlify + Supabase (testing)
+## Hosting (VPS)
 
-1. Supabase: nothing to run by hand. Every Netlify build runs `scripts/migrate.mjs` first.
-2. Netlify: import the repo; set `DATABASE_URL` (Supabase *Transaction pooler* link, port 6543),
-   `APP_URL`, `SUPERADMIN_EMAILS`, `SUPERADMIN_KEY` (16+ characters), `ENVEDINE_UPI_ID`, `COMPANY_NAME`.
-3. After changing a variable, deploy again so the website picks it up.
+Runs on one Ubuntu 24.04 VPS: Node.js 22, PostgreSQL, Nginx + Let's Encrypt. Files are in `deploy/`:
+`setup.sh` (one-time server setup), `deploy.sh` (migrate + build + restart), `backup.sh` (daily `pg_dump`,
+14 days), `envedine.service` (systemd), `nginx.conf`. `.github/workflows/deploy.yml` deploys `main` over
+SSH using the `VPS_HOST` and `VPS_SSH_KEY` secrets. Step-by-step: `docs/VPS-SETUP.md`.
