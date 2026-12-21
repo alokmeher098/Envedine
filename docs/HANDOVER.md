@@ -22,13 +22,14 @@ Read this first. It sums up how the owner works and where the project stands.
 - Netlify and Supabase were removed by the owner. They held only test data (1 test restaurant).
   The website is offline until the VPS is ready.
 - Next: the owner buys a Hostinger KVM 2 VPS (India, Ubuntu 24.04, no control panel) and a domain
-  (e.g. envedine.com). Then set up:
-  1. Node.js 22, PostgreSQL (with pgcrypto), Nginx, Let's Encrypt (free HTTPS).
-  2. Clone the repo; set `DATABASE_URL`, `APP_URL` and anything in `.env.example`; run migrate + build.
-  3. A systemd service for `npm start`; Nginx on ports 80/443 in front of it.
-  4. Daily `pg_dump` backups, keep 7–14 days.
-  5. GitHub Actions auto-deploy over SSH (secrets saved in GitHub, never in chat).
-  6. Domain DNS: A records for `@` and `www` pointing to the VPS IP.
+  (e.g. envedine.com), points `@` and `www` A records to the VPS IP, then follows `docs/VPS-SETUP.md`.
+- Ready (on dev, Dec 2026): `deploy/setup.sh` installs Node 22, PostgreSQL + pgcrypto, Nginx,
+  Let's Encrypt, firewall, systemd service, daily `pg_dump` (14 days) and an SSH key for
+  GitHub Actions (`.github/workflows/deploy.yml`, deploys `main` only; secrets `VPS_HOST`, `VPS_SSH_KEY`).
+  Server paths: code `/opt/envedine/app` (user `envedine`), settings `/etc/envedine/env`,
+  backups `/var/backups/envedine`. Netlify/Supabase code removed (no standalone output).
+- setup.sh downloads from `main`, so dev must be merged to main (owner's OK) before the VPS setup.
+  It is untested on a real server: watch the first run.
 
 ## Where things live
 - Code: GitHub `alokmeher098/Envedine` (work on `dev`; `main` = live).

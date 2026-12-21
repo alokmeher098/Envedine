@@ -1,9 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
-  // Netlify builds its own server bundle; a VPS uses the standalone server.
-  output: process.env.NETLIFY ? undefined : 'standalone',
-  outputFileTracingIncludes: { '/**': ['./app-src/**/*', './db/**/*'] },
   async headers() {
     const prod = process.env.NODE_ENV === 'production';
     // Only our own scripts, images stored in the database, and Google Fonts. Blocks injected
