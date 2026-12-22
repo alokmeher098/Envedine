@@ -260,10 +260,26 @@
   }
   // After the last bill of a table is paid, the table closes by itself (the server does the same).
   function closeIfPaid(d, t) {
+    var ends = function () { (d.groups || []).forEach(function (g) { if (g.table === t) g.closed = true; }); };
     if (d.orders.some(function (o) { return o.table === t && !o.bill_id && o.status !== 'rejected'; }) || d.bills.some(function (x) { return x.table === t && x.status === 'unpaid'; })) return;
     if (d.openTables) d.openTables = d.openTables.filter(function (x) { return x.table !== t; });
+    ends();
   }
   function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
+  // This phone's secret key in a group order. (In the demo it is per tab, so two tabs can play two friends.)
+  function groupKey(v) {
+    var st; try { st = LIVE ? localStorage : sessionStorage; if (v === undefined) return st.getItem('qm-group') || ''; if (v === null) st.removeItem('qm-group'); else st.setItem('qm-group', v); } catch (e) {}
+    return v || '';
+  }
+  function demoGroup() { // the same answer the server gives (qm_group_json)
+    var k = groupKey(), d = ddb(), g = k && (d.groups || []).find(function (x) { return Date.now() - Date.parse(x.created_at) < 288e5 && x.members.some(function (m) { return m.key === k && !m.left; }); });
+    if (!g) return null;
+    var os = d.orders.filter(function (o) { return o.group_id === g.id; });
+    return { table: g.table, code: g.code, ended: !!g.closed || !!(d.settings.tableService !== false && !d.openTables.some(function (t) { return t.table === g.table; })), me: g.members.find(function (m) { return m.key === k; }).no,
+      members: g.members.map(function (m) { return { no: m.no, name: m.name, left: !!m.left }; }),
+      orders: os.map(function (o) { return { number: o.number, who: o.group_no, items: o.items, subtotal: o.subtotal, status: o.status, eta: o.eta, created_at: o.created_at, billed: !!o.bill_id }; }),
+      bills: d.bills.filter(function (b) { return b.status !== 'cancelled' && os.some(function (o) { return o.bill_id === b.id; }); }) };
+  }
   function normS(s) {
     return { name: s.name, tagline: s.tagline, logo: s.logo, color: s.color, currency: s.currency, address: s.address, phone: s.phone,
              gstin: s.gstin, fssai: s.fssai, gstRate: Number(s.gst_rate), upiId: s.upi_id, upiName: s.upi_name, billFooter: s.bill_footer, tables: s.tables, halls: s.halls || [], confirmOrders: s.confirm_orders !== false, unpaidMax: s.unpaid_max || 10, panelColor: s.panel_color || '', cartOpen: !!s.cart_open, cartOpenAt: s.cart_open_at || null, tableService: s.table_service !== false, loyaltyOn: !!s.loyalty_on, loyaltyGoal: s.loyalty_goal || 3, loyaltyPct: Number(s.loyalty_pct || 0), loyaltyText: s.loyalty_text || '',
@@ -275,7 +291,7 @@
     return list;
   }
   function changed() {
-    var sig = JSON.stringify([live.settings, live.mv, live.orders, live.bills, live.feedback.length, live.feedback[0] && live.feedback[0].id, live.calls, live.fb, live.expenses, live.staff, live.attendance, live.stock, live.stockLog, live.recipes, live.role]);
+    var sig = JSON.stringify([live.settings, live.mv, live.orders, live.bills, live.feedback.length, live.feedback[0] && live.feedback[0].id, live.calls, live.fb, live.expenses, live.staff, live.attendance, live.stock, live.stockLog, live.recipes, live.role, live.group]);
     if (sig !== lastSig) { lastSig = sig; emit(); }
   }
   function loadSettings() { return rpc('qm_public').then(function (s) { live.settings = normS(s); live.sv = s.settings_version; live.mv0 = s.menu_version; offset = Date.parse(s.now) - Date.now(); }); }
@@ -292,7 +308,8 @@
   function poll(first) {
     var p;
     if (role === 'guest') {
-      p = rpc('qm_guest', { p_ids: track }).then(function (d) {
+      p = rpc('qm_guest', groupKey() ? { p_ids: track, p_me: groupKey() } : { p_ids: track }).then(function (d) {
+        if (d.group) live.group = d.group; else { live.group = null; groupKey(null); }
         live.orders = (d.orders || []).map(norm); live.bills = (d.bills || []).map(norm);
         live.fb = {}; (d.fb || []).forEach(function (id) { live.fb[id] = 1; });
         return versions(d);
@@ -346,6 +363,32 @@
       list.forEach(function (i) { i.special = !noSpecial && !!i.special_day && String(i.special_day).slice(0, 10) === today; });
       return list.sort(function (a, b) { return a.sort - b.sort || (a.name < b.name ? -1 : 1); }); },
     categories: function () { var c = []; DB.menu().forEach(function (i) { if (c.indexOf(i.category) < 0) c.push(i.category); }); return c; },
+    // The group order this phone is in: { table, code, ended, me, members, orders, bills }, or null.
+    group: function () { var g = clone(LIVE ? live.group || null : demoGroup()); if (g) g.bills.forEach(norm); return g; },
+    groupStart: function (table, name) {
+      if (LIVE) return rpc('qm_group_start', { p_table: String(table), p_name: name }).then(function (r) { groupKey(r.key); live.group = r.group; changed(); });
+      return promise(function () {
+        var d = ddb(), k = uid(); name = String(name || '').trim().slice(0, 40); if (!name) fail('Please enter your name.');
+        if (d.settings.tableService !== false && !d.openTables.some(function (t) { return t.table === String(table); })) fail('Table ' + table + ' is not open for orders yet. Please ask a staff member to start your table.');
+        d.groups = (d.groups || []).filter(function (g) { return Date.now() - Date.parse(g.created_at) < 288e5; });
+        d.groups.push({ id: uid(), table: String(table), code: ('00000' + Math.floor(Math.random() * 1e6)).slice(-6), created_at: iso(), members: [{ key: k, no: 1, name: name }] });
+        groupKey(k); dsave();
+      });
+    },
+    groupJoin: function (table, code, name) {
+      if (LIVE) return rpc('qm_group_join', { p_table: String(table), p_code: String(code), p_name: name }).then(function (r) { groupKey(r.key); live.group = r.group; changed(); });
+      return promise(function () {
+        var d = ddb(), k = uid(), c = String(code).replace(/\D/g, ''); name = String(name || '').trim().slice(0, 40); if (!name) fail('Please enter your name.');
+        var g = (d.groups || []).find(function (x) { return x.table === String(table) && x.code === c && !x.closed; });
+        if (!g) fail('This code does not match a group at your table. Please check it with your friend.');
+        g.members.push({ key: k, no: g.members.length + 1, name: name }); groupKey(k); dsave();
+      });
+    },
+    groupLeave: function () {
+      var k = groupKey();
+      if (LIVE) return rpc('qm_group_leave', { p_me: k }).then(function () { groupKey(null); live.group = null; changed(); });
+      return promise(function () { (ddb().groups || []).forEach(function (g) { g.members.forEach(function (m) { if (m.key === k) m.left = true; }); if (g.members.every(function (m) { return m.left; })) g.closed = true; }); groupKey(null); dsave(); });
+    },
     order: function (id) { return clone(C().orders.find(function (o) { return o.id === id; }) || null); },
     orders: function (sinceMs) { return clone(C().orders.filter(function (o) { return Date.parse(o.created_at) >= (sinceMs || 0); })); },
     calls: function () { return clone(C().calls.filter(function (c) { return !c.done; })); },
@@ -420,7 +463,7 @@
 
     // ------------------------------------------------------------- guest actions
     placeOrder: function (table, cart, note, name) {
-      if (LIVE) return rpc('qm_place_order', { p_table: String(table || ''), p_items: cart.map(function (c) { return c.half ? { id: c.id, qty: c.qty, half: true } : { id: c.id, qty: c.qty }; }), p_note: note || '', p_name: name || '', p_pin: pin || '' })
+      if (LIVE) return rpc('qm_place_order', { p_table: String(table || ''), p_items: cart.map(function (c) { var l = { id: c.id, qty: c.qty }; if (c.half) l.half = true; if (c.note) l.note = c.note; return l; }), p_note: note || '', p_name: name || '', p_pin: pin || '', p_me: role === 'guest' && groupKey() || null })
         .then(function (o) { norm(o); upsert(live.orders, [o]); if (track.indexOf(o.id) < 0) track.unshift(o.id); changed(); return clone(o); });
       return promise(function () {
         var d = ddb();
@@ -433,10 +476,12 @@
         }
         if (d.settings.tableService !== false && role === 'guest' && !/^TA-/.test(table) && !d.openTables.some(function (t) { return t.table === table; })) fail('Table ' + table + ' is not open for orders yet. Please ask a staff member to start your table.');
         var isCart = !!(window.UI && UI.cart && UI.cart());
+        var gd = role === 'guest' ? demoGroup() : null, gm = gd && !gd.ended && gd.table === table ? gd : null;
+        if (gm) name = gm.members.find(function (m) { return m.no === gm.me; }).name;
         if (isCart && role === 'guest' && d.settings.cartOpen === false) fail('Sorry, the cart is closed right now.');
         var st = (d.settings.confirmOrders !== false || isCart) && role === 'guest' ? 'pending' : 'placed';
         if (isCart && st === 'pending' && d.orders.filter(function (o) { return o.status === 'pending' && /^TA-/.test(o.table) && Date.now() - Date.parse(o.created_at) < 72e5; }).length >= (d.settings.unpaidMax || 10)) fail('Too many unpaid orders right now. Please order and pay at the cart.');
-        if (st === 'pending' && d.orders.filter(function (o) { return o.table === table && o.status === 'pending'; }).length >= 3) fail('Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
+        if (st === 'pending' && d.orders.filter(function (o) { return o.table === table && o.status === 'pending' && (!gm || o.group_no === gm.me); }).length >= 3) fail('Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
         var lines = [], sub = 0;
         cart.forEach(function (c) {
           var it = d.items.find(function (i) { return i.id === c.id; });
@@ -447,10 +492,12 @@
             lines.push({ id: it.id, name: it.name + ' (Half)', price: it.half_price, qty: q, veg: it.veg, prep: it.prep, half: true }); sub += it.half_price * q;
           } else { lines.push({ id: it.id, name: it.name, price: it.price, qty: q, veg: it.veg, prep: it.prep }); sub += it.price * q; }
         });
+        cart.forEach(function (c, i) { var n = String(c.note || '').trim().slice(0, 80); if (n) lines[i].note = n; });
         var t0 = dayStart();
         var num = d.orders.filter(function (o) { return Date.parse(o.created_at) >= t0; }).reduce(function (m, o) { return Math.max(m, o.number); }, 0) + 1;
         var o = { id: uid(), number: num, table: table, name: String(name || '').slice(0, 40), note: String(note || '').slice(0, 300), items: lines, subtotal: r2(sub),
                   status: st, stock_done: false, prep_minutes: null, created_at: iso(), accepted_at: null, eta: null, ready_at: null, served_at: null, bill_id: null };
+        if (gm) { o.group_id = d.groups.find(function (g) { return g.code === gm.code && g.table === table; }).id; o.group_no = gm.me; }
         d.orders.push(o);
         var cut = Date.now() - 30 * 864e5;
         d.orders = d.orders.filter(function (x) { return Date.parse(x.created_at) > cut; });
@@ -761,6 +808,7 @@
         if (open) { if (!d.openTables.some(function (x) { return x.table === t; })) d.openTables.push({ table: t, opened_at: iso(), opened_by: DB.whoName() || 'Owner' }); }
         else {
           d.openTables = d.openTables.filter(function (x) { return x.table !== t; });
+          (d.groups || []).forEach(function (g) { if (g.table === t) g.closed = true; });
           d.orders.forEach(function (o) { if (o.table === t && o.status === 'pending') o.status = 'rejected'; });
         }
         dsave();

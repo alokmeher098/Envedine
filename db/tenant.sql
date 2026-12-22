@@ -175,6 +175,32 @@ create table if not exists {{S}}.qm_open_tables (
   opened_by text not null default '' check (char_length(opened_by) <= 80)
 );
 
+-- Group order: friends at one table order from their own phones, see each other's dishes and get one bill.
+-- A member's id is their secret key (only their phone knows it); others only see the member number and name.
+create table if not exists {{S}}.qm_groups (
+  id uuid primary key default gen_random_uuid(),
+  table_no text not null check (char_length(table_no) between 1 and 12),
+  code text not null check (code ~ '^[0-9]{6}$'),
+  created_at timestamptz not null default now(),
+  closed_at timestamptz
+);
+create index if not exists qm_groups_table on {{S}}.qm_groups (table_no) where closed_at is null;
+create table if not exists {{S}}.qm_group_members (
+  id uuid primary key default gen_random_uuid(),
+  group_id uuid not null references {{S}}.qm_groups(id) on delete cascade,
+  no int not null,
+  name text not null check (char_length(name) between 1 and 40),
+  left_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (group_id, no)
+);
+alter table {{S}}.qm_orders add column if not exists group_id uuid;
+alter table {{S}}.qm_orders add column if not exists group_no int;
+create index if not exists qm_orders_group on {{S}}.qm_orders (group_id) where group_id is not null;
+-- These two got a new last argument (the group member's key).
+drop function if exists {{S}}.qm_place_order(text, jsonb, text, text, text);
+drop function if exists {{S}}.qm_guest(jsonb);
+
 -- Team: each person has their own name and PIN, and the owner picks which panels they may open
 -- (kitchen, waiter, cashier, manager). PINs are found by a keyed hash, so checking is quick.
 alter table {{S}}.qm_settings add column if not exists pin_secret text not null default encode({{X}}.gen_random_bytes(16), 'hex');
@@ -380,9 +406,9 @@ $$;
 
 -- Guest orders wait for staff to confirm them (when the restaurant has this on). Orders sent by staff
 -- (with a valid PIN, or the owner signed in) go straight to the kitchen.
-create or replace function {{S}}.qm_place_order(p_table text, p_items jsonb, p_note text, p_name text, p_pin text default '')
+create or replace function {{S}}.qm_place_order(p_table text, p_items jsonb, p_note text, p_name text, p_pin text default '', p_me uuid default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare s {{S}}.qm_settings; it {{S}}.qm_items; e jsonb; q int; lines jsonb := '[]'::jsonb; sub numeric := 0; num int; o {{S}}.qm_orders; st text := 'placed'; staff boolean;
+declare gm {{S}}.qm_group_members; ln text; s {{S}}.qm_settings; it {{S}}.qm_items; e jsonb; q int; lines jsonb := '[]'::jsonb; sub numeric := 0; num int; o {{S}}.qm_orders; st text := 'placed'; staff boolean;
 begin
   select * into s from {{S}}.qm_settings where id = 1;
   if not found then return jsonb_build_object('error', 'The restaurant is not set up yet.'); end if;
@@ -400,6 +426,12 @@ begin
   if s.table_service and not staff and p_table !~ '^TA-' and not exists (select 1 from {{S}}.qm_open_tables where table_no = p_table) then
     return jsonb_build_object('error', 'Table ' || p_table || ' is not open for orders yet. Please ask a staff member to start your table.');
   end if;
+  -- Ordering in a group: only while it is running and only at the group's own table. Otherwise it is a normal order.
+  if p_me is not null and not staff then
+    select m.* into gm from {{S}}.qm_group_members m join {{S}}.qm_groups g on g.id = m.group_id
+     where m.id = p_me and m.left_at is null and g.closed_at is null and g.created_at > now() - interval '8 hours' and g.table_no = p_table;
+    if gm.id is not null then p_name := gm.name; end if;
+  end if;
   -- Food Cart plan: guests pay first. The order waits as 'pending' until the cart confirms the payment.
   if coalesce(current_setting('envedine.plan', true), '') = 'cart' and not staff then
     if not s.cart_open then return jsonb_build_object('error', 'Sorry, the cart is closed right now.'); end if;
@@ -409,11 +441,13 @@ begin
     st := 'pending';
   elsif s.confirm_orders and not staff then
     st := 'pending';
-    if (select count(*) from {{S}}.qm_orders where table_no = p_table and status = 'pending') >= 3 then
+    -- 3 waiting orders per table, or per person in a group (at most 12 for the table).
+    if (select count(*) from {{S}}.qm_orders where table_no = p_table and status = 'pending' and group_id is not distinct from gm.group_id and group_no is not distinct from gm.no) >= 3
+       or (select count(*) from {{S}}.qm_orders where table_no = p_table and status = 'pending') >= 12 then
       return jsonb_build_object('error', 'Your earlier order is still waiting for staff to confirm it. Please wait a moment.');
     end if;
   end if;
-  if (select count(*) from {{S}}.qm_orders where table_no = p_table and created_at > now() - interval '10 minutes') >= 8 then
+  if (select count(*) from {{S}}.qm_orders where table_no = p_table and created_at > now() - interval '10 minutes') >= (case when gm.id is null then 8 else 24 end) then
     return jsonb_build_object('error', 'Too many orders from this table. Please ask a waiter.');
   end if;
   for e in select * from jsonb_array_elements(p_items) loop
@@ -422,14 +456,15 @@ begin
       return jsonb_build_object('error', coalesce(it.name, 'A dish') || ' has just sold out. Please remove it from your cart.');
     end if;
     q := greatest(1, least(50, coalesce((e->>'qty')::int, 1)));
+    ln := left(btrim(coalesce(e->>'note', '')), 80); -- the guest's note for this dish, e.g. "no onion"
     if coalesce((e->>'half')::boolean, false) then
       if it.half_price is null then
         return jsonb_build_object('error', it.name || ' is not available as a half plate any more. Please update your cart.');
       end if;
-      lines := lines || jsonb_build_object('id', it.id, 'name', it.name || ' (Half)', 'price', it.half_price, 'qty', q, 'veg', it.veg, 'prep', it.prep, 'half', true);
+      lines := lines || (jsonb_build_object('id', it.id, 'name', it.name || ' (Half)', 'price', it.half_price, 'qty', q, 'veg', it.veg, 'prep', it.prep, 'half', true) || case when ln <> '' then jsonb_build_object('note', ln) else '{}'::jsonb end);
       sub := sub + it.half_price * q;
     else
-      lines := lines || jsonb_build_object('id', it.id, 'name', it.name, 'price', it.price, 'qty', q, 'veg', it.veg, 'prep', it.prep);
+      lines := lines || (jsonb_build_object('id', it.id, 'name', it.name, 'price', it.price, 'qty', q, 'veg', it.veg, 'prep', it.prep) || case when ln <> '' then jsonb_build_object('note', ln) else '{}'::jsonb end);
       sub := sub + it.price * q;
     end if;
   end loop;
@@ -437,17 +472,94 @@ begin
   select coalesce(max(number), 0) + 1 into num from {{S}}.qm_orders
    where created_at >= (date_trunc('day', now() at time zone s.tz)) at time zone s.tz;
   -- Data minimisation (DPDP): guest names and order notes are removed after 90 days.
-  update {{S}}.qm_orders set name = '', note = '' where created_at < now() - interval '90 days' and (name <> '' or note <> '');
-  insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal, status)
-  values (num, p_table, left(coalesce(p_name, ''), 40), left(coalesce(p_note, ''), 300), lines, sub, st)
+  update {{S}}.qm_orders set name = '', note = '', items = (select coalesce(jsonb_agg(x - 'note' order by n), '[]'::jsonb) from jsonb_array_elements(items) with ordinality as t(x, n))
+   where created_at < now() - interval '90 days' and (name <> '' or note <> '' or jsonb_path_exists(items, '$[*].note'));
+  insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal, status, group_id, group_no)
+  values (num, p_table, left(coalesce(p_name, ''), 40), left(coalesce(p_note, ''), 300), lines, sub, st, gm.group_id, gm.no)
   returning * into o;
   return to_jsonb(o);
 exception when invalid_text_representation or invalid_parameter_value then
   return jsonb_build_object('error', 'Your cart has a dish that no longer exists. Please refresh the menu.');
 end $$;
 
--- A guest's phone remembers the ids of its own orders and asks only for those.
-create or replace function {{S}}.qm_guest(p_ids jsonb)
+-- ---- group order
+-- What one member sees: the people, everyone's orders (without the order ids, which are the guests' own keys) and the bills.
+create or replace function {{S}}.qm_group_json(p_me uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare m {{S}}.qm_group_members; g {{S}}.qm_groups;
+begin
+  select * into m from {{S}}.qm_group_members where id = p_me and left_at is null;
+  if not found then return null; end if;
+  select * into g from {{S}}.qm_groups where id = m.group_id;
+  if g.created_at < now() - interval '8 hours' then return null; end if;
+  return jsonb_build_object('table', g.table_no, 'code', g.code, 'ended', g.closed_at is not null, 'me', m.no,
+    'members', (select jsonb_agg(jsonb_build_object('no', x.no, 'name', x.name, 'left', x.left_at is not null) order by x.no) from {{S}}.qm_group_members x where x.group_id = g.id),
+    'orders', coalesce((select jsonb_agg(jsonb_build_object('number', o.number, 'who', o.group_no, 'items', o.items, 'subtotal', o.subtotal, 'status', o.status, 'eta', o.eta, 'created_at', o.created_at, 'billed', o.bill_id is not null) order by o.created_at)
+                        from {{S}}.qm_orders o where o.group_id = g.id), '[]'::jsonb),
+    'bills', coalesce((select jsonb_agg(to_jsonb(b) - 'phone' - 'order_ids' - 'points' order by b.created_at) from {{S}}.qm_bills b
+                        where b.status <> 'cancelled' and b.id in (select o.bill_id from {{S}}.qm_orders o where o.group_id = g.id)), '[]'::jsonb));
+end $$;
+
+-- Why a group cannot run at this table, or null when it can.
+create or replace function {{S}}.qm_group_stop(p_table text)
+returns text language plpgsql stable security definer set search_path = '' as $$
+begin
+  if coalesce(current_setting('envedine.plan', true), '') = 'cart' or upper(p_table) ~ '^TA(-|$)' then return 'Group orders are for tables only.'; end if;
+  if p_table = '' or char_length(p_table) > 12 then return 'Please enter your table number.'; end if;
+  if (select table_service from {{S}}.qm_settings where id = 1) and not exists (select 1 from {{S}}.qm_open_tables where table_no = p_table) then
+    return 'Table ' || p_table || ' is not open for orders yet. Please ask a staff member to start your table.';
+  end if;
+  return null;
+end $$;
+
+create or replace function {{S}}.qm_group_start(p_table text, p_name text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare t text := btrim(coalesce(p_table, '')); nm text := btrim(left(coalesce(p_name, ''), 40)); err text := {{S}}.qm_group_stop(t); g uuid; me uuid; c text; r bytea;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  if nm = '' then return jsonb_build_object('error', 'Please enter your name.'); end if;
+  if (select count(*) from {{S}}.qm_groups where table_no = t and closed_at is null and created_at > now() - interval '8 hours') >= 20 then
+    return jsonb_build_object('error', 'Too many groups at this table. Please ask a waiter.'); end if;
+  -- Data minimisation (DPDP): names in old groups are forgotten.
+  delete from {{S}}.qm_groups where created_at < now() - interval '2 days';
+  loop
+    r := {{X}}.gen_random_bytes(3);
+    c := lpad(((get_byte(r, 0) * 65536 + get_byte(r, 1) * 256 + get_byte(r, 2)) % 1000000)::text, 6, '0');
+    exit when not exists (select 1 from {{S}}.qm_groups where table_no = t and code = c);
+  end loop;
+  insert into {{S}}.qm_groups (table_no, code) values (t, c) returning id into g;
+  insert into {{S}}.qm_group_members (group_id, no, name) values (g, 1, nm) returning id into me;
+  return jsonb_build_object('key', me, 'group', {{S}}.qm_group_json(me));
+end $$;
+
+create or replace function {{S}}.qm_group_join(p_table text, p_code text, p_name text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare t text := btrim(coalesce(p_table, '')); nm text := btrim(left(coalesce(p_name, ''), 40)); err text := {{S}}.qm_group_stop(t); g uuid; me uuid; n int;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  if nm = '' then return jsonb_build_object('error', 'Please enter your name.'); end if;
+  select id into g from {{S}}.qm_groups where table_no = t and code = regexp_replace(coalesce(p_code, ''), '[^0-9]', '', 'g') and closed_at is null and created_at > now() - interval '8 hours' for update;
+  if not found then return jsonb_build_object('error', 'This code does not match a group at your table. Please check it with your friend.'); end if;
+  select coalesce(max(no), 0) + 1 into n from {{S}}.qm_group_members where group_id = g;
+  if n > 30 then return jsonb_build_object('error', 'This group is full.'); end if;
+  insert into {{S}}.qm_group_members (group_id, no, name) values (g, n, nm) returning id into me;
+  return jsonb_build_object('key', me, 'group', {{S}}.qm_group_json(me));
+end $$;
+
+-- Leaving keeps the orders already placed. When the last person leaves, the group ends.
+create or replace function {{S}}.qm_group_leave(p_me uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare g uuid;
+begin
+  update {{S}}.qm_group_members set left_at = now() where id = p_me and left_at is null returning group_id into g;
+  if g is not null and not exists (select 1 from {{S}}.qm_group_members where group_id = g and left_at is null) then
+    update {{S}}.qm_groups set closed_at = now() where id = g and closed_at is null;
+  end if;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- A guest's phone remembers the ids of its own orders (and its group key) and asks only for those.
+create or replace function {{S}}.qm_guest(p_ids jsonb, p_me uuid default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare ids uuid[] := '{}'; x text;
 begin
@@ -460,7 +572,8 @@ begin
     'orders', coalesce((select jsonb_agg(to_jsonb(o)) from {{S}}.qm_orders o where o.id = any(ids)), '[]'::jsonb),
     'bills', coalesce((select jsonb_agg(to_jsonb(b) - 'phone' || jsonb_build_object('loyal', b.phone <> '')) from {{S}}.qm_bills b
                         where b.id in (select bill_id from {{S}}.qm_orders where id = any(ids))), '[]'::jsonb),
-    'fb', coalesce((select jsonb_agg(order_id) from {{S}}.qm_feedback where order_id = any(ids)), '[]'::jsonb));
+    'fb', coalesce((select jsonb_agg(order_id) from {{S}}.qm_feedback where order_id = any(ids)), '[]'::jsonb),
+    'group', case when p_me is not null then {{S}}.qm_group_json(p_me) end);
 end $$;
 
 -- Food Cart plan: the kitchen (or owner) confirms the guest paid by UPI or cash. The order then
@@ -1014,6 +1127,7 @@ begin
   if not exists (select 1 from {{S}}.qm_orders where table_no = b.table_no and bill_id is null and status <> 'rejected')
      and not exists (select 1 from {{S}}.qm_bills where table_no = b.table_no and status = 'unpaid') then
     delete from {{S}}.qm_open_tables where table_no = b.table_no;
+    update {{S}}.qm_groups set closed_at = now() where table_no = b.table_no and closed_at is null;
   end if;
   return to_jsonb(b);
 end $$;
@@ -1033,6 +1147,7 @@ begin
     on conflict (table_no) do nothing;
   else
     delete from {{S}}.qm_open_tables where table_no = p_table;
+    update {{S}}.qm_groups set closed_at = now() where table_no = p_table and closed_at is null;
     update {{S}}.qm_orders set status = 'rejected' where table_no = p_table and status = 'pending';
   end if;
   return jsonb_build_object('ok', true, 'open_tables', coalesce((select jsonb_agg(jsonb_build_object('table', t.table_no, 'opened_at', t.opened_at, 'opened_by', t.opened_by)) from {{S}}.qm_open_tables t), '[]'::jsonb));
@@ -1071,8 +1186,8 @@ begin
       update {{S}}.qm_orders set table_no = p_to where id = o.id;
     else
       update {{S}}.qm_orders set items = kept, subtotal = ksub where id = o.id;
-      insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal, status, prep_minutes, eta, created_at, accepted_at, ready_at, served_at, stock_done)
-      values (o.number, p_to, o.name, '', moved, msub, o.status, o.prep_minutes, o.eta, o.created_at, o.accepted_at, o.ready_at, o.served_at, o.stock_done);
+      insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal, status, prep_minutes, eta, created_at, accepted_at, ready_at, served_at, stock_done, group_id, group_no)
+      values (o.number, p_to, o.name, '', moved, msub, o.status, o.prep_minutes, o.eta, o.created_at, o.accepted_at, o.ready_at, o.served_at, o.stock_done, o.group_id, o.group_no);
     end if;
   end loop;
   if n = 0 then return jsonb_build_object('error', 'Choose at least one item to move.'); end if;

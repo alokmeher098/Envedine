@@ -15,6 +15,7 @@ const FEATURES: [string, string, string, string][] = [
   ['Food Cart mode', 'One QR on your cart. Guests pay first by UPI or cash, get a token number on their phone and a beep when the food is ready.', 'M3 4h2l2.4 11h11L21 7H6.2M9 20h.01M18 20h.01', 'Food Cart'],
   ['QR menu with photos', 'Your menu, prices and photos on every table. Mark a dish sold out and guests see it instantly.', 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2M18 14h2v2M14 18h2v2h4', ALL],
   ['Live order tracking', 'Guests see placed, cooking, ready and served, with a countdown timer.', 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', ALL],
+  ['Group orders', 'Friends at one table order from their own phones with a shared code, see who ordered what and get one bill.', 'M9 11a3.4 3.4 0 1 0 0-6.8A3.4 3.4 0 0 0 9 11M2.8 19.6c.6-3.4 3.2-5.4 6.2-5.4s5.6 2 6.2 5.4M16 4.6a3.4 3.4 0 0 1 0 6M18 14.6c1.8.8 3 2.6 3.2 5', UP],
   ['Kitchen screen', 'Orders beep on any phone or tablet. Accept, add time, mark ready.', 'M6 13h12M6 13a6 6 0 0 1 12 0M4 17h16M12 4v3', ALL],
   ['Waiter ordering', 'Waiters take orders on their phone and get a beep when food is ready.', 'M7 3h10v18H7zM11 18h2', GP],
   ['GST bills and UPI', 'CGST, SGST, discount and round-off. Print, or let the guest pay by UPI.', 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', UP],

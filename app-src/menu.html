@@ -174,6 +174,20 @@
   .others button { width: 100%; display: flex; justify-content: space-between; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
   .badge { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: #f2fccf; color: #3f5600; }
   .badge.ready, .badge.served { background: var(--ok-soft); color: var(--ok); }
+  /* group order and orders page (same cards, panels and buttons as the rest) */
+  button.pill { min-height: 38px; }
+  .lnote { border: 0; padding: 4px 0; font-size: 13px; font-weight: 700; color: var(--ok); text-align: left; }
+  .lnin { flex: 1 0 100%; padding: 8px 10px; }
+  .line.wrapl { flex-wrap: wrap; }
+  .gcode { text-align: center; font-size: 36px; font-weight: 800; letter-spacing: .08em; margin: 4px 0; font-variant-numeric: tabular-nums; }
+  .gqr { width: 150px; margin: 8px auto; background: #fff; border-radius: 12px; padding: 6px; } .gqr svg { display: block; width: 100%; height: auto; }
+  .gor { text-align: center; color: var(--muted); font-size: 13px; margin: 16px 0 8px; }
+  .who { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; margin: 20px 0 8px; font-size: 16px; font-weight: 800; }
+  .who span { color: var(--muted); font-size: 14px; }
+  .oh { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line); font-weight: 800; }
+  .oh small { color: var(--muted); font-weight: 500; }
+  .opage { padding-left: 16px; padding-right: 16px; }
+  .oa { display: flex; gap: 8px; padding: 10px 0; } .oa .secondary { padding: 9px; font-size: 14px; }
   .toast { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; z-index: 40; font-weight: 700; box-shadow: var(--shadow); max-width: calc(100% - 32px); text-align: center; }
 </style>
 </head>
@@ -194,12 +208,12 @@
   var PACK = false; // Food Cart: eat here or pack for home
   function isTA() { return /^TA/i.test(TABLE); } // a takeaway / food cart QR: no waiter, the guest gets a token
   var CART_KEY = 'qm-cart-' + TABLE, MINE = 'qm-mine';
-  var cart = UI.local(CART_KEY) || {}, vegOnly = false, query = '', current = null, tickT = null, lastStatus = {}, activeCat = '';
+  var cart = UI.local(CART_KEY) || {}, view = '', notes = UI.local(CART_KEY + '-n') || {}, noteOpen = {}, groupOpen = false, tabAll = false, vegOnly = false, query = '', current = null, tickT = null, lastStatus = {}, activeCat = '';
   var app = document.getElementById('app'), layer = document.getElementById('layer');
   function money(n) { return UI.money(n, S.currency); }
   function mine() { var cut = Date.now() - 8 * 36e5; return (UI.local(MINE) || []).filter(function (m) { return m.at > cut && DB.order(m.id); }); }
   function addMine(o) { var m = mine(); m.unshift({ id: o.id, at: Date.now(), n: o.number }); UI.local(MINE, m.slice(0, 20)); }
-  function saveCart() { UI.local(CART_KEY, cart); }
+  function saveCart() { Object.keys(notes).forEach(function (k) { if (!cart[k] || !notes[k]) delete notes[k]; }); UI.local(CART_KEY, cart); UI.local(CART_KEY + '-n', notes); }
   function item(id) { return menu.find(function (i) { return i.id === id; }); }
   // Cart keys: the dish id for a full plate, id + ':h' for a half plate.
   function kId(k) { return k.split(':')[0]; }
@@ -216,10 +230,12 @@
     Object.keys(cart).forEach(function (k) { if (!kItem(k)) delete cart[k]; });
     DB.onChange(function () {
       S = DB.settings(); menu = DB.menu(); UI.brand(S);
-      if (current) refreshTracker(); else if (!layer.innerHTML) renderMenu(true); else renderDock();
+      groupNews();
+      if (current) refreshTracker(); else if (view) { if (!layer.innerHTML) route(); } else if (!layer.innerHTML) renderMenu(true); else renderDock();
     });
     window.addEventListener('hashchange', route);
-    route();
+    route(); groupNews();
+    if (UI.param('g') && canGroup() && !DB.group()) openGroup(UI.param('g'));
     EDAI.mount({ role: 'guest', inline: true,
       qty: function (k) { return cart[k] || 0; }, change: change, openCart: openCart,
       cart: function () { return { n: count(), total: subtotal(), keys: Object.keys(cart), closed: UI.cart() && S.cartOpen === false }; },
@@ -240,8 +256,9 @@
 
   function route() {
     var m = location.hash.match(/order-([\w-]+)/);
-    closeSheet();
-    if (m) showTracker(m[1]); else { stopTracker(); renderMenu(); }
+    closeSheet(); view = location.hash === '#orders' ? 'orders' : '';
+    if (!view) renderOrders.on = false;
+    if (m) showTracker(m[1]); else if (view) { stopTracker(); renderOrders(); } else { stopTracker(); renderMenu(); }
   }
 
   // ---------------- menu ----------------
@@ -255,13 +272,14 @@
   function subtotal() { return Object.keys(cart).reduce(function (s, k) { return s + kPrice(k) * cart[k]; }, 0); }
 
   function renderMenu(keep) {
-    var y = window.scrollY, active = mine();
+    var y = window.scrollY, active = mine(), g = DB.group();
     app.innerHTML = '<header class="hero"><div class="wrap"><div class="row">' +
       (S.logo ? '<img class="logo" src="' + esc(S.logo) + '" alt="">' : '') +
       '<div class="grow"><h1>' + esc(S.name) + '</h1><p>' + esc(S.tagline) + '</p>' + (UI.cart() ? '<p class="openst ' + (S.cartOpen !== false ? 'on' : 'off') + '">' + (S.cartOpen !== false ? '🟢 Open now' + (S.cartOpenAt ? ' · since ' + UI.time(S.cartOpenAt) : '') : '🔴 Closed now · you can see the menu, ordering opens when the cart is open') + '</p>' : '') + '</div>' +
       (TABLE ? '<span class="chip-table">' + esc(UI.tableLabel(TABLE)) + '</span>' : '') + '</div>' +
-      (active.length ? '<div class="pills"><button class="pill" data-go="' + active[0].id + '"><span class="dot"></span>Track order #' + active[0].n + ' →</button>' +
-        (active.length > 1 ? '<span class="pill ghost">' + active.length + ' orders</span>' : '') + '</div>' : '') +
+      (active.length || canGroup() ? '<div class="pills">' + (active.length ? '<button class="pill" data-go="' + active[0].id + '"><span class="dot"></span>Track order #' + active[0].n + ' →</button>' : '') +
+        (active.length || (g && g.orders.length) ? '<button class="pill ghost" id="allord">🧾 Orders &amp; bill</button>' : '') +
+        (canGroup() ? '<button class="pill ghost" id="grp">👥 ' + (g && !g.ended ? 'Group · ' + here(g).length : 'Group order') + '</button>' : '') + '</div>' : '') +
       '</div></header>' +
       '<div class="tools"><div class="wrap"><div class="box">' + EDAI.bar() + '<div class="search"><input id="q" type="search" placeholder="Search dishes" value="' + esc(query) + '" aria-label="Search the menu">' +
       '<button class="vegt" id="veg" aria-pressed="' + vegOnly + '"><span class="mark veg"></span>Veg only</button></div>' +
@@ -348,6 +366,8 @@
     else if (b.dataset.go) location.hash = 'order-' + b.dataset.go;
     else if (b.id === 'opencart') openCart();
     else if (b.id === 'callw') openCall();
+    else if (b.id === 'grp') openGroup();
+    else if (b.id === 'allord') location.hash = 'orders';
   }
   function spy() {
     var secs = [].slice.call(document.querySelectorAll('main section')), btns = [].slice.call(document.querySelectorAll('#cats button'));
@@ -362,7 +382,7 @@
   }
 
   // ---------------- sheets ----------------
-  function closeSheet() { layer.innerHTML = ''; document.body.style.overflow = ''; }
+  function closeSheet() { groupOpen = false; layer.innerHTML = ''; document.body.style.overflow = ''; }
   UI.backLayer(layer, closeSheet);
   function sheet(html) {
     layer.innerHTML = '<div class="scrim" data-close="1"></div><div class="sheet" role="dialog"><div class="wrap"><div class="grab"></div>' + html + '</div></div>';
@@ -372,7 +392,7 @@
     if (TABLE) return cb();
     sheet('<h2>Your table number <button class="x" data-close="1" aria-label="Close">×</button></h2><p style="color:var(--muted);margin-top:0">It is printed on the QR card on your table.</p>' +
       '<input class="field" id="tno" inputmode="numeric" maxlength="12" placeholder="e.g. 7"><div style="height:12px"></div><button class="primary" id="tok">Continue</button>');
-    var go = function () { var v = document.getElementById('tno').value.trim(); if (!v) return; TABLE = v; UI.session('qm-table', v); CART_KEY = 'qm-cart-' + v; saveCart(); closeSheet(); cb(); };
+    var go = function () { var v = document.getElementById('tno').value.trim(); if (!v) return; TABLE = v; UI.session('qm-table', v); CART_KEY = 'qm-cart-' + v; saveCart(); closeSheet(); if (!current && !view) renderMenu(true); cb(); };
     layer.onclick = function (e) { if (e.target.dataset.close) closeSheet(); if (e.target.id === 'tok') go(); };
     document.getElementById('tno').focus();
   }
@@ -398,13 +418,16 @@
       '<div class="panel">' + ids.map(function (id) {
         var it = kItem(id); if (!it) return '';
         var qn = kHalf(id) ? it.half_qty : it.full_qty;
-        return '<div class="line"><span class="mark ' + (it.veg ? 'veg' : 'non') + '"></span><div class="n"><b>' + esc(kName(id)) + '</b><br><small style="color:var(--muted)">' + money(kPrice(id)) + (qn ? ' · ' + esc(qn) : '') + '</small></div>' +
-          '<div class="qty"><button data-dec="' + id + '" aria-label="Remove one">−</button><span>' + cart[id] + '</span><button data-inc="' + id + '" aria-label="Add one">+</button></div><div class="amt">' + money(kPrice(id) * cart[id]) + '</div></div>';
+        var nt = notes[id] || '', open = nt || noteOpen[id];
+        return '<div class="line wrapl"><span class="mark ' + (it.veg ? 'veg' : 'non') + '"></span><div class="n"><b>' + esc(kName(id)) + '</b><br><small style="color:var(--muted)">' + money(kPrice(id)) + (qn ? ' · ' + esc(qn) : '') + '</small>' + (open ? '' : '<br><button class="lnote" data-ln="' + id + '">✎ Add note</button>') + '</div>' +
+          '<div class="qty"><button data-dec="' + id + '" aria-label="Remove one">−</button><span>' + cart[id] + '</span><button data-inc="' + id + '" aria-label="Add one">+</button></div><div class="amt">' + money(kPrice(id) * cart[id]) + '</div>' +
+          (open ? '<input class="field lnin" data-note="' + id + '" maxlength="80" aria-label="Note for ' + esc(kName(id)) + '" placeholder="e.g. no onion" value="' + esc(nt) + '">' : '') + '</div>';
       }).join('') + '</div>' +
       (TABLE ? '' : '<label class="f" for="tbl">Table number</label><input class="field" id="tbl" inputmode="numeric" maxlength="12" placeholder="e.g. 7" style="margin-bottom:12px">') +
       '<label class="f" for="note">Cooking instructions (optional)</label><textarea class="field" id="note" rows="2" maxlength="300" placeholder="e.g. less spicy, no onion">' + esc(draft.note || '') + '</textarea>' +
+      (inGroup() ? '<div style="font-size:13px;color:var(--muted);margin-top:10px">👥 Ordering in the group as <b>' + esc(meIn(inGroup()).name) + '</b></div><input id="nm" type="hidden" value="' + esc(draft.name || '') + '">' :
       '<label class="f" for="nm" style="margin-top:10px">Your name (optional)</label><input class="field" id="nm" maxlength="40" value="' + esc(draft.name || '') + '">' +
-      '<div style="font-size:12px;color:var(--muted);margin-top:4px">Only used to call out your order. Deleted after 90 days.</div>' +
+      '<div style="font-size:12px;color:var(--muted);margin-top:4px">Only used to call out your order. Deleted after 90 days.</div>') +
       (UI.cart() && isTA() ? '<div class="pmode" role="group" aria-label="Eat here or pack"><button data-pm="0" class="' + (PACK ? '' : 'on') + '">🍽️ Eat here</button><button data-pm="1" class="' + (PACK ? 'on' : '') + '">🥡 Pack for home</button></div>' : '') +
       '<div class="panel bill" style="margin-top:14px;padding:10px 14px"><div><span>Item total</span><span>' + money(sub) + '</span></div>' +
       (S.gstRate ? '<div><span>GST (' + S.gstRate + '%)</span><span>' + money(gst) + '</span></div>' : '') +
@@ -412,10 +435,12 @@
       '<button class="primary" id="place">Place order</button><p style="text-align:center;color:var(--muted);font-size:12px;margin:10px 0 0">' + (UI.cart() && isTA() ? 'You get a token number. Pay by UPI on the next screen, or cash at the cart.' : 'You pay at the end of your meal. Your bill will appear here and can be paid by UPI.') + '</p>');
     var keep = function () { UI.local('qm-draft', { note: document.getElementById('note').value, name: document.getElementById('nm').value }); };
     document.getElementById('note').oninput = keep; document.getElementById('nm').oninput = keep;
+    layer.querySelectorAll('[data-note]').forEach(function (i) { i.oninput = function () { notes[i.dataset.note] = i.value; UI.local(CART_KEY + '-n', notes); }; });
     layer.onclick = function (e) {
       if (e.target.dataset.close) return closeSheet();
       var b = e.target.closest('button'); if (!b) return;
       if (b.dataset.inc || b.dataset.dec) { keep(); change(b.dataset.inc || b.dataset.dec, b.dataset.inc ? 1 : -1); openCart(); }
+      else if (b.dataset.ln) { keep(); noteOpen[b.dataset.ln] = true; openCart(); var ni = layer.querySelector('[data-note="' + b.dataset.ln + '"]'); if (ni) ni.focus(); }
       else if (b.id === 'place') place(b);
       else if (b.dataset.pm) { keep(); PACK = b.dataset.pm === '1'; openCart(); }
     };
@@ -426,11 +451,130 @@
     UI.unlockAudio();
     btn.disabled = true; btn.textContent = 'Sending to the kitchen…';
     var nm = document.getElementById('nm').value.trim();
-    DB.placeOrder(table, Object.keys(cart).map(function (k) { return { id: kId(k), qty: cart[k], half: kHalf(k) }; }), UI.packNote(UI.cart() && isTA() && PACK, document.getElementById('note').value), nm).then(function (o) {
+    DB.placeOrder(table, Object.keys(cart).map(function (k) { return { id: kId(k), qty: cart[k], half: kHalf(k), note: (notes[k] || '').trim() }; }), UI.packNote(UI.cart() && isTA() && PACK, document.getElementById('note').value), nm).then(function (o) {
       if (!TABLE) { TABLE = table; UI.session('qm-table', table); }
-      addMine(o); cart = {}; saveCart(); UI.local('qm-draft', { name: nm });
+      addMine(o); cart = {}; noteOpen = {}; saveCart(); UI.local('qm-draft', { name: nm });
       closeSheet(); location.hash = 'order-' + o.id;
     }).catch(function (e) { menu = DB.menu(); openCart(e.userMessage || 'Could not place the order. Please try again.'); });
+  }
+
+  // ---------------- group order ----------------
+  function canGroup() { return !UI.cart() && !isTA(); }
+  function inGroup() { var g = DB.group(); return g && !g.ended && g.table === TABLE ? g : null; }
+  function here(g) { return g.members.filter(function (m) { return !m.left; }); }
+  function meIn(g) { return g.members.find(function (m) { return m.no === g.me; }) || { name: '' }; }
+  function joinLink(g) { return location.origin + location.pathname + '?t=' + encodeURIComponent(g.table) + '&g=' + g.code + (DB.live || !UI.param('plan') ? '' : '&plan=' + UI.param('plan')); }
+  // Tells people when a friend joins and refreshes the group window while it is open.
+  var seen = null;
+  function groupNews() {
+    var g = DB.group(), n = g ? g.members.length : 0;
+    if (g && seen != null && n > seen && g.members[n - 1].no !== g.me) UI.toast('👋 ' + g.members[n - 1].name + ' joined the group');
+    seen = g ? n : null;
+    if (groupOpen && (g || groupOpen === 'in')) openGroup();
+  }
+  function openGroup(code) {
+    needTable(function () {
+      var g = DB.group(), x = '<button class="x" data-close="1" aria-label="Close">×</button>';
+      if (g && !g.ended) {
+        sheet('<h2>Group order ' + x + '</h2><div class="card" style="text-align:center"><div style="color:var(--muted);font-size:13px">Friends at ' + esc(UI.tableLabel(g.table)) + ' type this code</div>' +
+          '<div class="gcode">' + g.code.slice(0, 3) + ' ' + g.code.slice(3) + '</div><div class="gqr">' + UI.qrSvg(joinLink(g)) + '</div><div style="color:var(--muted);font-size:13px">or scan this with their phone camera</div></div>' +
+          '<button class="primary" id="gshare">Share the invite</button>' +
+          '<div class="panel" style="margin-top:14px">' + here(g).map(function (m) { return '<div class="line"><div class="n"><b>' + esc(m.name) + '</b>' + (m.no === g.me ? ' (you)' : '') + '</div>' + (m.no === 1 ? '<span class="badge">Started it</span>' : '') + '</div>'; }).join('') + '</div>' +
+          '<button class="secondary" id="gsee">🧾 See everyone\u2019s orders</button><div style="height:10px"></div><button class="secondary" id="gleave" style="color:#b3261e">Leave the group</button>');
+        groupOpen = 'in';
+      } else {
+        var nm = (UI.local('qm-draft') || {}).name || '';
+        sheet('<h2>Order together ' + x + '</h2><p style="color:var(--muted);margin-top:0">Everyone orders from their own phone. You see each other\u2019s dishes and get one bill.</p>' + (g && g.ended ? '<div class="notice" style="background:var(--card);border:1px solid var(--line)">Your last group has ended.</div>' : '') +
+          '<div class="err" id="gerr" hidden></div><label class="f" for="gname">Your name</label><input class="field" id="gname" maxlength="40" autocomplete="given-name" value="' + esc(nm) + '">' +
+          (code ? '' : '<div style="height:12px"></div><button class="primary" id="gstart">Start a group</button><div class="gor">or join a friend at your table</div>') +
+          '<label class="f" for="gcode">Group code</label><input class="field" id="gcode" inputmode="numeric" maxlength="7" placeholder="6 digits" value="' + esc(String(code || '').replace(/\D/g, '').slice(0, 6)) + '"><div style="height:12px"></div>' +
+          '<button class="' + (code ? 'primary' : 'secondary') + '" id="gjoin">Join the group</button><div style="font-size:12px;color:var(--muted);margin-top:8px">Only your group and the staff see your name. It is deleted after 90 days.</div>');
+        groupOpen = 'out';
+      }
+      layer.onclick = function (e) {
+        if (e.target.dataset.close) return closeSheet();
+        var b = e.target.closest('button'); if (!b) return;
+        var bad = function (er) { b.disabled = false; var el = document.getElementById('gerr'), m = er.userMessage || 'Could not do that. Please try again.'; if (el) { el.textContent = m; el.hidden = false; } else UI.toast(m); };
+        if (b.id === 'gshare') return shareGroup(DB.group());
+        if (b.id === 'gsee') { closeSheet(); if (location.hash === '#orders') renderOrders(); else location.hash = 'orders'; return; }
+        if (b.id === 'gleave') {
+          if (!confirm('Leave the group? Dishes you already ordered stay on the table\u2019s bill.')) return;
+          b.disabled = true; groupOpen = false; return DB.groupLeave().then(function () { closeSheet(); route(); UI.toast('You left the group'); }, bad);
+        }
+        if (b.id !== 'gstart' && b.id !== 'gjoin') return;
+        var name = document.getElementById('gname').value.trim(), c = document.getElementById('gcode').value.replace(/\D/g, '');
+        if (!name) { bad({ userMessage: 'Please enter your name.' }); return document.getElementById('gname').focus(); }
+        if (b.id === 'gjoin' && c.length !== 6) { bad({ userMessage: 'Please type the 6-digit code from your friend\u2019s phone.' }); return document.getElementById('gcode').focus(); }
+        b.disabled = true; groupOpen = false; UI.unlockAudio();
+        (b.id === 'gstart' ? DB.groupStart(TABLE, name) : DB.groupJoin(TABLE, c, name)).then(function () {
+          var d = UI.local('qm-draft') || {}; d.name = name; UI.local('qm-draft', d); seen = DB.group().members.length; route();
+          if (b.id === 'gstart') openGroup(); else UI.toast('You joined the group. Add your dishes!');
+        }, function (er) { groupOpen = 'out'; bad(er); });
+      };
+    });
+  }
+  function shareGroup(g) {
+    var link = joinLink(g), text = 'Order with us at ' + S.name + ', ' + UI.tableLabel(g.table) + '. Group code: ' + g.code;
+    if (navigator.share) return navigator.share({ title: S.name, text: text, url: link }).catch(function () {});
+    var ok = function () { UI.toast('Invite copied. Paste it to your friends.'); };
+    if (navigator.clipboard) navigator.clipboard.writeText(text + ' ' + link).then(ok, function () { UI.toast('Ask your friends to type the code ' + g.code); }); else UI.toast('Ask your friends to type the code ' + g.code);
+  }
+  // Puts the dishes of an earlier order back in the cart. Sold-out or removed dishes are skipped.
+  function again(items) {
+    var no = [];
+    items.forEach(function (l) { var k = l.id + (l.half ? ':h' : ''), it = kItem(k); if (!it || !it.available) return no.push(l.name); change(k, l.qty); if (l.note) notes[k] = l.note; });
+    saveCart(); if (Object.keys(cart).length) openCart(); if (no.length) UI.toast(no.join(', ') + (no.length > 1 ? ' are' : ' is') + ' not available now');
+  }
+
+  // ---------------- all orders and the bill ----------------
+  function billCard(bill) {
+    var link = UI.upiLink(S, bill.total, 'Bill ' + bill.number);
+    return '<div class="card billcard"><h3>Your bill · ' + esc(UI.tableLabel(bill.table)) + '</h3><div class="amt">' + money(bill.total) + '</div>' +
+      '<div style="color:var(--muted);font-size:13px">Bill no. ' + bill.number + ' · includes GST</div>' +
+      (bill.status === 'paid' ? '<div class="paid">✓ Paid by ' + esc(bill.method) + '. Thank you!</div>' :
+        (link ? '<a class="paybtn" href="' + esc(link) + '">Pay ' + money(bill.total) + ' with UPI app</a><div class="upi">' + UI.qrSvg(link) + '<div style="font-size:13px;color:var(--muted)">Or scan this code from another phone.<br><b style="color:var(--ink)">' + esc(S.upiId) + '</b><br>You can also pay by cash or card at the counter.</div></div>' : '<p>Please pay at the counter.</p>')) + '</div>';
+  }
+  function renderOrders() {
+    var g = DB.group(), y = window.scrollY, my = mine().map(function (m) { return DB.order(m.id); }), used = {};
+    // In a group: everyone's orders. My own order ids are matched by number so I can still open my timer.
+    var list = g ? g.orders.map(function (o) { var m = o.who === g.me && my.find(function (x) { return x.number === o.number; }); if (m) { o.id = m.id; used[m.id] = 1; } return o; }) : [];
+    my.forEach(function (o) { if (!used[o.id]) list.push(Object.assign({ who: 0, mine: true }, o)); });
+    list.sort(function (a, b) { return Date.parse(b.created_at) - Date.parse(a.created_at); });
+    var ok = list.filter(function (o) { return o.status !== 'rejected'; }), sum = function (l) { return l.reduce(function (s, o) { return s + (o.status === 'rejected' ? 0 : Number(o.subtotal)); }, 0); };
+    var bills = g ? g.bills.slice() : []; my.forEach(function (o) { var b = DB.billForOrder(o.id); if (b && b.status !== 'cancelled' && !bills.some(function (x) { return x.id === b.id; })) bills.push(b); });
+    var card = function (o) {
+      return '<div class="panel"><div class="oh"><span>Order #' + o.number + ' <small>· ' + UI.ago(o.created_at) + '</small></span><span class="badge ' + o.status + '">' + label(o.status) + '</span></div>' + o.items.map(line).join('') +
+        '<div class="oa">' + (o.id ? '<button class="secondary" data-go="' + o.id + '">Track</button>' : '') + '<button class="secondary" data-again="' + list.indexOf(o) + '">↻ Order again</button></div></div>';
+    };
+    var line = function (l) { return '<div class="line"><span class="mark ' + (l.veg ? 'veg' : 'non') + '"></span><div class="n">' + esc(l.name) + ' <span style="color:var(--muted)">× ' + l.qty + '</span>' + UI.lnote(l) + '</div><div class="amt">' + money(l.price * l.qty) + '</div></div>'; };
+    var body = '';
+    if (!list.length) body = '<p class="empty">Nothing ordered yet.</p>';
+    else if (tabAll) {
+      var by = {}, keys = []; ok.forEach(function (o) { o.items.forEach(function (l) { var k = l.name + '|' + l.price; if (!by[k]) { by[k] = { name: l.name, price: l.price, veg: l.veg, qty: 0 }; keys.push(k); } by[k].qty += l.qty; }); });
+      body = '<div class="panel">' + keys.map(function (k) { return line(by[k]); }).join('') + '</div>';
+    } else if (g) {
+      var people = g.members.slice().sort(function (a, b) { return (b.no === g.me) - (a.no === g.me) || a.no - b.no; }).map(function (m) { return [m.name + (m.no === g.me ? ' (you)' : ''), list.filter(function (o) { return o.who === m.no; })]; });
+      people.push(['Ordered outside the group', list.filter(function (o) { return !o.who; })]);
+      body = people.map(function (p, i) { return !p[1].length && i === people.length - 1 ? '' : '<div class="who">' + esc(p[0]) + '<span>' + (p[1].length ? money(sum(p[1])) : 'Nothing yet') + '</span></div>' + p[1].map(card).join(''); }).join('');
+    } else body = list.map(card).join('');
+    var sub = sum(list), gst = Math.round(sub * (S.gstRate || 0)) / 100, due = !UI.cart() && !bills.length && ok.length;
+    app.innerHTML = '<div class="wrap track opage"><div class="top"><a href="#" class="back">← Menu</a><span class="tag">' + esc(S.name) + (TABLE ? ' · ' + esc(UI.tableLabel(TABLE)) : '') + '</span></div>' +
+      '<h2 style="margin:12px 0">' + (g ? 'Group orders' : 'Your orders') + '</h2>' + bills.map(billCard).join('') +
+      (list.length ? '<div class="pmode" role="group" aria-label="Show" style="margin:0 0 14px"><button data-tab="0" class="' + (tabAll ? '' : 'on') + '">Orders (' + list.length + ')</button><button data-tab="1" class="' + (tabAll ? 'on' : '') + '">All dishes</button></div>' : '') + body +
+      (ok.length ? '<div class="panel bill" style="padding:10px 14px;margin-top:14px"><div><span>Dishes total</span><span>' + money(sub) + '</span></div>' + (S.gstRate ? '<div><span>GST (' + S.gstRate + '%)</span><span>' + money(gst) + '</span></div>' : '') +
+        '<div class="tot"><span>Estimated total</span><span>' + money(sub + gst) + '</span></div></div>' : '') +
+      (due && !isTA() ? '<button class="primary" id="askbill"' + (renderOrders.asked ? ' disabled>✓ Asked. Your bill is being prepared' : '>🧾 Ask for the bill') + '</button><p style="text-align:center;color:var(--muted);font-size:12px;margin:10px 0">The bill has everything ordered at this table. It shows here and can be paid by UPI.</p>' : '') +
+      '<a href="#" class="secondary" style="display:block;text-align:center;text-decoration:none;color:inherit;margin-top:10px">+ Order more food</a>' +
+      (canGroup() ? '<div style="height:10px"></div><button class="secondary" id="grp">👥 ' + (g && !g.ended ? 'Group code and friends' : 'Order with friends') + '</button>' : '') + '</div>';
+    window.onscroll = null; window.scrollTo(0, renderOrders.on ? y : 0); renderOrders.on = true;
+    app.onclick = function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.go) location.hash = 'order-' + b.dataset.go;
+      else if (b.dataset.again) again(list[+b.dataset.again].items);
+      else if (b.dataset.tab) { tabAll = b.dataset.tab === '1'; renderOrders(); }
+      else if (b.id === 'grp') openGroup();
+      else if (b.id === 'askbill') { b.disabled = true; DB.call(TABLE || list[0].table, 'bill').then(function () { renderOrders.asked = true; setTimeout(function () { renderOrders.asked = false; }, 3e5); renderOrders(); }, function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not send. Please try again.'); }); }
+    };
   }
 
   // ---------------- tracker ----------------
@@ -493,11 +637,7 @@
         html += '<div class="card billcard"><h3>Pay for token #' + esc(o.table.slice(3)) + '</h3><div class="amt">' + money(due) + '</div>' + (gr ? '<div style="color:var(--muted);font-size:13px">includes GST</div>' : '') +
           (cl ? '<a class="paybtn" href="' + esc(cl) + '">Pay ' + money(due) + ' with UPI app</a><div class="upi">' + UI.qrSvg(cl) + '<div style="font-size:13px;color:var(--muted)">Or scan this code. You can also pay cash at the cart.</div></div>' : '<div style="color:var(--muted);font-size:13px">Please pay at the cart.</div>') + '</div>'; }
     } else if (bill && bill.status !== 'cancelled') {
-      var link = UI.upiLink(S, bill.total, 'Bill ' + bill.number);
-      html += '<div class="card billcard"><h3>Your bill · ' + esc(UI.tableLabel(bill.table)) + '</h3><div class="amt">' + money(bill.total) + '</div>' +
-        '<div style="color:var(--muted);font-size:13px">Bill no. ' + bill.number + ' · includes GST</div>' +
-        (bill.status === 'paid' ? '<div class="paid">✓ Paid by ' + esc(bill.method) + '. Thank you!</div>' :
-          (link ? '<a class="paybtn" href="' + esc(link) + '">Pay ' + money(bill.total) + ' with UPI app</a><div class="upi">' + UI.qrSvg(link) + '<div style="font-size:13px;color:var(--muted)">Or scan this code from another phone.<br><b style="color:var(--ink)">' + esc(S.upiId) + '</b><br>You can also pay by cash or card at the counter.</div></div>' : '<p>Please pay at the counter.</p>')) + '</div>';
+      html += billCard(bill);
     }
     if ((o.status === 'served' || bill) && !DB.hasFeedback(o.id)) {
       html += '<div class="card" id="fbc"><h3>How was your meal?</h3><div style="font-weight:700;margin-top:8px">Food</div><div class="stars" data-k="food">' + stars(rating.food) + '</div>' +
@@ -505,9 +645,9 @@
         '<textarea class="field" id="fbt" rows="2" maxlength="500" placeholder="Anything we can do better? (optional)"></textarea><div style="height:10px"></div><button class="primary" id="fbs">Send feedback</button></div>';
     } else if (DB.hasFeedback(o.id)) html += '<div class="card" style="text-align:center;font-weight:700">🙏 Thanks for your feedback!</div>';
     html += '<div class="panel">' + o.items.map(function (l) {
-        return '<div class="line"><span class="mark ' + (l.veg ? 'veg' : 'non') + '"></span><div class="n">' + esc(l.name) + ' <span style="color:var(--muted)">× ' + l.qty + '</span></div><div class="amt">' + money(l.price * l.qty) + '</div></div>';
+        return '<div class="line"><span class="mark ' + (l.veg ? 'veg' : 'non') + '"></span><div class="n">' + esc(l.name) + ' <span style="color:var(--muted)">× ' + l.qty + '</span>' + UI.lnote(l) + '</div><div class="amt">' + money(l.price * l.qty) + '</div></div>';
       }).join('') + '</div>' + (o.note ? '<div class="card" style="padding:12px 14px"><b>Note for the kitchen:</b> ' + esc(o.note) + '</div>' : '') +
-      '<button class="primary" id="more">+ Order more food</button>' + (UI.isTakeaway(o.table) ? '' : '<div style="height:10px"></div><button class="secondary" id="callw2">🙋 Call waiter / ask for bill</button>') +
+      '<button class="primary" id="more">+ Order more food</button><div style="height:10px"></div><div class="oa" style="padding:0"><button class="secondary" id="again">↻ Order again</button><button class="secondary" id="allord">🧾 Orders &amp; bill</button></div>' + (UI.isTakeaway(o.table) ? '' : '<div style="height:10px"></div><button class="secondary" id="callw2">🙋 Call waiter / ask for bill</button>') +
       (others.length ? '<div class="others"><h3 style="margin:20px 0 8px;font-size:15px">Your other orders</h3>' + others.map(function (m) {
         var x = DB.order(m.id); return '<button data-go="' + m.id + '"><span>Order #' + m.n + '</span><span class="badge ' + x.status + '">' + label(x.status) + '</span></button>';
       }).join('') + '</div>' : '') + '</div>';
@@ -516,6 +656,8 @@
       var b = e.target.closest('button'); if (!b) return;
       if (b.id === 'more') location.hash = '';
       else if (b.id === 'callw2') openCall();
+      else if (b.id === 'again') again(o.items);
+      else if (b.id === 'allord') location.hash = 'orders';
       else if (b.id === 'cancelo') {
         var pb = DB.billForOrder(o.id);
         if (!confirm(pb && pb.status === 'paid' ? 'Cancel this order? Collect ' + money(pb.total) + ' back in cash at the cart.' : 'Cancel this order?')) return;

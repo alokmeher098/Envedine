@@ -8,7 +8,7 @@ export const PLANS: Record<PlanId, { name: string; desc: string; monthly: number
   },
   starter: {
     name: 'Starter', desc: 'For cafes and small restaurants', monthly: 999, yearly: 9999, lead: 'Includes',
-    items: ['QR menu with photos', 'Ordering from the table', 'Live order tracking for guests', 'Kitchen screen with sound', 'POS billing screen with printed KOT and bill (80 mm printer)', 'Takeaway orders with token numbers', 'Split bill, move and merge tables', 'Half and full plates', 'GST bills with UPI QR', 'Daily sales report', 'Customer feedback: food and service ratings with comments', 'Fake order protection: staff confirm QR orders', 'Table service: open a table when guests sit down, close it when they leave', 'Up to 15 tables', 'Team of 3: kitchen and cashier-manager logins'],
+    items: ['QR menu with photos', 'Ordering from the table', 'Group orders: friends order from their own phones and get one bill', 'Live order tracking for guests', 'Kitchen screen with sound', 'POS billing screen with printed KOT and bill (80 mm printer)', 'Takeaway orders with token numbers', 'Split bill, move and merge tables', 'Half and full plates', 'GST bills with UPI QR', 'Daily sales report', 'Customer feedback: food and service ratings with comments', 'Fake order protection: staff confirm QR orders', 'Table service: open a table when guests sit down, close it when they leave', 'Up to 15 tables', 'Team of 3: kitchen and cashier-manager logins'],
   },
   growth: {
     name: 'Growth', desc: 'For busy restaurants with staff', monthly: 1999, yearly: 19999, popular: true, lead: 'Everything in Starter, plus',
@@ -79,6 +79,7 @@ export function access(r: RestaurantRow, now = Date.now()): Access {
 export const COMPARE: [string, (boolean | string)[]][] = [
   ['QR menu with photos and ordering from the table', ['One QR', true, true, true]],
   ['Live order tracking for guests', [true, true, true, true]],
+  ['Group orders for friends at one table', [false, true, true, true]],
   ['Kitchen screen with sound', [true, true, true, true]],
   ['POS billing with printed KOT and bill', [false, true, true, true]],
   ['Half and full plates', [true, true, true, true]],

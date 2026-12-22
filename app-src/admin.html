@@ -718,7 +718,7 @@
     return '<h3 style="margin:0 0 8px;font-size:16px">🔔 New QR orders to confirm (' + ps.length + ')</h3><p class="muted" style="margin:0 0 10px;font-size:13px">Check the guests are at the table, then confirm. Only confirmed orders go to the kitchen.</p>' +
       ps.map(function (o) {
         return '<div class="pend"><div class="h"><span>' + esc(UI.tableLabel(o.table)) + ' · #' + o.number + '</span><span>' + UI.ago(o.created_at) + ' · ' + money(o.subtotal) + '</span></div><ul>' +
-          o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' + (o.note ? '<p style="margin:0 0 10px;font-size:13px">📝 ' + esc(o.note) + '</p>' : '') +
+          o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + UI.lnote(l) + '</li>'; }).join('') + '</ul>' + (o.note ? '<p style="margin:0 0 10px;font-size:13px">📝 ' + esc(o.note) + '</p>' : '') +
           '<div class="acts"><button class="btn sm line" data-reject="' + o.id + '">✕ Reject</button><button class="btn sm brand" data-confirm="' + o.id + '">✓ Confirm · send to kitchen</button></div></div>';
       }).join('');
   }
@@ -737,7 +737,7 @@
     if (!s.orders.length && !s.bills.length) html += '<p class="muted">No open orders on this table.</p>';
     s.orders.forEach(function (o) {
       html += '<div class="ord"><div class="h"><span>#' + o.number + ' · ' + UI.time(o.created_at) + '</span><span>' + ({ placed: 'New', preparing: 'Cooking', ready: 'Ready', served: 'Served' }[o.status] || o.status) + ' · ' + money(o.subtotal) + '</span></div><ul>' +
-        o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul></div>';
+        o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + UI.lnote(l) + '</li>'; }).join('') + '</ul></div>';
     });
     if (s.orders.length) {
       html += '<div class="card" style="background:var(--bg);margin-top:12px"><b>Make the bill</b> <span class="muted">· items total ' + money(sub) + '</span>' +
@@ -1098,7 +1098,7 @@
       var pay = paid ? '<span class="cpaid">✓ Paid · ' + esc(b.method) + '</span>' : '<button class="btn' + (o.status === 'pending' ? '' : ' line') + ' sm" data-ca="UPI" data-id="' + o.id + '">✓ UPI received</button><button class="btn' + (o.status === 'pending' ? '' : ' line') + ' sm" data-ca="Cash" data-id="' + o.id + '">✓ Cash received</button>';
       return '<div class="ccard' + (late ? ' late' : '') + '"><div class="ctop"><b class="ctok">#' + esc(o.table.slice(3)) + '</b>' + (UI.isPack(o) ? '<span class="cpk">🥡 PACK</span>' : '') + '<span class="muted">' + UI.ago(o.created_at) + (o.status === 'pending' ? ' · not paid yet' : '') + '</span>' +
         (o.status === 'preparing' && o.eta ? '<span class="ceta">' + (late ? 'late' : 'ready ' + UI.time(o.eta)) + '</span>' : '') + '<b class="camt">' + money(o.subtotal) + '</b></div>' +
-        '<div class="citems">' + o.items.map(function (l) { return '<span><b>' + l.qty + '×</b> ' + esc(l.name) + '</span>'; }).join('') + '</div>' + (o.note ? '<div class="muted" style="font-size:13px">📝 ' + esc(o.note) + '</div>' : '') +
+        '<div class="citems">' + o.items.map(function (l) { return '<span><b>' + l.qty + '×</b> ' + esc(l.name) + UI.lnote(l) + '</span>'; }).join('') + '</div>' + (o.note ? '<div class="muted" style="font-size:13px">📝 ' + esc(o.note) + '</div>' : '') +
         '<div class="cacts">' + acts + '<span style="flex:1"></span>' + pay + '</div></div>';
     };
     var sec = function (t, list, empty) { return '<h3 class="csec">' + t + ' <span class="muted">(' + list.length + ')</span></h3>' + (list.length ? list.map(card).join('') : '<div class="muted cempty">' + empty + '</div>'); };

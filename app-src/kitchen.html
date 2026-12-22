@@ -205,7 +205,7 @@
     return m;
   }
   function items(o) {
-    return '<ul class="t-items">' + o.items.map(function (l) { return '<li><span class="q">' + l.qty + '×</span><span class="mark ' + (l.veg ? 'veg' : 'non') + '"></span><span>' + esc(l.name) + '</span></li>'; }).join('') + '</ul>' +
+    return '<ul class="t-items">' + o.items.map(function (l) { return '<li><span class="q">' + l.qty + '×</span><span class="mark ' + (l.veg ? 'veg' : 'non') + '"></span><span>' + esc(l.name) + UI.lnote(l) + '</span></li>'; }).join('') + '</ul>' +
       (o.note ? '<div class="t-note">📝 ' + esc(o.note) + '</div>' : '');
   }
   function head(o) {

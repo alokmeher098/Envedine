@@ -261,6 +261,8 @@
     if (UI.isTakeaway(t)) return (UI.cart() ? 'Token #' : 'Takeaway #') + t.slice(3);
     var h = UI.hallOf(t); return h ? h.name + ' · Table ' + h.n : 'Table ' + t;
   };
+  // The guest's note for one dish, shown under its name on staff screens and on the KOT.
+  UI.lnote = function (l) { return l.note ? '<small style="display:block;font-weight:700">✎ ' + UI.esc(l.note) + '</small>' : ''; };
   // KOT (Kitchen Order Ticket) for an 80 mm thermal printer. Several orders print one after another.
   UI.kot = function (o, s) {
     var e = UI.esc, n = o.items.reduce(function (a, l) { return a + l.qty; }, 0);
@@ -270,7 +272,7 @@
       '<div class="k-row"><span>KOT No: <b>' + o.number + '</b></span><span class="k-tbl">' + e(UI.tableLabel(o.table)) + '</span></div>' +
       '<div class="k-row k-small"><span>' + UI.dateTime(o.created_at) + '</span><span>' + e(o.name || '') + '</span></div>' +
       '<table class="k-items"><thead><tr><th>Qty</th><th>Item</th></tr></thead><tbody>' +
-      o.items.map(function (l) { return '<tr><td>' + l.qty + '</td><td>' + e(l.name) + '</td></tr>'; }).join('') + '</tbody></table>' +
+      o.items.map(function (l) { return '<tr><td>' + l.qty + '</td><td>' + e(l.name) + UI.lnote(l) + '</td></tr>'; }).join('') + '</tbody></table>' +
       (o.note ? '<div class="k-note">Note: ' + e(o.note) + '</div>' : '') +
       '<div class="k-row k-small"><span>Total items: ' + n + '</span><span>' + (o.status === 'pending' ? 'Waiting for confirmation' : '') + '</span></div></div>';
   };

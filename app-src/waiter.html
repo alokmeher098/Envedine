@@ -215,7 +215,7 @@
     var card = function (o, ready) {
       return '<div class="card' + (ready ? ' ready' : '') + '"><div class="h"><span class="tb">' + esc(UI.tableLabel(o.table)) + '</span><span class="muted" style="font-weight:600">#' + o.number + ' · ' +
         (ready ? 'ready ' + UI.ago(o.ready_at) : o.status === 'placed' ? 'waiting for chef' : 'ready ~' + UI.time(o.eta)) + '</span></div>' +
-        '<ul>' + o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' + (o.note ? '<div class="note">📝 ' + esc(o.note) + '</div>' : '') +
+        '<ul>' + o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + UI.lnote(l) + '</li>'; }).join('') + '</ul>' + (o.note ? '<div class="note">📝 ' + esc(o.note) + '</div>' : '') +
         (ready ? '<button class="btn ok" style="width:100%" data-served="' + o.id + '">🍽️ Served to table</button>' : '') + '</div>';
     };
     document.getElementById('main').innerHTML = (L.ready.length ? L.ready.map(function (o) { return card(o, true); }).join('') : '<div class="empty">No food waiting. You will hear a beep when the kitchen marks food ready.</div>') +
@@ -226,7 +226,7 @@
     document.getElementById('main').innerHTML = '<p class="muted" style="margin:0 0 12px;font-size:14px">Check that guests are sitting at the table, then confirm. Only confirmed orders go to the kitchen.</p>' +
       (L.pending.length ? L.pending.map(function (o) {
         return '<div class="card"><div class="h"><span class="tb">' + esc(UI.tableLabel(o.table)) + '</span><span class="muted" style="font-weight:600">#' + o.number + ' · ' + UI.ago(o.created_at) + ' · ' + money(o.subtotal) + '</span></div>' +
-          '<ul>' + o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + '</li>'; }).join('') + '</ul>' + (o.note ? '<div class="note">📝 ' + esc(o.note) + '</div>' : '') +
+          '<ul>' + o.items.map(function (l) { return '<li>' + l.qty + ' × ' + esc(l.name) + UI.lnote(l) + '</li>'; }).join('') + '</ul>' + (o.note ? '<div class="note">📝 ' + esc(o.note) + '</div>' : '') +
           '<div style="display:flex;gap:10px"><button class="btn line danger" data-reject="' + o.id + '">✕ Reject</button><button class="btn ok" style="flex:1" data-confirm="' + o.id + '">✓ Confirm · send to kitchen</button></div></div>';
       }).join('') : '<div class="empty">No QR orders waiting. You will hear a beep when a guest orders.</div>');
   }

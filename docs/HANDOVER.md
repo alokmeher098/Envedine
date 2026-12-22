@@ -49,6 +49,12 @@ Read this first. It sums up how the owner works and where the project stands.
 - Understands English, Hinglish, Hindi script (`HINDI` list) and one-letter spelling mistakes. Replies are in English.
 - `fit()` keeps the chat above the phone keyboard.
 
+## Group orders, dish notes, reorder (guest menu)
+- Dine-in tables on Starter, Growth and Pro. `qm_group_start/join/leave`, tables `qm_groups` and `qm_group_members` (member id =
+  that phone's secret key, never shown to others). 6-digit code, ends when the table is paid/closed or after 8 hours.
+- `#orders` page in `menu.html`: orders per person, all dishes, bill, ask for the bill, order again. Dish note = `items[].note`
+  (`UI.lnote` shows it on kitchen, waiter, admin and KOT). The owner asked: add features, keep the existing design.
+
 ## Security rules (review Dec 2026, keep these true)
 - Escape every stored text with `esc()` before it goes into HTML, including short ones (unit, currency).
 - Super-admin rights need the email AND `SUPERADMIN_KEY` (`canManage` is async and checks both).
