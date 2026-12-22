@@ -17,7 +17,8 @@
   var LIVE = !!CFG.api;
   var KEY = 'qrmenu-demo-v1';
   var listeners = [];
-  var role = null, pin = '', offset = 0;
+  var role = null, pin = '', offset = 0, unchecked = false; // unchecked: signed in without internet, PIN not checked yet
+  var ADMIN = /\/admin\.html$/.test(location.pathname);
 
   function uid() {
     if (window.crypto && crypto.randomUUID) { try { return crypto.randomUUID(); } catch (e) {} }
@@ -235,21 +236,33 @@
   var live = { settings: null, items: [], orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], recipes: {}, team: [], openTables: [], customers: [], role: '', fb: {}, sv: 0, mv: 0 };
   var track = [], pollT = null, lastSig = '', online = true;
 
+  function net(msg) { setOnline(false); var e = new Error(msg); e.userMessage = msg; e.net = true; throw e; } // e.net: the server was not reached
   function rpc(fn, args) {
-    return fetch(CFG.api + fn, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) })
+    // The billing screen must not hang on a dead connection: give up after a while and carry on without internet.
+    var stop = window.AbortController && ADMIN ? new AbortController() : null, tm = stop && setTimeout(function () { stop.abort(); }, fn === 'qm_admin' || fn === 'qm_range' || fn === 'qm_menu' ? 25000 : 9000);
+    return fetch(CFG.api + fn, { signal: stop ? stop.signal : undefined, method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) })
       .then(function (r) {
+        if (r.status >= 502 && r.status <= 504) net('The server is not answering. Please try again in a moment.');
         return r.text().then(function (t) {
+          clearTimeout(tm);
           var data = null; try { data = t ? JSON.parse(t) : null; } catch (e) {}
           if (!r.ok) fail((data && data.message) ? 'Server: ' + data.message : 'The server did not answer (' + r.status + '). Please try again.');
           if (data && data.error) fail(data.error === 'not_setup' ? 'This restaurant is not set up yet.' : data.error);
           setOnline(true);
           return data;
         });
-      }, function () { setOnline(false); fail('No internet connection. Please check Wi-Fi or mobile data and try again.'); });
+      }).catch(function (e) {
+        clearTimeout(tm); if (e.userMessage) throw e;
+        net('No internet connection. Please check Wi-Fi or mobile data and try again.');
+      });
   }
   function setOnline(v) {
     if (v === online) return;
-    online = v;
+    online = v; bar();
+    if (!v && canBill()) emit();
+  }
+  function bar() {
+    var v = online && !waiting().length;
     var el = document.getElementById('qm-offline');
     if (!v && !el) {
       el = document.createElement('div'); el.id = 'qm-offline';
@@ -257,6 +270,72 @@
       el.textContent = 'No internet connection. Retrying…';
       document.body.appendChild(el);
     } else if (v && el) el.remove();
+    if (!v && canBill()) {
+      el = document.getElementById('qm-offline'); var n = waiting().filter(function (o) { return o.t === 'bill'; }).length, b = plural(n, 'bill');
+      el.textContent = online ? 'Internet is back. Saving ' + (n ? b : 'your work') + '…' : '📴 No internet. You can still take orders, print KOTs and make bills.' + (n ? ' ' + b + ' will be saved when it is back.' : '');
+      el.style.background = online ? '#1b7f3b' : '#8a4b00'; el.style.top = 'auto'; el.style.bottom = '0'; // the top buttons stay free
+    }
+  }
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+
+  // =================================================================== BILLING WITHOUT INTERNET (admin page)
+  // What is done without internet is kept on this device in a list (off.ops) and sent to the server, in order, when
+  // the internet is back. Every order and bill has its id from the start, so nothing is saved twice.
+  var OFF = 'qm-off-' + (CFG.slug || ''), SNAP = 'qm-snap-' + (CFG.slug || ''), syncing = null, seriesAsked = false, snapT = 0;
+  function off() { var o = null; try { o = JSON.parse(localStorage.getItem(OFF)); } catch (e) {} return o && o.ops ? o : { series: '', n: 0, k: 0, ops: [] }; }
+  function offSave(o) { try { localStorage.setItem(OFF, JSON.stringify(o)); } catch (e) { fail('This device could not save the bill. Free some storage space, or write the bill by hand.'); } }
+  function waiting() { return LIVE && role === 'admin' ? off().ops.filter(function (o) { return !o.err; }) : []; }
+  function canBill() { return LIVE && role === 'admin' && CFG.plan !== 'cart' && !!off().series && !!live.settings; }
+  function offline() { return canBill() && (!online || waiting().length > 0); }
+  // Runs the normal action; without internet (or while older work is still waiting) runs the one that works on this device.
+  function either(normal, local) {
+    if (offline()) return promise(local);
+    return normal().catch(function (e) { if (e.net && canBill()) return local(); throw e; });
+  }
+  function queue(o, op) { op.k = uid(); op.at = op.at || iso(DB.now()); o.ops.push(op); }
+  // A copy of what billing needs (no photos, phone numbers or reports), so the screen also opens without internet.
+  function snap(nowPlease) {
+    if (!LIVE || role !== 'admin' || CFG.plan === 'cart' || !live.settings) return;
+    clearTimeout(snapT); if (!nowPlease) { snapT = setTimeout(function () { snap(true); }, 1500); return; }
+    var cut = Date.now() - 36 * 36e5, fresh = function (x) { return Date.parse(x.created_at) > cut; };
+    var d = { settings: live.settings, sv: live.sv, mv: live.mv, offset: offset, openTables: live.openTables, items: live.items.map(function (i) { var c = Object.assign({}, i); c.photo = ''; return c; }),
+      orders: live.orders.filter(function (o) { return fresh(o) || (!o.bill_id && o.status !== 'rejected'); }), bills: live.bills.filter(function (b) { return fresh(b) || b.status === 'unpaid'; }).map(function (b) { var c = Object.assign({}, b); c.phone = ''; return c; }) };
+    try { localStorage.setItem(SNAP, JSON.stringify(d)); } catch (e) {}
+  }
+  function unsnap() {
+    var d = null; try { d = JSON.parse(localStorage.getItem(SNAP)); } catch (e) {} if (!d || !off().series) return false;
+    ['settings', 'sv', 'items', 'orders', 'bills', 'openTables'].forEach(function (k) { live[k] = d[k]; }); live.mv = live.mv0 = -1; offset = d.offset || 0;
+    live.role = live.role || pinStore('who') || 'cashier'; return true;
+  }
+  // The server's answer does not know the bills still waiting here, so mark their orders as billed again.
+  function reapply() {
+    off().ops.forEach(function (op) {
+      if (op.t === 'bill') live.orders.forEach(function (o) { if (op.order_ids.indexOf(o.id) >= 0) o.bill_id = o.bill_id || op.id; });
+      if (op.t === 'pay') live.bills.forEach(function (b) { if (b.id === op.bill && b.status === 'unpaid') { b.status = 'paid'; b.method = op.method; b.paid_at = op.at; } });
+    });
+  }
+  function hasSnap() { try { return CFG.plan !== 'cart' && !!localStorage.getItem(SNAP) && !!off().series; } catch (e) { return false; } }
+  // Opened without internet: the same person as before in this window, otherwise the cashier screen only.
+  function noNet(r, p, done) {
+    var same = pinStore('who') && (p === '' || pinStore(r) === p), who = same ? pinStore('who') : 'cashier', nm = same ? pinStore('name-' + r) : 'Cashier (no internet)';
+    unchecked = true; pinStore(r, p); pin = p; done({ role: who, name: nm });
+  }
+  function sync() {
+    if (syncing) return syncing;
+    var ops = waiting().slice(0, 40); if (!ops.length) return Promise.resolve();
+    syncing = rpc('qm_offline_sync', { p_pin: pin, p_ops: ops }).then(function (r) {
+      var o = off(), res = {}, bad = 0, bills = ops.filter(function (x) { return x.t === 'bill'; }).length; (r.done || []).forEach(function (x) { res[x.k] = x; });
+      o.ops = o.ops.filter(function (x) { var y = res[x.k]; if (!y) return true; if (!y.error) return false; if (x.t === 'table') return false; x.err = y.error; bad++; return true; });
+      offSave(o); syncing = null; bar();
+      if (o.ops.some(function (x) { return !x.err; })) return sync();
+      if (window.UI) UI.toast(bad ? '⚠ Some offline work needs a look. See the Bills tab.' : '✓ Internet is back. ' + (bills ? plural(bills, 'offline bill') + ' saved.' : 'Everything is saved.'));
+    }, function (e) { syncing = null; throw e; });
+    return syncing;
+  }
+  function getSeries() {
+    if (seriesAsked || CFG.plan === 'cart' || off().series) return; seriesAsked = true;
+    rpc('qm_offline_series', { p_pin: pin }).then(function (r) { var o = off(); if (!o.series) { o.series = r.series; offSave(o); } snap(true); }).catch(function () { seriesAsked = false; });
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {});
   }
   // After the last bill of a table is paid, the table closes by itself (the server does the same).
   function closeIfPaid(d, t) {
@@ -265,7 +344,7 @@
     if (d.openTables) d.openTables = d.openTables.filter(function (x) { return x.table !== t; });
     ends();
   }
-  function norm(o) { if (o && o.table_no != null) o.table = o.table_no; return o; }
+  function norm(o) { if (o && o.table_no != null) o.table = o.table_no; if (o && o.series && String(o.number).charAt(0) !== 'F') o.number = o.series + '-' + o.number; return o; } // offline bills show as F1-7
   // This phone's secret key in a group order. (In the demo it is per tab, so two tabs can play two friends.)
   function groupKey(v) {
     var st; try { st = LIVE ? localStorage : sessionStorage; if (v === undefined) return st.getItem('qm-group') || ''; if (v === null) st.removeItem('qm-group'); else st.setItem('qm-group', v); } catch (e) {}
@@ -291,6 +370,7 @@
     return list;
   }
   function changed() {
+    snap();
     var sig = JSON.stringify([live.settings, live.mv, live.orders, live.bills, live.feedback.length, live.feedback[0] && live.feedback[0].id, live.calls, live.fb, live.expenses, live.staff, live.attendance, live.stock, live.stockLog, live.recipes, live.role, live.group]);
     if (sig !== lastSig) { lastSig = sig; emit(); }
   }
@@ -307,6 +387,7 @@
   }
   function poll(first) {
     var p;
+    if (role === 'admin' && waiting().length) return sync().then(function () { return poll(first); }, pollErr(first));
     if (role === 'guest') {
       p = rpc('qm_guest', groupKey() ? { p_ids: track, p_me: groupKey() } : { p_ids: track }).then(function (d) {
         if (d.group) live.group = d.group; else { live.group = null; groupKey(null); }
@@ -325,13 +406,18 @@
         upsert(live.expenses, d.expenses); live.staff = d.staff || []; upsert(live.attendance, d.attendance);
         live.stock = d.stock || []; live.stockLog = d.stock_log || []; live.recipes = d.recipes || {}; live.team = d.team || []; live.openTables = d.open_tables || []; live.customers = d.customers || [];
         if (d.role && d.role !== live.role) { live.role = d.role; pinStore('who', d.role); }
+        unchecked = false; reapply(); getSeries();
         return versions(d);
       });
     } else return Promise.resolve();
-    return p.then(changed, function (e) {
+    return p.then(changed, pollErr(first));
+  }
+  function pollErr(first) {
+    return function (e) {
+      if (e.net && !first) return;
       if (/PIN/.test(e.userMessage || '') && role !== 'guest') { pinStore(role, null); location.reload(); }
       if (first) throw e;
-    });
+    };
   }
   function startPolling() {
     if (pollT) return;
@@ -427,13 +513,16 @@
       pin = pinStore(r);
       var first = [loadSettings()];
       if (r !== 'kitchen' || cartKitchen()) first.push(loadMenu()); // a Food Cart kitchen also takes walk-in orders
-      return Promise.all(first).then(function () { live.mv = live.mv0; return poll(true); }).then(function () { lastSig = ''; changed(); startPolling(); });
+      return Promise.all(first).then(function () { live.mv = live.mv0; return poll(true); }).catch(function (e) {
+        if (!(e.net && r === 'admin' && unsnap())) throw e; // no internet: open with the copy on this device
+        reapply(); setOnline(false); bar();
+      }).then(function () { lastSig = ''; changed(); startPolling(); });
     },
     track: function (id) { if (LIVE && track.indexOf(id) < 0) { track.unshift(id); track = track.slice(0, 30); return poll(); } return Promise.resolve(); },
     login: function (r, p) {
       p = String(p || '').trim();
       var done = function (x) { pinStore('name-' + r, x.name || ''); if (r === 'admin') { if (LIVE) live.role = x.role; pinStore('who', x.role); } };
-      if (LIVE && CFG.staffSession && !p) return rpc('qm_check', { p_role: r, p_pin: '' }).then(function (x) { pin = ''; done(x); });
+      if (LIVE && CFG.staffSession && !p) return rpc('qm_check', { p_role: r, p_pin: '' }).then(function (x) { pin = ''; done(x); }, function (e) { if (e.net && r === 'admin' && hasSnap()) { pin = ''; return noNet(r, '', done); } throw e; });
       if (!LIVE) return promise(function () {
         var d = ddb(), s = d.settings, w, nm = 'Owner';
         if (p && p === String(s.adminPin)) { if (r !== 'admin') fail('This is the admin PIN. Use the ' + r + ' PIN (the owner sets it in Admin, Settings).'); w = 'owner'; }
@@ -448,7 +537,12 @@
         }
         pinStore(r, p); done({ role: w, name: nm });
       });
-      return rpc('qm_check', { p_role: r, p_pin: p }).then(function (x) { pinStore(r, p); pin = p; done(x); });
+      return rpc('qm_check', { p_role: r, p_pin: p }).then(function (x) { pinStore(r, p); pin = p; done(x); }, function (e) {
+        // No internet: the PIN cannot be checked now, so this opens the cashier screen only. The server checks the PIN
+        // before it saves anything.
+        if (!(e.net && r === 'admin' && /^\d{4,8}$/.test(p) && hasSnap())) throw e;
+        return noNet(r, p, done);
+      });
     },
     // Every screen asks for a PIN. The owner signed in on the website can set or reset the owner PIN.
     ownerPinSet: function () { return LIVE ? rpc('qm_public').then(function (s) { return !!s.owner_pin_set; }) : Promise.resolve(true); },
@@ -458,13 +552,41 @@
       if (LIVE && CFG.staffSession) return DB.login(r, '').then(function () { return true; }, function () { var p = pinStore(r); return p ? DB.login(r, p).then(function () { return true; }, function () { return false; }) : false; });
       var p = pinStore(r); return p ? DB.login(r, p).then(function () { return true; }, function () { pinStore(r, null); return false; }) : Promise.resolve(false); },
     logout: function (r) { pinStore(r, null); pinStore('name-' + r, null); if (r === 'admin') pinStore('who', null); pin = ''; },
+    // ------------------------------------------------------------- billing without internet
+    offline: offline,
+    unchecked: function () { return unchecked; },
+    // Offline work the server could not save, for the Bills tab.
+    offProblems: function () { return LIVE && role === 'admin' ? off().ops.filter(function (o) { return o.err; }) : []; },
+    offRetry: function (k, force) { var o = off(); o.ops.forEach(function (x) { if (x.k === k || (x.err && x.t === 'pay')) { delete x.err; if (x.k === k && force) x.force = true; } }); offSave(o); return poll(); },
+    offDrop: function (k) {
+      var o = off(), x = o.ops.find(function (y) { return y.k === k; }); if (!x) return;
+      o.ops = o.ops.filter(function (y) { return y.k !== k && !(x.t === 'bill' && y.t === 'pay' && y.bill === x.id); }); offSave(o);
+      live.bills = live.bills.filter(function (b) { return b.id !== x.id; }); live.orders.forEach(function (q) { if (q.bill_id === x.id) q.bill_id = null; }); if (x.t === 'order') live.orders = live.orders.filter(function (q) { return q.id !== x.id; });
+      changed(); return poll();
+    },
+    // Takeaway tokens made without internet are 9101, 9102, ... so they never clash with tokens guests get meanwhile.
+    offToken: function () { var b = 9000 + (parseInt(off().series.slice(1), 10) % 10) * 100, m = b; live.orders.forEach(function (o) { var n = /^TA-(9\d{3})$/.exec(o.table); if (n && Date.parse(o.created_at) >= dayStart() && +n[1] > m && +n[1] < b + 100) m = +n[1]; }); return 'TA-' + (m + 1); },
     // name of the person signed in on this page ('Owner' for the owner)
     whoName: function (r) { return pinStore('name-' + (r || role)) || ''; },
 
     // ------------------------------------------------------------- guest actions
     placeOrder: function (table, cart, note, name) {
-      if (LIVE) return rpc('qm_place_order', { p_table: String(table || ''), p_items: cart.map(function (c) { var l = { id: c.id, qty: c.qty }; if (c.half) l.half = true; if (c.note) l.note = c.note; return l; }), p_note: note || '', p_name: name || '', p_pin: pin || '', p_me: role === 'guest' && groupKey() || null })
-        .then(function (o) { norm(o); upsert(live.orders, [o]); if (track.indexOf(o.id) < 0) track.unshift(o.id); changed(); return clone(o); });
+      var oid = LIVE && role !== 'guest' ? uid() : null; // chosen here, so an order sent twice is saved once
+      var online1 = function () { return rpc('qm_place_order', { p_table: String(table || ''), p_items: cart.map(function (c) { var l = { id: c.id, qty: c.qty }; if (c.half) l.half = true; if (c.note) l.note = c.note; return l; }), p_note: note || '', p_name: name || '', p_pin: pin || '', p_me: role === 'guest' && groupKey() || null, p_op: oid })
+        .then(function (o) { norm(o); upsert(live.orders, [o]); if (track.indexOf(o.id) < 0) track.unshift(o.id); changed(); return clone(o); }); };
+      if (LIVE && role === 'admin') return either(online1, function () {
+        var f = off(), sub = 0, lines = cart.map(function (c) {
+          var it = live.items.find(function (i) { return i.id === c.id; }); if (!it) fail('A dish is not on the menu any more.');
+          var l = { id: it.id, name: it.name + (c.half ? ' (Half)' : ''), price: Number(c.half ? it.half_price : it.price), qty: c.qty, veg: it.veg, prep: it.prep }; if (c.half) l.half = true; if (c.note) l.note = c.note;
+          sub += l.price * l.qty; return l;
+        });
+        if (!lines.length) fail('Your cart is empty.');
+        f.k = (f.k || 0) + 1;
+        var o = { id: oid, number: f.series + '/' + f.k, table: String(table), name: name || '', note: note || '', items: lines, subtotal: r2(sub), status: 'placed', stock_done: true, created_at: iso(DB.now()), accepted_at: null, eta: null, ready_at: null, served_at: null, bill_id: null, offline: true };
+        queue(f, { t: 'order', id: oid, table: o.table, name: o.name, note: o.note, items: lines, at: o.created_at }); offSave(f);
+        live.orders.push(o); bar(); changed(); snap(true); return clone(o);
+      });
+      if (LIVE) return online1();
       return promise(function () {
         var d = ddb();
         table = String(table || '').trim().slice(0, 12);
@@ -675,11 +797,21 @@
       });
     },
     createBill: function (table, discount, customer, phone, useReward) {
-      if (LIVE) return rpc('qm_create_bill', { p_pin: pin, p_table: String(table), p_discount: r2(discount), p_customer: customer || '', p_phone: phone || '', p_reward: !!useReward }).then(function (b) {
+      var bid = uid();
+      if (LIVE) return either(function () { return rpc('qm_create_bill', { p_op: bid, p_pin: pin, p_table: String(table), p_discount: r2(discount), p_customer: customer || '', p_phone: phone || '', p_reward: !!useReward }).then(function (b) {
         norm(b); upsert(live.bills, [b]);
         live.orders.forEach(function (o) { if (b.order_ids.indexOf(o.id) >= 0) o.bill_id = b.id; });
         live.calls = live.calls.filter(function (c) { return !(c.table === b.table && c.type === 'bill'); });
         changed(); return clone(b);
+      }); }, function () {
+        if (phone || useReward) fail('Loyalty points need the internet. Empty the mobile number to make the bill now.');
+        var os = live.orders.filter(function (o) { return o.table === String(table) && !o.bill_id && o.status !== 'rejected' && o.status !== 'pending'; });
+        if (!os.length) fail('Table ' + table + ' has no orders to bill.');
+        var f = off(), b = makeBill({ settings: live.settings, bills: [] }, os, discount, customer); // marks the orders as billed
+        f.n++; b.id = bid; b.series = f.series; b.number = f.series + '-' + f.n; b.created_at = iso(DB.now()); b.offline = true;
+        queue(f, { t: 'bill', id: bid, table: b.table, order_ids: b.order_ids, lines: b.lines, discount: b.discount, gst_rate: b.gst_rate, customer: b.customer, series: f.series, n: f.n, at: b.created_at });
+        try { offSave(f); } catch (e) { os.forEach(function (o) { o.bill_id = null; }); throw e; }
+        os.forEach(function (o) { o.bill_id = bid; }); live.bills.push(b); bar(); changed(); snap(true); return clone(b);
       });
       return promise(function () {
         var d = ddb();
@@ -700,7 +832,12 @@
       });
     },
     payBill: function (id, method) {
-      if (LIVE) return rpc('qm_pay_bill', { p_pin: pin, p_id: id, p_method: method }).then(function (b) { upsert(live.bills, [b]); norm(b); closeIfPaid(live, b.table); changed(); return clone(b); });
+      if (LIVE) return either(function () { return rpc('qm_pay_bill', { p_pin: pin, p_id: id, p_method: method }).then(function (b) { upsert(live.bills, [b]); norm(b); closeIfPaid(live, b.table); changed(); return clone(b); }); }, function () {
+        var b = live.bills.find(function (x) { return x.id === id; }); if (!b) fail('Bill not found.');
+        if (b.status !== 'unpaid') fail('This bill is already paid or cancelled.');
+        var f = off(); queue(f, { t: 'pay', bill: id, method: method }); offSave(f);
+        b.status = 'paid'; b.method = method; b.paid_at = iso(DB.now()); closeIfPaid(live, b.table); bar(); changed(); snap(true); return clone(b);
+      });
       return promise(function () {
         var b = ddb().bills.find(function (x) { return x.id === id; }); if (!b) fail('Bill not found.');
         if (b.status !== 'unpaid') fail('This bill is already paid or cancelled.');
@@ -798,6 +935,7 @@
     },
     setTable: function (t, open) {
       t = String(t);
+      if (LIVE && open && offline()) return promise(function () { var f = off(); queue(f, { t: 'table', table: t }); offSave(f); if (!DB.isOpen(t)) live.openTables.push({ table: t, opened_at: iso(), opened_by: DB.whoName() || '' }); changed(); });
       if (LIVE) return rpc('qm_set_table', { p_pin: pin, p_table: t, p_open: !!open }).then(function (d) {
         live.openTables = d.open_tables || [];
         if (!open) live.orders.forEach(function (o) { if (o.table === t && o.status === 'pending') o.status = 'rejected'; });

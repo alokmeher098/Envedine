@@ -16,7 +16,7 @@ const ALLOWED = new Set([
   'qm_update_order', 'qm_done_call', 'qm_admin', 'qm_save_settings', 'qm_save_item', 'qm_set_available',
   'qm_delete_item', 'qm_move_item', 'qm_create_bill', 'qm_pay_bill', 'qm_cancel_bill',
   'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range',
-  'qm_save_stock', 'qm_stock_move', 'qm_delete_stock', 'qm_save_member', 'qm_delete_member', 'qm_set_table', 'qm_set_special', 'qm_customer', 'qm_split_table', 'qm_set_owner_pin',
+  'qm_save_stock', 'qm_stock_move', 'qm_delete_stock', 'qm_save_member', 'qm_delete_member', 'qm_set_table', 'qm_set_special', 'qm_customer', 'qm_split_table', 'qm_set_owner_pin', 'qm_offline_series', 'qm_offline_sync',
 ]);
 const GROWTH_ONLY = new Set(['qm_set_special', 'qm_save_expense', 'qm_delete_expense', 'qm_save_staff', 'qm_mark_attendance', 'qm_range', 'qm_save_stock', 'qm_stock_move', 'qm_delete_stock']);
 
@@ -59,6 +59,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
       ? 'This restaurant’s online menu is switched off. Please ask the staff.'
       : 'This restaurant’s Envedine plan has ended. Please ask the staff, or the owner can renew at envedine.com/account.');
   }
+  if (acc.plan === 'cart' && fn.startsWith('qm_offline')) return fail('Bills are part of the Starter plan.');
   if (acc.plan === 'starter' || acc.plan === 'cart') {
     if (GROWTH_ONLY.has(fn)) return fail('This is part of the Growth plan. Upgrade in your Envedine account.');
     if (acc.plan === 'cart' && fn === 'qm_create_bill' && !/^TA-\d+$/.test(String(args.p_table || ''))) return fail('A food cart takes token orders only.');
@@ -72,7 +73,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
 
   // Guests are not signed in, so limit how often one network can place orders, call staff or rate.
   const ip = await clientIp();
-  const LIMITS: Record<string, [number, number]> = { qm_place_order: [30, 600], qm_call: [20, 600], qm_group_start: [15, 600], qm_group_join: [30, 600], qm_cancel_order: [20, 600], qm_add_feedback: [20, 3600] };
+  const LIMITS: Record<string, [number, number]> = { qm_place_order: [30, 600], qm_call: [20, 600], qm_group_start: [15, 600], qm_group_join: [30, 600], qm_cancel_order: [20, 600], qm_add_feedback: [20, 3600], qm_offline_series: [30, 86400] };
   if (LIMITS[fn] && !(await rateLimit(`${fn}:${r.id}:${ip}`, LIMITS[fn][0], LIMITS[fn][1]))) return fail('Too many requests from this network. Please wait a few minutes or ask a waiter.');
 
   // Guests cancelling their own order is a Food Cart plan feature.

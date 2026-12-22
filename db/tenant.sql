@@ -197,6 +197,14 @@ create table if not exists {{S}}.qm_group_members (
 alter table {{S}}.qm_orders add column if not exists group_id uuid;
 alter table {{S}}.qm_orders add column if not exists group_no int;
 create index if not exists qm_orders_group on {{S}}.qm_orders (group_id) where group_id is not null;
+-- Billing without internet: each billing device has its own bill series (F1, F2, ...), so numbers never clash with
+-- the main series or another device. GST allows several series. Such a bill is shown as F1-7.
+alter table {{S}}.qm_settings add column if not exists offline_series int not null default 0;
+alter table {{S}}.qm_bills add column if not exists series text not null default '' check (series ~ '^(F[0-9]{1,4})?$');
+alter table {{S}}.qm_bills add column if not exists price_check boolean not null default false; -- an offline price was not the menu price
+create unique index if not exists qm_bills_series on {{S}}.qm_bills (series, number) where series <> '';
+drop function if exists {{S}}.qm_place_order(text, jsonb, text, text, text, uuid);
+drop function if exists {{S}}.qm_create_bill(text, text, numeric, text, text, boolean);
 -- These two got a new last argument (the group member's key).
 drop function if exists {{S}}.qm_place_order(text, jsonb, text, text, text);
 drop function if exists {{S}}.qm_guest(jsonb);
@@ -383,7 +391,7 @@ $$;
 
 create or replace function {{S}}.qm_settings_json()
 returns jsonb language sql stable security definer set search_path = '' as $$
-  select to_jsonb(s) - 'kitchen_pin_hash' - 'admin_pin_hash' - 'manager_pin_hash' - 'cashier_pin_hash' - 'waiter_pin_hash' - 'bill_counter' - 'id' - 'pin_secret' - 'team_ready' - 'screen_pins_ready'
+  select to_jsonb(s) - 'kitchen_pin_hash' - 'admin_pin_hash' - 'manager_pin_hash' - 'cashier_pin_hash' - 'waiter_pin_hash' - 'bill_counter' - 'id' - 'pin_secret' - 'team_ready' - 'screen_pins_ready' - 'offline_series'
          || jsonb_build_object('now', now(), 'has_manager', s.manager_pin_hash <> '', 'has_cashier', s.cashier_pin_hash <> '', 'has_kitchen', s.kitchen_pin_hash <> '', 'has_waiter', s.waiter_pin_hash <> '')
   from {{S}}.qm_settings s where id = 1;
 $$;
@@ -406,7 +414,7 @@ $$;
 
 -- Guest orders wait for staff to confirm them (when the restaurant has this on). Orders sent by staff
 -- (with a valid PIN, or the owner signed in) go straight to the kitchen.
-create or replace function {{S}}.qm_place_order(p_table text, p_items jsonb, p_note text, p_name text, p_pin text default '', p_me uuid default null)
+create or replace function {{S}}.qm_place_order(p_table text, p_items jsonb, p_note text, p_name text, p_pin text default '', p_me uuid default null, p_op uuid default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare gm {{S}}.qm_group_members; ln text; s {{S}}.qm_settings; it {{S}}.qm_items; e jsonb; q int; lines jsonb := '[]'::jsonb; sub numeric := 0; num int; o {{S}}.qm_orders; st text := 'placed'; staff boolean;
 begin
@@ -418,11 +426,16 @@ begin
   if upper(p_table) = 'TA' then
     perform pg_advisory_xact_lock(hashtext('{{S}}.ta-token'));
     select 'TA-' || (coalesce(max(substring(table_no from 4)::int), 0) + 1) into p_table from {{S}}.qm_orders
-     where table_no ~ '^TA-[0-9]{1,6}$' and (created_at at time zone coalesce(s.tz, 'Asia/Kolkata'))::date = (now() at time zone coalesce(s.tz, 'Asia/Kolkata'))::date;
+     where table_no ~ '^TA-[0-9]{1,6}$' and table_no !~ '^TA-9[0-9]{3}$' and (created_at at time zone coalesce(s.tz, 'Asia/Kolkata'))::date = (now() at time zone coalesce(s.tz, 'Asia/Kolkata'))::date;
   end if;
   if jsonb_typeof(p_items) is distinct from 'array' or jsonb_array_length(p_items) = 0 then return jsonb_build_object('error', 'Your cart is empty.'); end if;
   if jsonb_array_length(p_items) > 50 then return jsonb_build_object('error', 'Too many different dishes in one order.'); end if;
-  staff := (coalesce(p_pin, '') <> '' and {{S}}.qm_pin_error('kitchen', p_pin) is null);
+  -- p_op: the order id chosen by a staff screen, so an order sent again after a lost connection is not saved twice.
+  staff := ((coalesce(p_pin, '') <> '' or (p_op is not null and coalesce(current_setting('envedine.staff', true), '') <> '')) and {{S}}.qm_pin_error('kitchen', p_pin) is null);
+  if staff and p_op is not null then
+    select * into o from {{S}}.qm_orders where id = p_op;
+    if found then return to_jsonb(o); end if;
+  end if;
   if s.table_service and not staff and p_table !~ '^TA-' and not exists (select 1 from {{S}}.qm_open_tables where table_no = p_table) then
     return jsonb_build_object('error', 'Table ' || p_table || ' is not open for orders yet. Please ask a staff member to start your table.');
   end if;
@@ -474,8 +487,8 @@ begin
   -- Data minimisation (DPDP): guest names and order notes are removed after 90 days.
   update {{S}}.qm_orders set name = '', note = '', items = (select coalesce(jsonb_agg(x - 'note' order by n), '[]'::jsonb) from jsonb_array_elements(items) with ordinality as t(x, n))
    where created_at < now() - interval '90 days' and (name <> '' or note <> '' or jsonb_path_exists(items, '$[*].note'));
-  insert into {{S}}.qm_orders (number, table_no, name, note, items, subtotal, status, group_id, group_no)
-  values (num, p_table, left(coalesce(p_name, ''), 40), left(coalesce(p_note, ''), 300), lines, sub, st, gm.group_id, gm.no)
+  insert into {{S}}.qm_orders (id, number, table_no, name, note, items, subtotal, status, group_id, group_no)
+  values (coalesce(case when staff then p_op end, gen_random_uuid()), num, p_table, left(coalesce(p_name, ''), 40), left(coalesce(p_note, ''), 300), lines, sub, st, gm.group_id, gm.no)
   returning * into o;
   return to_jsonb(o);
 exception when invalid_text_representation or invalid_parameter_value then
@@ -1053,7 +1066,7 @@ begin
     'today', c.last_visit = (now() at time zone s.tz)::date);
 end $$;
 
-create or replace function {{S}}.qm_create_bill(p_pin text, p_table text, p_discount numeric, p_customer text, p_phone text default '', p_reward boolean default false)
+create or replace function {{S}}.qm_create_bill(p_pin text, p_table text, p_discount numeric, p_customer text, p_phone text default '', p_reward boolean default false, p_op uuid default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare err text := {{S}}.qm_pin_error('billing', p_pin); s {{S}}.qm_settings; o record; l jsonb; k text; ph text := {{S}}.qm_phone(p_phone); rw text := ''; cp int;
   agg jsonb := '{}'::jsonb; pos int := 0; ids jsonb := '[]'::jsonb; sub numeric := 0; disc numeric; taxable numeric; half numeric; exact numeric; total numeric;
@@ -1092,8 +1105,8 @@ begin
   total := round(exact);
   n := s.bill_counter + 1;
   update {{S}}.qm_settings set bill_counter = n where id = 1;
-  insert into {{S}}.qm_bills (number, table_no, order_ids, lines, subtotal, discount, taxable, gst_rate, cgst, sgst, round_off, total, customer, phone, reward)
-  values (n, p_table, ids,
+  insert into {{S}}.qm_bills (id, number, table_no, order_ids, lines, subtotal, discount, taxable, gst_rate, cgst, sgst, round_off, total, customer, phone, reward)
+  values (coalesce(p_op, gen_random_uuid()), n, p_table, ids,
           (select coalesce(jsonb_agg(jsonb_build_object('name', v->>'name', 'price', (v->>'price')::numeric, 'qty', (v->>'qty')::int,
                     'amount', round((v->>'price')::numeric * (v->>'qty')::int, 2)) order by (v->>'pos')::int), '[]'::jsonb)
              from jsonb_each(agg) as e(key, v)),
@@ -1130,6 +1143,113 @@ begin
     update {{S}}.qm_groups set closed_at = now() where table_no = b.table_no and closed_at is null;
   end if;
   return to_jsonb(b);
+end $$;
+
+-- ---- billing without internet
+-- Gives a billing device its own bill series.
+create or replace function {{S}}.qm_offline_series(p_pin text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('billing', p_pin); n int;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  update {{S}}.qm_settings set offline_series = offline_series + 1 where id = 1 and offline_series < 9999 returning offline_series into n;
+  if n is null then return jsonb_build_object('error', 'No more offline bill series.'); end if;
+  return jsonb_build_object('series', 'F' || n);
+end $$;
+
+-- One thing that was done without internet. Returns null when saved (now or earlier), otherwise why not.
+create or replace function {{S}}.qm_offline_op(p_pin text, op jsonb)
+returns text language plpgsql security definer set search_path = '' as $$
+declare s {{S}}.qm_settings; oid uuid; ts timestamptz;
+  tb text := btrim(coalesce(op->>'table', '')); l jsonb; it {{S}}.qm_items; q int; pr numeric; lines jsonb := '[]'::jsonb; sub numeric := 0; num int; o {{S}}.qm_orders; b {{S}}.qm_bills;
+  ids uuid[]; osum numeric; cnt int; busy int; disc numeric; taxable numeric; rate numeric; half numeric; exact numeric; r jsonb; odd boolean := false; force boolean;
+begin
+  -- Read inside the block, so a damaged entry is reported on its own and does not stop the others.
+  oid := (op->>'id')::uuid; force := coalesce((op->>'force')::boolean, false);
+  ts := least(now(), greatest(now() - interval '10 days', (op->>'at')::timestamptz));
+  select * into s from {{S}}.qm_settings where id = 1 for update;
+  if op->>'t' = 'table' then
+    r := {{S}}.qm_set_table(p_pin, tb, true); return r->>'error';
+  elsif op->>'t' = 'order' then
+    if exists (select 1 from {{S}}.qm_orders where id = oid) then return null; end if;
+    if tb = '' or char_length(tb) > 12 or jsonb_typeof(op->'items') is distinct from 'array' or jsonb_array_length(op->'items') not between 1 and 50 then return 'The order is not complete.'; end if;
+    for l in select * from jsonb_array_elements(op->'items') loop
+      q := (l->>'qty')::int; pr := round((l->>'price')::numeric, 2);
+      if q not between 1 and 50 or pr not between 0 and 999999 or char_length(coalesce(l->>'name', '')) not between 1 and 90 then return 'A dish in this order is not valid.'; end if;
+      lines := lines || (jsonb_build_object('id', l->>'id', 'name', l->>'name', 'price', pr, 'qty', q, 'veg', coalesce((l->>'veg')::boolean, true), 'prep', 10)
+        || case when coalesce((l->>'half')::boolean, false) then '{"half": true}'::jsonb else '{}'::jsonb end || case when coalesce(l->>'note', '') <> '' then jsonb_build_object('note', left(l->>'note', 80)) else '{}'::jsonb end);
+      sub := sub + pr * q;
+    end loop;
+    perform pg_advisory_xact_lock(hashtext('{{S}}.qm_order_number'));
+    select coalesce(max(number), 0) + 1 into num from {{S}}.qm_orders where created_at >= (date_trunc('day', ts at time zone s.tz)) at time zone s.tz and created_at < (date_trunc('day', ts at time zone s.tz) + interval '1 day') at time zone s.tz;
+    -- The kitchen got a printed KOT. Older orders are eaten already; a fresh one still shows on the kitchen screen, with a note.
+    insert into {{S}}.qm_orders (id, number, table_no, name, note, items, subtotal, status, created_at, accepted_at, ready_at, served_at)
+    values (oid, num, tb, left(coalesce(op->>'name', ''), 40), left(case when ts > now() - interval '15 minutes' then 'KOT already printed (no internet). ' else '' end || coalesce(op->>'note', ''), 300), lines, sub,
+            case when ts > now() - interval '15 minutes' then 'placed' else 'served' end, ts, case when ts <= now() - interval '15 minutes' then ts end, case when ts <= now() - interval '15 minutes' then ts end, case when ts <= now() - interval '15 minutes' then ts end)
+    returning * into o;
+    if o.status = 'served' then perform {{S}}.qm_take_stock(oid); end if;
+    return null;
+  elsif op->>'t' = 'bill' then
+    num := (op->>'n')::int;
+    if coalesce(op->>'series', '') !~ '^F[0-9]{1,4}$' or substr(op->>'series', 2)::int > s.offline_series or num < 1 then return 'The bill number is not valid.'; end if;
+    select * into b from {{S}}.qm_bills where id = oid;
+    if found then
+      if b.series <> '' then return null; end if;
+      -- It was saved just before the internet dropped, but the guest holds the offline number: use that one, and
+      -- keep the main number as a cancelled bill so the main series has no gap.
+      update {{S}}.qm_bills set series = op->>'series', number = num where id = oid;
+      insert into {{S}}.qm_bills (number, table_no, order_ids, lines, subtotal, discount, taxable, gst_rate, cgst, sgst, round_off, total, customer, status, created_at)
+      values (b.number, b.table_no, '[]'::jsonb, b.lines, b.subtotal, b.discount, b.taxable, b.gst_rate, b.cgst, b.sgst, b.round_off, b.total, b.customer, 'cancelled', b.created_at);
+      return null;
+    end if;
+    select array_agg(x::uuid) into ids from jsonb_array_elements_text(op->'order_ids') x;
+    perform 1 from {{S}}.qm_orders where id = any(ids) for update;
+    select count(*), count(bill_id), coalesce(sum(subtotal), 0) into cnt, busy, osum from {{S}}.qm_orders where id = any(ids);
+    if jsonb_typeof(op->'lines') is distinct from 'array' or jsonb_array_length(op->'lines') not between 1 and 300 then return 'The bill is not complete.'; end if;
+    for l in select * from jsonb_array_elements(op->'lines') loop
+      q := (l->>'qty')::int; pr := round((l->>'price')::numeric, 2);
+      if q not between 1 and 5000 or pr not between 0 and 999999 or char_length(coalesce(l->>'name', '')) not between 1 and 90 then return 'A line on this bill is not valid.'; end if;
+      lines := lines || jsonb_build_object('name', l->>'name', 'price', pr, 'qty', q, 'amount', round(pr * q, 2)); sub := sub + round(pr * q, 2);
+      select * into it from {{S}}.qm_items i where i.name = l->>'name' or i.name || ' (Half)' = l->>'name' limit 1;
+      if not found or pr <> (case when it.name = l->>'name' then it.price else it.half_price end) then odd := true; end if;
+    end loop;
+    if not force then
+      if busy > 0 then return 'These orders were already billed on another device.'; end if;
+      if cnt <> coalesce(array_length(ids, 1), 0) or osum <> sub then return 'The orders of this table were changed on another device.'; end if;
+    end if;
+    rate := greatest(0, least(28, coalesce((op->>'gst_rate')::numeric, s.gst_rate)));
+    disc := least(sub, greatest(0, round(coalesce((op->>'discount')::numeric, 0), 2))); taxable := sub - disc; half := round(taxable * rate / 200, 2); exact := taxable + half * 2;
+    insert into {{S}}.qm_bills (id, series, number, table_no, order_ids, lines, subtotal, discount, taxable, gst_rate, cgst, sgst, round_off, total, customer, created_at, price_check)
+    values (oid, op->>'series', num, left(tb, 12), op->'order_ids', lines, sub, disc, taxable, rate, half, half, round(exact) - exact, round(exact), left(btrim(coalesce(op->>'customer', '')), 60), ts, odd);
+    update {{S}}.qm_orders set bill_id = oid, status = case when status in ('placed', 'preparing', 'ready') and ts < now() - interval '15 minutes' then 'served' else status end where id = any(ids) and bill_id is null;
+    update {{S}}.qm_calls set done = true where table_no = tb and type = 'bill' and created_at <= ts;
+    return null;
+  elsif op->>'t' = 'pay' then
+    select * into b from {{S}}.qm_bills where id = (op->>'bill')::uuid;
+    if not found then return 'Its bill is not saved yet.'; end if;
+    if b.status = 'paid' then return null; end if;
+    r := {{S}}.qm_pay_bill(p_pin, b.id, op->>'method');
+    if r ? 'error' then return r->>'error'; end if;
+    update {{S}}.qm_bills set paid_at = ts where id = b.id;
+    return null;
+  end if;
+  return 'Unknown action.';
+exception
+  when unique_violation then return 'This bill number is already used.';
+  when invalid_text_representation or numeric_value_out_of_range or datetime_field_overflow or invalid_datetime_format or not_null_violation or check_violation or null_value_not_allowed then return 'This entry is damaged and could not be read.';
+end $$;
+
+-- Saves what a billing device did without internet, in order. Safe to send again: nothing is saved twice.
+create or replace function {{S}}.qm_offline_sync(p_pin text, p_ops jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare err text := {{S}}.qm_pin_error('billing', p_pin); op jsonb; out jsonb := '[]'::jsonb;
+begin
+  if err is not null then return jsonb_build_object('error', err); end if;
+  if jsonb_typeof(p_ops) is distinct from 'array' or jsonb_array_length(p_ops) > 60 then return jsonb_build_object('error', 'Too much at once.'); end if;
+  for op in select * from jsonb_array_elements(p_ops) loop
+    out := out || jsonb_build_object('k', op->>'k', 'error', {{S}}.qm_offline_op(p_pin, op));
+  end loop;
+  return jsonb_build_object('done', out);
 end $$;
 
 -- Cashier or manager opens a table when guests sit down, and closes it when they have left.

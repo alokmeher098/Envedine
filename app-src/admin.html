@@ -431,12 +431,18 @@
   function stars(n) { return '<span class="gold">' + '★★★★★'.slice(0, Math.round(n)) + '</span><span style="color:#ddd">' + '★★★★★'.slice(0, 5 - Math.round(n)) + '</span>'; }
 
   // Manager and cashier panels: admin.html?as=manager or ?as=cashier opens only that role's screen.
+  var CFG0 = window.QM_CONFIG || {};
   var AS = (/[?&]as=(manager|cashier)\b/.exec(location.search) || [])[1] || '', AS_LABEL = { manager: 'Manager', cashier: 'Cashier' };
   // A manager or cashier link for a plan without that panel opens the normal sign-in instead.
   if (AS && DB.teamLimit().panels.indexOf(AS) < 0) AS = '';
   if (AS === 'manager' && (window.QM_CONFIG || {}).plan === 'starter') AS_LABEL.manager = 'Cashier & manager';
   if (AS) document.title = AS_LABEL[AS] + ' panel';
-  function roleOk() { if (!AS || DB.who() === AS || DB.who() === 'owner') return true; DB.logout('admin'); return false; }
+  function roleOk() { if (!AS || DB.unchecked() || DB.who() === AS || DB.who() === 'owner') return true; DB.logout('admin'); return false; }
+  // Keeps a copy of this screen on the device, so billing also opens without internet.
+  if (DB.live && window.caches && navigator.serviceWorker && CFG0.plan !== 'cart') {
+    navigator.serviceWorker.register('/sw.js', { scope: '/r/' }).catch(function () {});
+    if (navigator.onLine) caches.open('envedine-pos-1').then(function (c) { return c.addAll([location.pathname].concat([].map.call(document.querySelectorAll('script[src]'), function (x) { return new URL(x.src).pathname; }))); }).catch(function () {});
+  }
   DB.restore('admin').then(function (ok) { if (ok && roleOk()) boot(); else if (AS) login(); else DB.ownerPinSet().then(function (set) { if (!set && CFG.ownerSession) setPin(); else login(set ? '' : 'Owner: log in to your Envedine account on this phone to set your owner PIN.'); }, function () { login(); }); });
 
   // Owner signed in on the website: choose (or reset) the owner PIN. Every screen asks for a PIN.
@@ -573,7 +579,8 @@
     return out.sort(function (a, b) { return a.slice(3) - b.slice(3); });
   }
   function taNext() {
-    var m = 0, f = function (t) { if (UI.isTakeaway(t)) m = Math.max(m, parseInt(t.slice(3), 10) || 0); };
+    if (DB.offline()) return DB.offToken();
+    var m = 0, f = function (t) { if (UI.isTakeaway(t) && !/^TA-9\d{3}$/.test(t)) m = Math.max(m, parseInt(t.slice(3), 10) || 0); };
     DB.orders(DB.dayStart()).forEach(function (o) { f(o.table); }); DB.bills(DB.dayStart()).forEach(function (b) { f(b.table); });
     return 'TA-' + (m + 1);
   }
@@ -665,9 +672,9 @@
     open.then(function () {
       return DB.placeOrder(t, ls.map(function (l) { return { id: l.it.id, qty: l.qty, half: l.half }; }), pos.note, (ta && pos.name.trim()) || DB.whoName('admin') || '');
     }).then(function (o) {
-      if (print) printHtml(UI.kot(o, S));
+      if (print || o.offline) printHtml(UI.kot(o, S)); // without internet the kitchen screen gets nothing, so always print
       pos.cart = {}; pos.note = ''; pos.table = t; rPos();
-      UI.toast('✓ KOT #' + o.number + ' sent to the kitchen · ' + UI.tableLabel(t));
+      UI.toast(o.offline ? '📴 No internet: give this KOT to the kitchen · ' + UI.tableLabel(t) : '✓ KOT #' + o.number + ' sent to the kitchen · ' + UI.tableLabel(t));
     }, function (er) { btn.disabled = false; UI.toast(er.userMessage || 'Could not send the KOT'); });
   }
 
@@ -768,16 +775,26 @@
   // ---------------- bills ----------------
   function since(r) { return r === 'today' ? DB.dayStart() : r === '7' ? DB.dayStart() - 6 * 864e5 : r === '30' ? DB.dayStart() - 29 * 864e5 : 0; }
   function seg(id, val, opts) { return '<div class="seg" id="' + id + '">' + opts.map(function (o) { return '<button data-seg="' + id + '" data-v="' + o[0] + '" class="' + (val === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>'; }
+  // Offline work the server could not save by itself.
+  function offHtml() {
+    var ps = DB.offProblems(); if (!ps.length) return '';
+    return '<div class="card" style="border-color:#f0d49a;background:var(--warn-soft);margin-bottom:14px"><b>⚠ Offline work that needs a look</b>' + ps.map(function (o) {
+      var what = o.t === 'bill' ? 'Bill ' + o.series + '-' + o.n + ' · ' + UI.tableLabel(o.table) + ' · ' + money(o.lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0)) + ' before GST' : o.t === 'order' ? 'Order · ' + UI.tableLabel(o.table) : 'Payment · ' + o.method;
+      return '<div style="padding:10px 0;border-top:1px solid #f0d49a;margin-top:10px"><b>' + esc(what) + '</b><div class="muted" style="font-size:13px">' + UI.dateTime(o.at) + ' · ' + esc(o.err) + '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">' + (o.t === 'bill' ? '<button class="btn sm brand" data-offk="' + esc(o.k) + '" data-offa="force">Save this bill anyway</button>' : '<button class="btn sm line" data-offk="' + esc(o.k) + '" data-offa="retry">Try again</button>') +
+        (DB.who() === 'owner' ? '<button class="btn sm line danger" data-offk="' + esc(o.k) + '" data-offa="drop">Remove</button>' : '') + '</div></div>';
+    }).join('') + '<p class="muted" style="font-size:12px;margin:8px 0 0">Save a bill anyway if the guest really paid it. Only the owner can remove one.</p></div>';
+  }
   function rBills() {
     var list = DB.bills(since(billFilter)).reverse();
     var paid = list.filter(function (b) { return b.status === 'paid'; }), unpaid = list.filter(function (b) { return b.status === 'unpaid'; });
     var by = {}; paid.forEach(function (b) { by[b.method] = (by[b.method] || 0) + b.total; });
-    main().innerHTML = sampleNote() + '<div class="bar"><h2>Bills</h2>' + seg('bf', billFilter, [['today', 'Today'], ['7', '7 days'], ['30', '30 days']]) + '<button class="btn line" id="dlbills">⬇ Excel</button></div>' +
+    main().innerHTML = sampleNote() + offHtml() + '<div class="bar"><h2>Bills</h2>' + seg('bf', billFilter, [['today', 'Today'], ['7', '7 days'], ['30', '30 days']]) + '<button class="btn line" id="dlbills">⬇ Excel</button></div>' +
       '<div class="stats"><div class="card stat"><b>' + money(paid.reduce(function (s, b) { return s + b.total; }, 0)) + '</b><span>Collected (' + paid.length + ' bills)</span></div>' +
       '<div class="card stat"><b style="color:var(--warn)">' + money(unpaid.reduce(function (s, b) { return s + b.total; }, 0)) + '</b><span>Unpaid (' + unpaid.length + ')</span></div>' +
       ['UPI', 'Cash', 'Card'].map(function (m) { return '<div class="card stat"><b>' + money(by[m] || 0) + '</b><span>' + m + '</span></div>'; }).join('') + '</div>' +
       '<div class="card scroll"><table class="t"><thead><tr><th>Bill no.</th><th>Time</th><th>Table</th><th>Customer</th><th>Status</th><th class="r">GST</th><th class="r">Total</th></tr></thead><tbody>' +
-      (list.length ? list.map(function (b) { return '<tr class="click" data-openbill="' + b.id + '"><td>' + b.number + '</td><td>' + UI.dateTime(b.created_at) + '</td><td>' + esc(UI.isTakeaway(b.table) ? 'Takeaway #' + b.table.slice(3) : b.table) + '</td><td>' + esc(b.customer || '—') + '</td><td><span class="pill ' + b.status + '">' + (b.status === 'paid' ? 'Paid · ' + esc(b.method) : b.status === 'unpaid' ? 'Unpaid' : 'Cancelled') + '</span></td><td class="r">' + money(b.cgst + b.sgst) + '</td><td class="r"><b>' + money(b.total) + '</b></td></tr>'; }).join('')
+      (list.length ? list.map(function (b) { return '<tr class="click" data-openbill="' + b.id + '"><td>' + b.number + (b.price_check ? ' <span title="Made without internet with a price that is not on the menu now">⚠</span>' : '') + '</td><td>' + UI.dateTime(b.created_at) + '</td><td>' + esc(UI.isTakeaway(b.table) ? 'Takeaway #' + b.table.slice(3) : b.table) + '</td><td>' + esc(b.customer || '—') + '</td><td><span class="pill ' + b.status + '">' + (b.status === 'paid' ? 'Paid · ' + esc(b.method) : b.status === 'unpaid' ? 'Unpaid' : 'Cancelled') + '</span></td><td class="r">' + money(b.cgst + b.sgst) + '</td><td class="r"><b>' + money(b.total) + '</b></td></tr>'; }).join('')
         : '<tr><td colspan="7" class="muted">No bills in this period. Make a bill from the Tables tab.</td></tr>') + '</tbody></table></div>';
   }
   // Split by items: choose how many of each dish go to a new bill (e.g. "6-B").
@@ -1690,6 +1707,10 @@
     if (d.tab) { var pt = tab; if (pt && pt !== d.tab) UI.backPush(function () { show(pt); }); return show(d.tab); }
     if (d.ca) return cartAct(d.ca, d.id);
     if (d.open && CART) return UI.toggleOpen(b);
+    if (b.dataset.offa) {
+      if (b.dataset.offa === 'drop' && !confirm('Remove this offline work? It will not be in your sales.')) return;
+      b.disabled = true; return Promise.resolve(b.dataset.offa === 'drop' ? DB.offDrop(b.dataset.offk) : DB.offRetry(b.dataset.offk, b.dataset.offa === 'force')).then(function () { show('bills', true); });
+    }
     if (b.id === 'out') { DB.logout('admin'); return location.reload(); }
     if (d.seg === 'bf') { billFilter = d.v; return rBills(); }
     if (d.seg === 'rg') { range = d.v; return rHome(); }
@@ -1788,7 +1809,7 @@
       var disc = document.getElementById('dtype').value === 'pct' ? sub * Math.min(100, x) / 100 : x;
       b.disabled = true;
       var lp = document.getElementById('lph'), lr = document.getElementById('lrw');
-      DB.createBill(t, disc, document.getElementById('cust').value, lp ? lp.value : '', !!(lr && lr.checked)).then(function (bill) { billModal(bill.id); if (pr) printHtml(UI.receipt(bill, S)); UI.toast('Bill created. The guest can see it on their phone.'); },
+      DB.createBill(t, disc, document.getElementById('cust').value, lp ? lp.value : '', !!(lr && lr.checked)).then(function (bill) { billModal(bill.id); if (pr) printHtml(UI.receipt(bill, S)); UI.toast(bill.offline ? '📴 Bill saved on this device. It goes to your records when the internet is back.' : 'Bill created. The guest can see it on their phone.'); },
         function (er) { b.disabled = false; UI.toast(er.userMessage || 'Could not make the bill'); });
       return;
     }

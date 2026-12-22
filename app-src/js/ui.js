@@ -208,6 +208,7 @@
     if (s && /^#[0-9a-f]{6}$/i.test(s.color)) document.documentElement.style.setProperty('--brand', s.color);
   };
   // Printable 80 mm receipt (thermal printer size); also used on screen.
+  // Bills made without internet carry their own series, e.g. F1-7.
   UI.receipt = function (b, s) {
     var m = function (n) { return UI.money(n, s.currency); }, e = UI.esc;
     var upi = b.status !== 'paid' && b.status !== 'cancelled' ? UI.upiLink(s, b.total, 'Bill ' + b.number) : '';

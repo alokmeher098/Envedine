@@ -55,6 +55,13 @@ Read this first. It sums up how the owner works and where the project stands.
 - `#orders` page in `menu.html`: orders per person, all dishes, bill, ask for the bill, order again. Dish note = `items[].note`
   (`UI.lnote` shows it on kitchen, waiter, admin and KOT). The owner asked: add features, keep the existing design.
 
+## Billing without internet (admin page, Starter and up)
+- `public/sw.js` opens `/r/<slug>/admin.html` from the device's own copy; `store.js` keeps a snapshot (`qm-snap-<slug>`) and a list of
+  offline work (`qm-off-<slug>`). `either(normal, local)` picks the way. Sent by `qm_offline_sync` in order; ids come from the device,
+  so nothing is saved twice. Works after the screen was opened once with internet on that device and browser (needs HTTPS).
+- Each device has its own bill series (F1-1, F1-2 ...; `qm_bills.series`), the main series keeps no gaps. Offline takeaway tokens are 9xxx.
+- Not offline: loyalty, split/move, deleting bills, closing a table by hand, reports, menu changes, kitchen/waiter screens, QR menu.
+
 ## Security rules (review Dec 2026, keep these true)
 - Escape every stored text with `esc()` before it goes into HTML, including short ones (unit, currency).
 - Super-admin rights need the email AND `SUPERADMIN_KEY` (`canManage` is async and checks both).
