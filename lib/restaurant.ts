@@ -1,5 +1,6 @@
 import { one, q } from './db';
 import type { Account } from './auth';
+import { superUnlocked } from './superadmin';
 import type { RestaurantRow } from './plans';
 
 const COLS = 'id, slug, schema_name, name, city, owner_id, plan, billing, status, trial_ends_at, paid_until, created_at, team_code';
@@ -34,6 +35,7 @@ export function isExtraOutlet(list: RestaurantRow[], r: RestaurantRow) {
   return list.length > 1 && list[0].id !== r.id;
 }
 
-export function canManage(a: Account | null, r: RestaurantRow) {
-  return !!a && (a.id === r.owner_id || a.is_superadmin);
+// The owner, or the super-admin after typing the secret key (the email alone is not enough: anyone can sign up with it).
+export async function canManage(a: Account | null, r: RestaurantRow): Promise<boolean> {
+  return !!a && (a.id === r.owner_id || (a.is_superadmin && (await superUnlocked(a.id))));
 }

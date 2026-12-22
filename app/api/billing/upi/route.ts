@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   try { b = await req.json(); } catch { return NextResponse.json({ error: 'Please fill in the form.' }, { status: 400 }); }
   const plan = String(b.plan) as PlanId, billing = String(b.billing) as Billing;
   const utr = String(b.utr ?? '').replace(/\s+/g, '').toUpperCase();
-  if (!(plan in PLANS) || !['monthly', 'yearly'].includes(billing)) return NextResponse.json({ error: 'Please choose a plan.' }, { status: 400 });
+  if (!Object.hasOwn(PLANS, plan) || !['monthly', 'yearly'].includes(billing)) return NextResponse.json({ error: 'Please choose a plan.' }, { status: 400 });
   if (!/^[0-9A-Z]{10,22}$/.test(utr)) return NextResponse.json({ error: 'Please enter the 12-digit UTR / reference number from your UPI app.' }, { status: 400 });
   if (!(await rateLimit('upi:' + a.id, 10, 3600))) return NextResponse.json({ error: 'Too many tries. Please try again later.' }, { status: 429 });
   const mine = await ownedBy(a.id);

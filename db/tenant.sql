@@ -290,9 +290,14 @@ begin
       return {{S}}.qm_member_who(m);
     end if;
   end if;
-  -- 10 wrong PINs from one network in 15 minutes locks that network; 300 from everywhere locks all (stops guessing).
-  if (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes' and ip = coalesce(current_setting('envedine.ip', true), '')) >= 10
-     or (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes') >= 300 then return '!locked'; end if;
+  -- No PIN typed: refused, but not counted as a guess.
+  if p = '' then return '!wrong'; end if;
+  -- Stops guessing: 10 wrong PINs in 15 minutes or 40 in a day lock that network; 300 in 15 minutes from everywhere
+  -- lock all. The owner signed in on the website is never locked out, so nobody can shut them out on purpose.
+  if coalesce(current_setting('envedine.owner', true), '') <> '1' and (
+     (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '1 day' and ip = coalesce(current_setting('envedine.ip', true), '')) >= 40
+     or (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes' and ip = coalesce(current_setting('envedine.ip', true), '')) >= 10
+     or (select count(*) from {{S}}.qm_pin_fails where at > now() - interval '15 minutes') >= 300) then return '!locked'; end if;
   if p <> '' then
     if s.admin_pin_hash = {{X}}.crypt(p, s.admin_pin_hash) then return 'owner'; end if;
     if s.kitchen_pin_hash <> '' and s.kitchen_pin_hash = {{X}}.crypt(p, s.kitchen_pin_hash) then
@@ -337,7 +342,7 @@ returns text language plpgsql security definer set search_path = '' as $$
 declare w text := {{S}}.qm_pin_who(p_pin);
 begin
   if w = '!setup' then return 'The restaurant is not set up yet.'; end if;
-  if w = '!locked' then return 'Too many wrong PINs. Please wait 15 minutes.'; end if;
+  if w = '!locked' then return 'Too many wrong PINs. Please wait 15 minutes, or ask the owner.'; end if;
   if w = '!wrong' then return 'Wrong PIN.'; end if;
   if w = '!plan' then return 'Your login is paused: the restaurant''s plan has fewer team places. Please ask the owner.'; end if;
   if {{S}}.qm_can(w, p_role) then return null; end if;
@@ -632,6 +637,8 @@ begin
   if not found then return jsonb_build_object('error', 'Order not found.'); end if;
   if p_action = 'confirm' then
     if o.status <> 'pending' then return jsonb_build_object('error', 'This order was already confirmed.'); end if;
+    -- On a Food Cart only a recorded payment sends the order to the kitchen.
+    if coalesce(current_setting('envedine.plan', true), '') = 'cart' then return jsonb_build_object('error', 'Mark the payment as UPI or cash first.'); end if;
     update {{S}}.qm_orders set status = 'placed' where id = p_id returning * into o;
   elsif p_action = 'accept' then
     if o.status = 'pending' then return jsonb_build_object('error', 'Staff must confirm this order first.'); end if;
@@ -641,8 +648,10 @@ begin
     if o.status <> 'preparing' then return jsonb_build_object('error', 'Only orders being cooked can get more time.'); end if;
     update {{S}}.qm_orders set eta = greatest(coalesce(eta, now()), now()) + make_interval(mins => m), prep_minutes = coalesce(prep_minutes, 0) + m where id = p_id returning * into o;
   elsif p_action = 'ready' then
+    if o.status not in ('placed', 'preparing', 'ready') then return jsonb_build_object('error', 'This order is not being cooked.'); end if;
     update {{S}}.qm_orders set status = 'ready', ready_at = now(), accepted_at = coalesce(accepted_at, now()) where id = p_id returning * into o;
   elsif p_action = 'served' then
+    if o.status in ('pending', 'rejected') then return jsonb_build_object('error', 'This order is not being cooked.'); end if;
     update {{S}}.qm_orders set status = 'served', served_at = now(), ready_at = coalesce(ready_at, now()) where id = p_id returning * into o;
   elsif p_action = 'reject' then
     if o.status not in ('pending', 'placed') then return jsonb_build_object('error', 'Only new orders can be rejected.'); end if;
@@ -756,7 +765,7 @@ begin
     tagline = coalesce(left(d->>'tagline', 80), tagline),
     logo = case when d ? 'logo' then {{S}}.qm_img(d->>'logo') else logo end,
     color = case when d->>'color' ~ '^#[0-9a-fA-F]{6}$' then d->>'color' else color end,
-    currency = coalesce(nullif(left(d->>'currency', 4), ''), currency),
+    currency = coalesce(nullif(left(regexp_replace(d->>'currency', '[<>&"'']', '', 'g'), 4), ''), currency),
     address = coalesce(left(d->>'address', 160), address),
     phone = coalesce(left(d->>'phone', 30), phone),
     gstin = coalesce(upper(left(d->>'gstin', 15)), gstin),

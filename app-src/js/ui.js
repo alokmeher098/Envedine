@@ -10,7 +10,7 @@
   UI.money = function (n, cur) {
     n = Number(n) || 0;
     var s = Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-    return (n < 0 ? '−' : '') + (cur == null ? '₹' : cur) + s;
+    return (n < 0 ? '−' : '') + (cur == null ? '₹' : String(cur).replace(/[<>&"']/g, '')) + s;
   };
   UI.time = function (iso) { return iso ? new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''; };
   UI.dateTime = function (iso) {

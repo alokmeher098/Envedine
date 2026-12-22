@@ -25,6 +25,8 @@ export async function POST(req: Request) {
   try {
     const slug = await tx(async (c) => {
       const base = slugify(name);
+      // Two restaurants with the same name at the same moment wait for each other instead of getting the same link.
+      await c.query('select pg_advisory_xact_lock(hashtext($1))', ['slug:' + base]);
       let s = base;
       for (let i = 2; (await c.query('select 1 from restaurants where slug = $1', [s])).rowCount; i++) s = `${base}-${i}`.slice(0, 50);
       const schema = newSchemaName();

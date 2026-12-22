@@ -35,7 +35,7 @@ async function deliver(ch: Channel, to: string, code: string) {
       // Your own mail server (SMTP), e.g. the mailbox that comes with your domain or one you run on your VPS.
       const port = Number(process.env.SMTP_PORT || 587);
       const t = nodemailer.createTransport({
-        host: process.env.SMTP_HOST, port, secure: port === 465,
+        host: process.env.SMTP_HOST, port, secure: port === 465, requireTLS: port === 587,
         auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS || '' } : undefined,
       });
       await t.sendMail({ from: `Envedine <${process.env.MAIL_FROM}>`, to, subject: `${code} is your Envedine code`, text });
@@ -69,12 +69,16 @@ export async function sendCode(accountId: string, purpose: Purpose, ch: Channel,
 // Checks a code; it can be used only once. Returns the channel it was sent to, or null.
 export async function checkCode(accountId: string, purpose: Purpose, code: string): Promise<Channel | null> {
   const c = String(code || '').replace(/\s/g, '');
-  const row = await one<{ id: string; code_hash: string; channel: Channel; attempts: number }>(
-    `select id, code_hash, channel, attempts from login_codes where account_id = $1 and purpose = $2 and expires_at > now() order by created_at desc limit 1`,
+  if (!/^\d{6}$/.test(c)) return null;
+  // The try is counted before the code is compared, so many tries at the same moment cannot get past the limit of 5.
+  const row = await one<{ id: string; code_hash: string; channel: Channel }>(
+    `update login_codes set attempts = attempts + 1 where attempts < 5 and id =
+       (select id from login_codes where account_id = $1 and purpose = $2 and expires_at > now() order by created_at desc limit 1)
+     returning id, code_hash, channel`,
     [accountId, purpose]);
-  if (!row || row.attempts >= 5 || !/^\d{6}$/.test(c)) return null;
+  if (!row) return null;
   const ok = crypto.timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(hash(accountId, c)));
-  if (!ok) { await q('update login_codes set attempts = attempts + 1 where id = $1', [row.id]); return null; }
-  await q('delete from login_codes where id = $1', [row.id]);
-  return row.channel;
+  if (!ok) return null;
+  // Used once only, even when the same code arrives twice at the same moment.
+  return (await one('delete from login_codes where id = $1 returning id', [row.id])) ? row.channel : null;
 }

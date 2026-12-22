@@ -17,7 +17,9 @@ read -rp "Your email (for HTTPS certificate notices and super-admin login): " EM
 echo "== 1/7 System packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y ca-certificates curl git ufw nginx postgresql postgresql-contrib certbot python3-certbot-nginx
+apt-get install -y ca-certificates curl git ufw nginx postgresql postgresql-contrib certbot python3-certbot-nginx fail2ban unattended-upgrades
+# Blocks computers that keep guessing the server password; installs Ubuntu security updates by itself.
+systemctl enable --now fail2ban unattended-upgrades >/dev/null 2>&1 || true
 if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split(".")[0]')" != 22 ]; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
   apt-get install -y nodejs
@@ -75,11 +77,12 @@ echo "== 7/7 Daily backups and auto-deploy key"
 install -m 755 "$APP/deploy/backup.sh" /usr/local/bin/envedine-backup
 install -d -m 700 -o postgres -g postgres /var/backups/envedine
 echo "30 2 * * * postgres /usr/local/bin/envedine-backup" > /etc/cron.d/envedine-backup
+# This key can only run the deploy script, nothing else.
 K=/home/envedine/.ssh/github_deploy
 if [ ! -f "$K" ]; then
   sudo -u envedine mkdir -p -m 700 /home/envedine/.ssh
   sudo -u envedine ssh-keygen -q -t ed25519 -N '' -C github-actions -f "$K"
-  sudo -u envedine bash -c "cat $K.pub >> /home/envedine/.ssh/authorized_keys; chmod 600 /home/envedine/.ssh/authorized_keys"
+  sudo -u envedine bash -c "(printf 'restrict,command=\"bash $APP/deploy/deploy.sh main\" '; cat $K.pub) >> /home/envedine/.ssh/authorized_keys; chmod 600 /home/envedine/.ssh/authorized_keys"
 fi
 
 IP=$(curl -fsS4 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')

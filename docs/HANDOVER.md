@@ -42,6 +42,16 @@ Read this first. It sums up how the owner works and where the project stands.
 - Demo (no login, browser storage): `/demo/admin.html` (PIN 1234, manager 5555, cashier 7777),
   `/demo/kitchen.html` (1111), `/demo/waiter.html` (2222). Add `?plan=cart|starter|growth|pro`.
 
+## Security rules (review Dec 2026, keep these true)
+- Escape every stored text with `esc()` before it goes into HTML, including short ones (unit, currency).
+- Super-admin rights need the email AND `SUPERADMIN_KEY` (`canManage` is async and checks both).
+- PIN limits per network: 10 wrong in 15 min, 40 in a day (`qm_pin_who`). IPv6 is counted per /64 (`clientIp`).
+  The owner signed in on the website is never locked out.
+- Order steps are checked in `qm_update_order`; on Food Cart only `qm_cart_paid` releases an unpaid QR order.
+- `/account/security` has change password (logs out other devices). There is no "forgot password" yet: it needs
+  the mail server. Emails are not verified at sign-up yet for the same reason.
+- `db/tenant.sql` changes reach existing restaurants through `node scripts/migrate.mjs`.
+
 ## Plans
 - Food Cart ₹399/mo (₹3,999/yr), Starter ₹999 (₹9,999), Growth ₹1,999 (₹19,999), Pro ₹2,499 (₹24,999).
   2nd outlet onwards 10% off (`lib/plans.ts`). Prices exclude GST.

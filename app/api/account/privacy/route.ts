@@ -20,6 +20,9 @@ export async function POST(req: Request) {
     const name = s('name', 80), phone = s('phone', 20);
     if (!name) return bad('Please enter your name.');
     if (!/^[+\d][\d\s-]{7,18}$/.test(phone)) return bad('Please enter a valid mobile number.');
+    // SMS sign-in codes go to this number: someone using a stolen login must not be able to point them at their own phone.
+    const cur = (await q<{ twofa_method: string; phone: string }>('select twofa_method, phone from accounts where id = $1', [a.id]))[0];
+    if (cur?.twofa_method === 'sms' && cur.phone !== phone) return bad('Your sign-in codes go to your current number. Turn off two-step sign-in on the Security page first, then change the number.');
     await q('update accounts set name = $2, phone = $3 where id = $1', [a.id, name, phone]);
     await audit(a.id, 'data.correct');
     return NextResponse.json({ ok: true, message: 'Your details are updated.' });

@@ -17,6 +17,7 @@ export async function POST(req: Request) {
   const r = (await ownedBy(a.id)).find((x) => x.slug === String(b.outlet ?? ''));
   if (!r) return bad('Choose one of your own outlets.', 403);
   const id = String(b.id ?? '');
+  if (b.action !== 'newcode' && !/^[0-9a-f-]{36}$/.test(id)) return bad('This request was not found.');
   switch (b.action) {
     case 'approve': {
       const role = String(b.role ?? '') as Role;

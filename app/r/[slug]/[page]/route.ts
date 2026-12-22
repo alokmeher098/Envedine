@@ -27,7 +27,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ slug: string; p
   }
   const token = /(?:^|;\s*)ed_session=([^;]+)/.exec(req.headers.get('cookie') || '')?.[1];
   const acct = token && SESSION_COOKIE ? await accountFromToken(decodeURIComponent(token)) : null;
-  const owner = canManage(acct, r);
+  const owner = await canManage(acct, r);
   const staff = acct && !owner ? !!(await staffMemberId(acct.id, r.id)) : false;
   return new NextResponse(
     renderPage(page, { api: `/api/r/${r.slug}/rpc/`, slug: r.slug, plan: acc.plan, team: TEAM[acc.plan], ownerSession: owner, staffSession: staff }),

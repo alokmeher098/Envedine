@@ -46,22 +46,42 @@ export async function endSession() {
 
 export async function accountFromToken(token: string | undefined): Promise<Account | null> {
   if (!token) return null;
-  return one<Account>(
+  const a = await one<Account>(
     `select a.id, a.email, a.name, a.phone, a.is_superadmin from sessions s join accounts a on a.id = s.account_id
      where s.token_hash = $1 and s.expires_at > now()`,
     [sha256(token)],
   );
+  // Removing an email from SUPERADMIN_EMAILS takes effect at once, not at the next login.
+  return a && { ...a, is_superadmin: a.is_superadmin && superadminEmails().includes(a.email) };
+}
+
+// Logs out every other device of this account (after a password change).
+export async function endOtherSessions(accountId: string) {
+  const t = (await cookies()).get(SESSION_COOKIE)?.value || '';
+  await q('delete from sessions where account_id = $1 and token_hash <> $2', [accountId, sha256(t)]);
 }
 
 export async function currentAccount(): Promise<Account | null> {
   return accountFromToken((await cookies()).get(SESSION_COOKIE)?.value);
 }
 
+// One home or phone gets billions of IPv6 addresses, so IPv6 visitors are counted by their network (/64).
+// Otherwise a new address for every try would get around all limits.
+function network(ip: string): string {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (v4) return v4[1];
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.toLowerCase().split('%')[0].split('::');
+  const h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
+  const full = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t];
+  return full.slice(0, 4).map((x) => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
 export async function clientIp(): Promise<string> {
   // Only trust what our own Nginx adds: the LAST X-Forwarded-For entry. The first entries can be faked by the visitor to dodge rate limits.
   const h = await headers();
   const xff = (h.get('x-forwarded-for') || '').split(',').map((s) => s.trim()).filter(Boolean);
-  return (xff[xff.length - 1] || h.get('x-real-ip') || 'local').slice(0, 60);
+  return network(xff[xff.length - 1] || h.get('x-real-ip') || 'local').slice(0, 60);
 }
 
 // Returns true when the action is allowed (fewer than max hits for this key in the window).

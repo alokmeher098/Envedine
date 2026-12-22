@@ -3,7 +3,8 @@ import { endSession } from '@/lib/auth';
 
 export const runtime = 'nodejs';
 
-export async function POST(req: Request) {
+export async function POST() {
   await endSession();
-  return NextResponse.redirect(new URL('/', req.url), 303);
+  // A relative address: behind Nginx the server only knows itself as localhost.
+  return new NextResponse(null, { status: 303, headers: { Location: '/' } });
 }

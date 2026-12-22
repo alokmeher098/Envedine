@@ -10,6 +10,11 @@ EnvironmentFile=/etc/envedine/env
 ExecStart=/usr/bin/npm start -- -H 127.0.0.1 -p 3000
 Restart=always
 RestartSec=3
+# If the website is ever broken into, it still cannot change the system or gain more rights.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
 
 [Install]
 WantedBy=multi-user.target

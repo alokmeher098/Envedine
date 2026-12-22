@@ -227,7 +227,7 @@
     var use = {}; DB.stockLog().forEach(function (l) { if (l.kind === 'sale' && Date.parse(l.at) >= since) use[l.stock_id] = (use[l.stock_id] || 0) - l.change; });
     return DB.stock().filter(function (k) { var u = use[k.id]; return u > 0 && Number(k.qty) > Number(k.low_at || 0) && Number(k.qty) < (u / hours) * left; });
   }
-  function qty(k) { return (Math.round(Number(k.qty) * 100) / 100) + ' ' + k.unit; }
+  function qty(k) { return (Math.round(Number(k.qty) * 100) / 100) + ' ' + esc(k.unit); }
 
   function staff(q) {
     var t = tableIn(q);

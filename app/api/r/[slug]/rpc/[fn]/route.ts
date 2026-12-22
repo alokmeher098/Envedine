@@ -31,7 +31,7 @@ async function typesOf(schema: string, fn: string) {
     [schema, fn],
   );
   if (!r.rowCount) return null;
-  const m: Record<string, string> = {};
+  const m: Record<string, string> = Object.create(null);
   (r.rows[0].names || []).forEach((a: string, i: number) => { m[a] = r.rows[0].types[i]; });
   argTypes.set(fn, m);
   return m;
@@ -48,7 +48,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
 
   if (Number(req.headers.get('content-length') || 0) > 2_000_000) return json({ message: 'Request too large' }, 413);
   let args: Record<string, unknown>;
-  try { args = (await req.json()) || {}; } catch { args = {}; }
+  const body = await req.text();
+  if (body.length > 2_000_000) return json({ message: 'Request too large' }, 413);
+  try { args = JSON.parse(body) || {}; } catch { args = {}; }
   if (typeof args !== 'object' || Array.isArray(args)) args = {};
 
   const acc = access(r);
@@ -90,7 +92,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ slug: string; 
   const cookie = req.headers.get('cookie') || '';
   const token = /(?:^|;\s*)ed_session=([^;]+)/.exec(cookie)?.[1];
   const acct = token && SESSION_COOKIE === 'ed_session' ? await accountFromToken(decodeURIComponent(token)) : null;
-  const owner = canManage(acct, r);
+  const owner = await canManage(acct, r);
   // Staff signed in with their own account, approved by the owner (team code): their screens open without a PIN.
   const staff = acct && !owner ? await staffMemberId(acct.id, r.id) : null;
 

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import AppHeader from '@/components/AppHeader';
 import { canSend } from '@/lib/otp';
 import TwoFactorClient from '@/components/TwoFactorClient';
+import PasswordClient from '@/components/PasswordClient';
 import { currentAccount } from '@/lib/auth';
 import { one } from '@/lib/db';
 
@@ -18,6 +19,7 @@ export default async function Security() {
       <main className="wrap section" style={{ display: 'grid', gap: 18 }}>
         <div><a href="/account">← Account</a><h1 className="h2" style={{ margin: '8px 0 0' }}>Security</h1></div>
         <TwoFactorClient method={r?.twofa_method || ''} email={me.email} phone={me.phone} sms={canSend('sms')} />
+        <PasswordClient />
       </main>
     </>
   );

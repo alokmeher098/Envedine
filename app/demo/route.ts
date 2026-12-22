@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
 
-export async function GET(req: Request) {
-  return NextResponse.redirect(new URL('/demo/index.html', req.url), 307);
+export async function GET() {
+  return new NextResponse(null, { status: 307, headers: { Location: '/demo/index.html' } });
 }

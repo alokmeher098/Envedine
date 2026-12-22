@@ -35,6 +35,8 @@ export async function POST(req: Request) {
         `insert into accounts (email, name, phone, password_hash, consent_at, privacy_version, marketing_consent) values ($1, $2, $3, $4, now(), $5, $6) returning id`,
         [email, name, phone, hash, PRIVACY_VERSION, marketing]);
       const base = slugify(restaurant);
+      // Two restaurants with the same name at the same moment wait for each other instead of getting the same link.
+      await c.query('select pg_advisory_xact_lock(hashtext($1))', ['slug:' + base]);
       let slug = base;
       for (let i = 2; (await c.query('select 1 from restaurants where slug = $1', [slug])).rowCount; i++) slug = `${base}-${i}`.slice(0, 50);
       const schema = newSchemaName();

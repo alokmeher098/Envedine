@@ -25,7 +25,7 @@ export async function GET() {
   for (const r of restaurants) {
     const s = `"${r.schema_name}"`;
     const data: Record<string, unknown> = {
-      settings: (await pool.query(`select to_jsonb(x) - 'kitchen_pin_hash' - 'admin_pin_hash' - 'manager_pin_hash' - 'cashier_pin_hash' as s from ${s}.qm_settings x`)).rows[0]?.s,
+      settings: (await pool.query(`select to_jsonb(x) - 'kitchen_pin_hash' - 'admin_pin_hash' - 'manager_pin_hash' - 'cashier_pin_hash' - 'waiter_pin_hash' - 'pin_secret' as s from ${s}.qm_settings x`)).rows[0]?.s,
     };
     for (const t of TABLES) data[t.replace('qm_', '')] = (await pool.query(`select * from ${s}.${t}`)).rows;
     (out.restaurants as unknown[]).push({ name: r.name, city: r.city, slug: r.slug, plan: r.plan, status: r.status, created_at: r.created_at, data });
