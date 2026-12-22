@@ -4,7 +4,8 @@
    A page turns it on with EDAI.mount({ role, bottom, add, call, track }):
      role   'guest' | 'kitchen' | 'waiter' | 'owner' | 'manager' | 'cashier'
      bottom px from the bottom of the screen for the round button (to sit above a page's own bar)
-     add(id, half)  guest only: put a dish in the cart        call(type)  guest only: call the waiter / water / bill
+     qty(key), change(key, +n/-n), cart(), openCart()  guest only: the page's own cart. key = dish id, or id + ':h' for a half plate.
+                    The page calls EDAI.cartChanged() after every change.       call(type)  guest only: call the waiter / water / bill
      track()        guest only: a line about the guest's own order, or ''                                         */
 (function () {
   'use strict';
@@ -35,12 +36,36 @@
     kya: 'what', kaun: 'which', kaunsa: 'which', konsa: 'which', batao: 'tell', bata: 'tell', dikhao: 'show', chahiye: 'want', suggest: 'recommend', suggestion: 'recommend', recommendation: 'recommend',
     sujhav: 'recommend', tips: 'advice', tip: 'advice', salah: 'advice', profit: 'profit', munafa: 'profit', fayda: 'profit', nuksan: 'loss', staffs: 'staff', karmchari: 'staff',
     late: 'late', der: 'late', deri: 'late', ruka: 'waiting', wait: 'waiting', waiting: 'waiting', pending: 'waiting', bakaya: 'unpaid', baki: 'unpaid', baaki: 'unpaid', due: 'unpaid',
-    starters: 'starter', desserts: 'dessert', sweets: 'sweet', beverages: 'drink', beverage: 'drink', breads: 'bread', roti: 'bread', curries: 'curry', sabzi: 'curry', sabji: 'curry'
+    starters: 'starter', desserts: 'dessert', sweets: 'sweet', beverages: 'drink', beverage: 'drink', breads: 'bread', roti: 'bread', curries: 'curry', sabzi: 'curry', sabji: 'curry',
+    hatao: 'remove', hata: 'remove', nikalo: 'remove', dalo: 'add', daalo: 'add', lao: 'add', laao: 'add', mangao: 'add', mangwao: 'add', aadha: 'half', adha: 'half'
   };
+  // The same words typed with a Hindi keyboard (written without the dot under a letter, see hindi()).
+  var HINDI = 'आज today|कल yesterday|परसो yesterday|हफ्ता week|हफ्ते week|महीना month|महीने month|सस्ता cheap|सस्ते cheap|सस्ती cheap|महंगा expensive|महंगी expensive|तीखा spicy|तीखी spicy|मसालेदार spicy|मिर्ची spicy|' +
+    'मीठा sweet|मीठी sweet|मिठाई sweet|वेज veg|शाकाहारी veg|नॉनवेज nonveg|मांसाहारी nonveg|चिकन chicken|मटन mutton|मछली fish|अंडा egg|पनीर paneer|ठंडा cold|ठंडी cold|गरम hot|पीने drink|ड्रिंक drink|चाय tea|कॉफी coffee|लस्सी lassi|जूस juice|' +
+    'जल्दी quick|अच्छा good|बढ़िया good|सबसे most|बिक्री sales|बिका sold|सेल sales|सेल्स sales|कमाई sales|पैसा money|पैसे money|खर्च expense|खर्चा expense|खर्चे expense|मुनाफा profit|फायदा profit|नुकसान loss|' +
+    'माल stock|सामान stock|स्टॉक stock|खत्म finish|कम low|लोग people|लोगो people|खाना food|खाने food|डिश food|पानी water|कितना howmuch|कितने howmuch|कितनी howmuch|क्या what|कौन which|कौनसा which|बताओ tell|दिखाओ show|चाहिए want|' +
+    'स्टाफ staff|कर्मचारी staff|हाजिरी attendance|छुट्टी leave|देर late|लेट late|बाकी unpaid|बकाया unpaid|बिल bill|ऑर्डर order|आर्डर order|टेबल table|मेज table|खाली free|तैयार ready|रेडी ready|बनाना cook|बनाओ cook|पकाना cook|किचन kitchen|' +
+    'वेटर waiter|बुलाओ call|नकद cash|कैश cash|यूपीआई upi|कार्ड card|रोटी bread|नान naan|चावल rice|बिरयानी biryani|सब्जी curry|स्पेशल special|नया new|नए new|मदद help|सलाह advice|नमस्ते namaste|जोड़ो add|डालो add|लाओ add|मंगाओ add|मंगवाओ add|हटाओ remove|कार्ट cart|हाफ half|आधा half|फीडबैक feedback|शिकायत complain|मेरा my|मेरी my|कहां where|के for|एक one|दो two|तीन three|चार four|पांच five';
+  function hindi(w) { return w.normalize ? w.normalize('NFD').replace(/\u093c/g, '').replace(/\u0901/g, '\u0902') : w; }
+  HINDI.split('|').forEach(function (x) { var i = x.lastIndexOf(' '); WORDS[hindi(x.slice(0, i))] = x.slice(i + 1); });
+  // Words the rules look for; a word one letter off from these ("slaes", "stok") is corrected, unless it is on the menu.
+  var KNOWN = ('today yesterday month sales profit expense stock staff order orders table tables unpaid collected feedback review rating compare average absent present attendance kitchen ready calling waiter water spicy sweet drink coffee dessert starter ' +
+    'biryani chicken paneer mutton cheap expensive special recommend popular bestseller payment customer').split(' ');
+  function near(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    var i = 0; while (i < a.length && a[i] === b[i]) i++;
+    if (a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)) return true;
+    return a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  }
+  function spell(w) {
+    if (w.length < 4 || !/^[a-z]+$/.test(w) || KNOWN.indexOf(w) >= 0) return w;
+    var onMenu = DB.menu().some(function (i) { return (i.name + ' ' + i.category).toLowerCase().split(/[^a-z]+/).indexOf(w) >= 0; });
+    return onMenu ? w : KNOWN.filter(function (k) { return near(w, k); })[0] || w;
+  }
   function norm(q) {
-    q = String(q || '').toLowerCase().replace(/₹|\brs\b\.?|\brupees?\b|\binr\b/g, ' ').replace(/non[\s-]?veg/g, 'nonveg').replace(/se kam|ke andar|tak ka|tak ke|tak/g, ' under ')
+    q = hindi(String(q || '').toLowerCase()).replace(/[\u0966-\u096f]/g, function (d) { return d.charCodeAt(0) - 0x966; }).replace(/से कम|के अंदर|तक/g, ' under ').replace(/रुपये|रुपए|रूपये/g, ' ').replace(/₹|\brs\b\.?|\brupees?\b|\binr\b/g, ' ').replace(/non[\s-]?veg/g, 'nonveg').replace(/se kam|ke andar|tak ka|tak ke|tak/g, ' under ')
       .replace(/(\d),(\d)/g, '$1$2').replace(/[^a-z0-9ऀ-ॿ\s-]/g, ' ');
-    return q.split(/\s+/).filter(Boolean).map(function (w) { return WORDS[w] || w; }).join(' ');
+    return q.split(/\s+/).filter(Boolean).map(function (w) { return Object.prototype.hasOwnProperty.call(WORDS, w) ? WORDS[w] : spell(w); }).join(' ');
   }
   function has(q, re) { return re.test(q); }
   var NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, ek: 1, do: 2, teen: 3, char: 4, paanch: 5, panch: 5 };
@@ -147,8 +172,43 @@
     return { plan: plan, total: total(), max: max };
   }
 
+  // Dishes named in full in the question, with how many and which plate: "2 butter naan and half dal makhani".
+  function dishesNamed(q) {
+    var left = ' ' + q + ' ', num = '(\\d+|' + Object.keys(NUMW).join('|') + ')', out = [];
+    DB.menu().map(function (i) { return { i: i, n: norm(i.name.replace(/\(.*?\)/g, ' ')) }; }).filter(function (x) { return x.n; })
+      .sort(function (a, b) { return b.n.length - a.n.length; }).forEach(function (x) {
+        var m = left.match(new RegExp('\\s(?:' + num + '\\s+)?(?:(half|full)\\s+)?(?:plates?\\s+)?(?:of\\s+)?' + x.n.replace(/-/g, '\\-') + 's?(?:\\s+(half|full))?(?=\\s)'));
+        if (!m) return;
+        left = left.replace(m[0], ' | ');
+        out.push({ i: x.i, q: Math.max(1, Math.min(20, NUMW[m[1]] || parseInt(m[1], 10) || 1)), h: (m[2] || m[3]) === 'half' && x.i.half_price != null });
+      });
+    return out;
+  }
+  function cartReply(t) {
+    var c = H.cart();
+    if (!c.n) return { t: 'Your cart is empty. Ask me for “best food” and tap Add on anything you like.' };
+    var seen = {}, ds = c.keys.map(function (k) { return k.split(':')[0]; }).filter(function (id) { return seen[id] ? false : (seen[id] = 1); }).map(function (id) { return DB.menu().find(function (i) { return i.id === id; }); }).filter(Boolean);
+    return { t: t || 'In your cart: <b>' + plural(c.n, 'item') + ' · ' + money(c.total) + '</b>. Change the numbers here, then tap View cart to place your order.', dishes: ds };
+  }
+  function cartCommand(q) {
+    if (has(q, /\bcart\b/) && !has(q, /\b(add|remove)\b/) || has(q, /checkout|check out|(place|confirm|send)( my| the| this)? order|order now/)) return cartReply();
+    var rm = has(q, /\b(remove|delete|take out)\b/);
+    if (!rm && (!has(q, /\b(add|order|want|give|get|bring|put)\b/) || has(q, /price|howmuch|cost|what|which|about|tell|contain|ingredient|my order|where/))) return null;
+    var ds = dishesNamed(q); if (!ds.length) return null;
+    var done = [], no = [];
+    ds.forEach(function (d) {
+      var name = esc(d.i.name) + (d.h ? ' (Half)' : '');
+      if (rm) { var had = 0; [d.i.id, d.i.id + ':h'].forEach(function (k) { if (d.h && k === d.i.id) return; var n = H.qty(k); if (n) { had += n; H.change(k, -n); } }); (had ? done : no).push(name); }
+      else if (d.i.available === false) no.push(name);
+      else { H.change(d.i.id + (d.h ? ':h' : ''), d.q); done.push(d.q + ' × ' + name); }
+    });
+    var t = (done.length ? (rm ? 'Removed ' : '✓ Added ') + done.join(', ') + '.' : '') + (no.length ? (done.length ? '<br>' : '') + no.join(', ') + (rm ? ' is not in your cart.' : ' is sold out right now.') : '');
+    return { t: t, dishes: rm ? null : ds.filter(function (d) { return d.i.available !== false; }).map(function (d) { return d.i; }) };
+  }
+
   function guest(q, raw) {
-    var menu = guestMenu();
+    var menu = guestMenu(), cmd = H.change ? cartCommand(q) : null;
+    if (cmd) return cmd;
     if (has(q, /^(hi|hii+|hello|hey|namaste|namaskar|hlo|yo)\b/) && q.split(' ').length < 4)
       return { t: 'Namaste! 🙏 I’m Envi. Tell me what you feel like eating and I’ll find it on the menu.', chips: chipsFor() };
     if (has(q, /waiter|water|bill|cutlery|plate|spoon|napkin|help me|call/)) {
@@ -184,7 +244,7 @@
     if (has(q, filters) || p.why.length) {
       if (!p.list.length) return { t: 'Sorry, nothing on today’s menu matches ' + (p.why.join(', ') || 'that') + '. Want to try something else?', chips: chipsFor() };
       var top = p.list.slice(0, 4);
-      return { t: (p.why.length ? 'Best picks — ' + esc(p.why.join(', ')) + ':' : 'My top picks for you:') + (p.list.length > 4 ? ' (' + p.list.length + ' dishes match)' : ''), dishes: top };
+      return { t: (p.why.length ? 'Best picks — ' + esc(p.why.join(', ')) + ':' : 'Guests love these. Tap Add to put one in your cart:'), dishes: top, more: p.list.slice(4, 20) };
     }
     if (named.length) return { t: dishInfo(named[0]), dishes: [named[0]] };
     return { t: 'I can help you choose. Try: “spicy veg under 250”, “meal for 3”, “something sweet” or a dish name.', chips: chipsFor() };
@@ -262,6 +322,10 @@
     }
     if (role === 'kitchen' || role === 'waiter') {
       if (has(q, /table|busy|occupied|free/)) return tablesReply();
+      if (has(q, /order/)) {
+        var lv = liveOrders(), ct = function (x) { return lv.filter(function (o) { return o.status === x; }).length; };
+        return { t: '🧾 Right now: ' + ct('placed') + ' new, ' + ct('preparing') + ' cooking, ' + ct('ready') + ' ready' + (ct('pending') ? ', ' + ct('pending') + ' waiting to be confirmed' : '') + '.' };
+      }
       return { t: 'I can tell you what to cook, which orders are late, what is ready, and any table (“table 5”).', chips: chipsFor() };
     }
     // ---- cashier, manager and owner
@@ -409,7 +473,7 @@
   function chipsFor() {
     if (UI.cart && UI.cart() && role === 'owner') return ['Today\u2019s sales', 'Late orders', 'Best dish this week', 'Collected today', 'Feedback'];
     return {
-      guest: ['Spicy veg under 250', 'Meal for 2', 'Something sweet', 'Cold drinks', 'Bestsellers'],
+      guest: ['Best food', 'Spicy veg under 250', 'Meal for 2', 'Something sweet', 'Cold drinks', 'Bestsellers'],
       kitchen: ['What to cook now?', 'Late orders', 'Ready not served', 'Any problem?'],
       waiter: ['Tables calling', 'Ready to serve', 'Late orders', 'Free tables'],
       cashier: ['Unpaid bills', 'Collected today', 'Tables with guests', 'Any problem?'],
@@ -421,20 +485,30 @@
   // ------------------------------------------------------------------ chat window
   var CSS = '.ai-b{position:fixed;right:16px;z-index:35;width:54px;height:54px;border-radius:50%;border:0;background:#17171c;color:#c6f432;font:700 22px system-ui;box-shadow:0 6px 20px rgba(0,0,0,.3);cursor:pointer;display:grid;place-items:center;transition:transform .15s}' +
     '.ai-b:active{transform:scale(.92)}.ai-b svg{width:40px;height:40px}.ai-n{position:absolute;top:-3px;right:-3px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#e5483d;color:#fff;font:800 11px/20px system-ui;box-sizing:border-box}' +
-    '.ai-w{position:fixed;right:16px;bottom:16px;z-index:45;width:min(380px,calc(100vw - 32px));height:min(600px,calc(100vh - 32px));background:var(--ai-bg,#fbfaf7);color:var(--ai-ink,#1b1b1b);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;font:15px/1.45 Inter,system-ui,sans-serif;transform-origin:bottom right;animation:aiin .22s cubic-bezier(.2,.8,.2,1)}' +
+    '.ai-w{position:fixed;right:16px;bottom:16px;z-index:45;width:min(380px,calc(100vw - 32px));height:min(600px,calc(100vh - 32px));height:min(600px,calc(100dvh - 32px));background:var(--ai-bg,#fbfaf7);color:var(--ai-ink,#1b1b1b);border-radius:20px;box-shadow:0 20px 60px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;font:15px/1.45 Inter,system-ui,sans-serif;transform-origin:bottom right;animation:aiin .22s cubic-bezier(.2,.8,.2,1)}' +
     '@keyframes aiin{from{opacity:0;transform:scale(.9) translateY(10px)}}' +
-    '@media (max-width:520px){.ai-w{right:0;left:0;bottom:0;width:100%;height:min(88vh,640px);border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}}' +
-    '.ai-h{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--ai-hd,#17171c);color:#fff}.ai-h b{font:700 16px "Space Grotesk",system-ui}.ai-h small{display:block;color:#a9a9a9;font-size:11px;font-weight:500}' +
-    '.ai-h .ai-x{margin-left:auto;background:none;border:0;color:#fff;font-size:26px;line-height:1;cursor:pointer;padding:0 4px}.ai-av{width:38px;height:38px;flex:none;display:grid;place-items:center}.ai-av svg{width:38px;height:38px}' +
-    '.ai-l{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}' +
-    '.ai-m{max-width:88%;padding:9px 12px;border-radius:14px;background:var(--ai-card,#fff);border:1px solid var(--ai-line,#ece7dc);align-self:flex-start;word-wrap:break-word}.ai-m.me{align-self:flex-end;background:var(--ai-hd,#17171c);color:#fff;border-color:transparent}' +
+    '@media (max-width:520px){.ai-w{right:0;left:0;bottom:0;width:100%;height:min(88vh,640px);height:min(88dvh,640px);border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}}' +
+    // big monitors: a bigger chat with bigger letters; phones held sideways: a wider, flatter one
+    '@media (min-width:1600px) and (min-height:900px){.ai-w{width:460px;height:760px;font-size:17px}.ai-w .ai-s{font-size:16px}.ai-w .ai-c .ai-i b{font-size:17px}.ai-w .ai-ch button{font-size:14.5px}}' +
+    '@media (max-height:480px) and (min-width:521px){.ai-w{width:min(520px,calc(100vw - 32px));bottom:8px;height:calc(100vh - 16px);height:calc(100dvh - 16px);right:calc(8px + env(safe-area-inset-right))}}' +
+    '.ai-h{display:flex;align-items:center;gap:10px;padding:12px 14px;background:var(--ai-hd,#17171c);color:#fff}.ai-h b{font:700 16px "Space Grotesk",system-ui}.ai-h small{display:block;color:#c9c9c9;font-size:11px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ai-h>div{min-width:0}' +
+    '.ai-h .ai-x{margin-left:auto;background:none;border:0;color:#fff;font-size:26px;line-height:1;cursor:pointer;padding:0;flex:none;width:44px;height:44px;margin-right:-8px}.ai-av{width:38px;height:38px;flex:none;display:grid;place-items:center}.ai-av svg{width:38px;height:38px}' +
+    '.ai-l{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px;display:flex;flex-direction:column;gap:10px}' +
+    '.ai-m{max-width:88%;padding:9px 12px;border-radius:14px;background:var(--ai-card,#fff);border:1px solid var(--ai-line,#ece7dc);align-self:flex-start;overflow-wrap:anywhere}.ai-m.me{align-self:flex-end;background:var(--ai-hd,#17171c);color:#fff;border-color:transparent}' +
     '.ai-m small{color:var(--ai-muted,#888)}.ai-d{display:flex;flex-direction:column;gap:6px;align-self:stretch}.ai-c{display:flex;align-items:center;gap:10px;background:var(--ai-card,#fff);border:1px solid var(--ai-line,#ece7dc);border-radius:12px;padding:8px 10px}' +
-    '.ai-c .e{font-size:22px;width:30px;text-align:center}.ai-c div{flex:1;min-width:0;font-size:13px}.ai-c div b{display:block;font-size:14px}.ai-c button,.ai-a{border:1px solid var(--ai-acc,#2e7d4f);background:var(--ai-card,#fff);color:var(--ai-acc,#2e7d4f);border-radius:9px;padding:5px 10px;font:800 12px system-ui;cursor:pointer;white-space:nowrap}' +
-    '.ai-c button.on{background:var(--ai-acc,#2e7d4f);color:#fff}.ai-a{align-self:flex-start;padding:8px 12px;font-size:13px}' +
-    '.ai-ch{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}.ai-ch button{flex:none;border:1px solid var(--ai-line,#dcd5c6);background:var(--ai-card,#fff);color:var(--ai-ink,#1b1b1b);border-radius:16px;padding:6px 11px;font:600 12.5px Inter,system-ui;cursor:pointer}' +
+    '.ai-c{flex-wrap:wrap}.ai-c .e{font-size:24px;width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:9px;overflow:hidden}.ai-c .e img{width:100%;height:100%;object-fit:cover}.ai-c .ai-i{flex:1;min-width:0;font-size:13px}.ai-c .ai-i b{display:block;font-size:15px}' +
+    '.ai-s{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0;font-size:14px}.ai-q{display:flex;align-items:center;gap:2px;flex:none}.ai-q b{min-width:24px;text-align:center}' +
+    '.ai-q button,.ai-a{border:1px solid var(--ai-acc,#2e7d4f);background:var(--ai-card,#fff);color:var(--ai-acc,#2e7d4f);border-radius:9px;padding:5px 12px;min-width:40px;min-height:40px;font:800 14px system-ui;cursor:pointer;white-space:nowrap}.ai-q button:not(.add){font-size:19px;padding:0}.ai-q .add{min-width:84px}' +
+    '.ai-cart{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 12px 0;padding:0 16px;min-height:48px;border:0;border-radius:12px;background:var(--ai-acc,#2e7d4f);color:#fff;font:700 15px Inter,system-ui,sans-serif;cursor:pointer}.ai-cart[hidden]{display:none}.ai-cart:disabled{opacity:.6}' +
+    '.ai-a{align-self:flex-start;padding:8px 12px;font-size:13px}' +
+    '.ai-ch{display:flex;gap:6px;overflow-x:auto;padding:8px 12px 0;scrollbar-width:none}.ai-ch button{flex:none;border:1px solid var(--ai-line,#dcd5c6);background:var(--ai-card,#fff);color:var(--ai-ink,#1b1b1b);border-radius:20px;padding:6px 13px;min-height:38px;font:600 13px Inter,system-ui,sans-serif;cursor:pointer}' +
     '.ai-f{display:flex;gap:8px;padding:10px 12px 12px}.ai-f input{flex:1;min-width:0;border:1px solid var(--ai-line,#dcd5c6);border-radius:22px;padding:10px 14px;font:16px Inter,system-ui;background:var(--ai-card,#fff);color:var(--ai-ink,#1b1b1b);outline:none}.ai-f input:focus{border-color:var(--ai-hd,#17171c)}' +
-    '.ai-f button{width:42px;height:42px;border-radius:50%;border:0;background:var(--ai-hd,#17171c);color:#c6f432;font:700 18px system-ui;cursor:pointer}' +
-    '.ai-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#aaa;animation:aidt 1s infinite}.ai-dots span:nth-child(2){animation-delay:.15s}.ai-dots span:nth-child(3){animation-delay:.3s}@keyframes aidt{50%{opacity:.25}}';
+    '.ai-f button{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--ai-hd,#17171c);color:#c6f432;font:700 18px system-ui;cursor:pointer}' +
+    '.ai-dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:#aaa;animation:aidt 1s infinite}.ai-dots span:nth-child(2){animation-delay:.15s}.ai-dots span:nth-child(3){animation-delay:.3s}@keyframes aidt{50%{opacity:.25}}' +
+    // little height left (keyboard open, or a phone held sideways): a slim title bar leaves room for the answers
+    '.ai-w.slim .ai-h{padding:2px 14px}.ai-w.slim .ai-h small{display:none}.ai-w.slim .ai-av,.ai-w.slim .ai-av svg{width:28px;height:28px}.ai-w.slim .ai-l{padding:10px 14px}.ai-w.slim .ai-f{padding:8px 12px}.ai-w.tiny .ai-ch{display:none}' +
+    '.ai-w button:focus-visible,.ai-b:focus-visible,.ai-tile:focus-visible{outline:3px solid #39a0ff;outline-offset:2px}' +
+    '@media (prefers-reduced-motion:reduce){.ai-w,.ai-dots span{animation:none}}';
   CSS += '.ai-bar{display:flex;align-items:center;gap:10px;background:var(--ai-card,#fff);border:1.5px solid var(--ai-line,#dcd5c6);border-radius:16px;padding:6px 6px 6px 12px;box-shadow:0 2px 10px rgba(0,0,0,.05);color:var(--ai-ink,#1b1b1b);margin:0}' +
     '.ai-bar:focus-within{border-color:var(--ai-hd,#17171c)}.ai-bar>svg{flex:none;width:20px;height:20px;color:var(--ai-muted,#777)}.ai-bw{position:relative;flex:1;min-width:0;display:block;cursor:text}' +
     '.ai-bw input{width:100%;border:0!important;outline:0;background:transparent!important;font:16px Inter,system-ui,sans-serif;color:inherit;padding:8px 0!important;box-shadow:none!important;-webkit-appearance:none;appearance:none}' +
@@ -558,23 +632,37 @@
   }
 
   function add(html, me) { var d = document.createElement('div'); d.className = 'ai-m' + (me ? ' me' : ''); d.innerHTML = html; list.appendChild(d); list.scrollTop = list.scrollHeight; return d; }
+  // Show the last question at the top, so a long answer is read from its start.
+  function toLast() { var me = list ? list.querySelectorAll('.ai-m.me') : []; if (list) list.scrollTop = me.length ? me[me.length - 1].offsetTop - list.offsetTop - 10 : list.scrollHeight; }
   function cards(items) {
     var d = document.createElement('div'); d.className = 'ai-d';
     items.forEach(function (x) {
-      var i = x.i || x, q = x.q || 1, c = document.createElement('div'); c.className = 'ai-c';
-      c.innerHTML = '<span class="e">' + esc(i.emoji || '🍽️') + '</span><div><b>' + (i.veg ? '🟢 ' : '🔴 ') + esc(i.name) + '</b>' + (x.q ? q + ' × ' : '') + money(i.price) + (i.half_price != null && !x.q ? ' · half ' + money(i.half_price) : '') + '</div>' +
-        (H.add && i.available !== false ? '<button type="button">' + (x.q ? 'Add ' + q : 'Add') + '</button>' : '');
+      var i = x.i || x, c = document.createElement('div'); c.className = 'ai-c';
+      var sizes = i.half_price != null ? [[i.id, 'Full', i.price, i.full_qty, x.q], [i.id + ':h', 'Half', i.half_price, i.half_qty]] : [[i.id, '', i.price, i.full_qty, x.q]];
+      c.innerHTML = '<span class="e">' + (i.photo ? '<img src="' + esc(i.photo) + '" alt="">' : esc(i.emoji || '🍽️')) + '</span><div class="ai-i"><b>' + (i.veg ? '🟢 ' : '🔴 ') + esc(i.name) + '</b>' +
+        (i.special ? '<small>⭐ Today’s special</small>' : i.bestseller ? '<small>🔥 Bestseller</small>' : '') + '</div>' +
+        sizes.map(function (z) { return '<p class="ai-s"><span>' + (z[1] ? '<b>' + z[1] + '</b> ' : '') + money(z[2]) + (z[3] ? ' <small>' + esc(z[3]) + '</small>' : '') + '</span>' +
+          (i.available === false ? '<small>Sold out</small>' : H.change ? '<span class="ai-q" data-k="' + esc(z[0]) + '" data-add="' + (z[4] || 1) + '" data-n="' + esc(i.name + (z[1] ? ', ' + z[1].toLowerCase() + ' plate' : '')) + '"></span>' : '') + '</p>'; }).join('');
       var dv = c.querySelector('div'), el = document.getElementById('it-' + i.id);
       if (el && role === 'guest') { dv.style.cursor = 'pointer'; dv.title = 'Show on the menu'; dv.onclick = function () {
         toggle(false); var e2 = document.getElementById('it-' + i.id); if (!e2) return;
         e2.scrollIntoView({ behavior: 'smooth', block: 'center' });
         if (e2.animate) e2.animate([{ boxShadow: '0 0 0 3px var(--ai-acc,#2e7d4f)' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1400, easing: 'ease-out' });
       }; }
-      var b = c.querySelector('button');
-      if (b) b.onclick = function () { for (var k = 0; k < q; k++) H.add(i.id, false); b.textContent = '✓ Added'; b.classList.add('on'); };
       d.appendChild(c);
     });
-    list.appendChild(d);
+    list.appendChild(d); drawCart();
+  }
+  // Every Add button, every − 1 + and the cart bar in the chat show what is really in the page's cart.
+  function drawCart() {
+    if (!box || !H.cart) return;
+    list.querySelectorAll('.ai-q').forEach(function (e) {
+      var n = H.qty(e.dataset.k), nm = esc(e.dataset.n), a = +e.dataset.add; if (e.dataset.shown === String(n)) return; e.dataset.shown = n;
+      e.innerHTML = n ? '<button type="button" data-d="-1" aria-label="Remove one ' + nm + '">−</button><b>' + n + '</b><button type="button" data-d="1" aria-label="Add one more ' + nm + '">+</button>'
+        : '<button type="button" class="add" data-d="' + a + '" aria-label="Add ' + nm + '">Add' + (a > 1 ? ' ' + a : '') + '</button>';
+    });
+    var c = H.cart(), b = box.querySelector('.ai-cart'); b.hidden = !c.n; b.disabled = !!c.closed;
+    if (c.n) b.innerHTML = '<span>🛒 ' + plural(c.n, 'item') + ' · ' + money(c.total) + '</span><span>' + (c.closed ? 'Closed right now' : 'View cart →') + '</span>';
   }
   function goFor(q) {
     var t = '';
@@ -595,12 +683,16 @@
       g.onclick = function () { toggle(false); var b = tabBtn(r.go); if (b) b.click(); }; list.appendChild(g);
     }
     if (r.dishes && r.dishes.length) cards(r.dishes);
+    if (r.more && r.more.length) {
+      var mr = document.createElement('button'); mr.className = 'ai-a'; mr.textContent = 'Show more dishes (' + r.more.length + ')';
+      mr.onclick = function () { mr.remove(); var y = list.scrollTop; show({ t: 'More for you:', dishes: r.more.slice(0, 4), more: r.more.slice(4) }); list.scrollTop = y; }; list.appendChild(mr);
+    }
     if (r.plan && r.plan.length) {
       cards(r.plan);
-      if (H.add) { var all = document.createElement('button'); all.className = 'ai-a'; all.textContent = 'Add all to cart'; all.onclick = function () { r.plan.forEach(function (p) { for (var k = 0; k < p.q; k++) H.add(p.i.id, false); }); all.textContent = '✓ All added'; list.querySelectorAll('.ai-c button').forEach(function (b) { b.disabled = true; }); }; list.appendChild(all); }
+      if (H.change) { var all = document.createElement('button'); all.className = 'ai-a'; all.textContent = 'Add all to cart'; all.onclick = function () { r.plan.forEach(function (p) { H.change(p.i.id, p.q); }); all.textContent = '✓ All added'; all.disabled = true; }; list.appendChild(all); }
     }
     (r.acts || []).forEach(function (a) { var b = document.createElement('button'); b.className = 'ai-a'; b.textContent = a.l; b.onclick = function () { a.f(); b.textContent = '✓ Sent'; b.disabled = true; }; list.appendChild(b); });
-    list.scrollTop = list.scrollHeight;
+    toLast();
   }
   function ask(raw) {
     raw = String(raw || '').trim(); if (!raw) return;
@@ -623,29 +715,52 @@
     r.setProperty('--ai-ink', dark ? '#f6efe6' : v('--ink', '#1b1b1b'));
     r.setProperty('--ai-line', dark ? '#3a332b' : v('--line', '#e6ddd2'));
     r.setProperty('--ai-muted', dark ? '#a99d8f' : v('--muted', '#777'));
-    r.setProperty('--ai-hd', role === 'guest' ? '#17171c' : hb);
+    r.setProperty('--ai-hd', role === 'guest' ? '#17171c' : dark ? '#4a4034' : hb);
     r.setProperty('--ai-acc', dark ? '#3fb168' : v('--accent', v('--ok', '#2e7d4f')));
   }
+  // Keeps the whole chat above the phone's keyboard. iPhones (and newer Android) draw the keyboard over the page,
+  // so without this the typing box would be hidden behind it.
+  function fit() {
+    if (!box) return;
+    var v = window.visualViewport, H0 = window.innerHeight, kb = v && v.scale < 1.05 ? H0 - v.height - v.offsetTop : 0, sheet = window.innerWidth <= 520, st = box.style;
+    if (kb > 80) {
+      st.bottom = kb + (sheet ? 0 : 8) + 'px'; st.height = Math.min(sheet ? 640 : 600, v.height - (sheet ? 6 : 16)) + 'px'; st.paddingBottom = '0px';
+    } else { st.bottom = st.height = st.paddingBottom = ''; }
+    box.classList.toggle('slim', box.offsetHeight < 440); box.classList.toggle('tiny', box.offsetHeight < 260);
+    toLast();
+  }
+  function watch(on) {
+    var f = on ? 'addEventListener' : 'removeEventListener', v = window.visualViewport;
+    window[f]('resize', fit); if (v) { v[f]('resize', fit); v[f]('scroll', fit); }
+    document[f]('keydown', esckey);
+  }
+  function esckey(e) { if (e.key === 'Escape') toggle(false); }
   var bfn = null;
   function toggle(on) {
     open = on == null ? !open : on;
-    if (!open) { if (bfn) { var f = bfn; bfn = null; if (window.UI && UI.backDrop) UI.backDrop(f); } if (box) box.remove(); box = null; if (!H.inline && !H.noFab) btn.style.display = ''; return; }
+    if (!open) { if (bfn) { var f = bfn; bfn = null; if (window.UI && UI.backDrop) UI.backDrop(f); } if (box) { box.remove(); watch(false); } box = null; if (!H.inline && !H.noFab) btn.style.display = ''; return; }
     btn.style.display = 'none'; if (box) return;
     sync(); box = document.createElement('div'); box.className = 'ai-w'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Envi helper');
     box.innerHTML = '<div class="ai-h"><span class="ai-av">' + LOGO + '</span><div><b>Envi</b><small>Your Envedine helper · answers from your live data</small></div><button class="ai-x" aria-label="Close">×</button></div>' +
-      '<div class="ai-l"></div><div class="ai-ch"></div><form class="ai-f"><input placeholder="' + (role === 'guest' ? 'Ask about the menu…' : 'Ask anything about today…') + '" enterkeyhint="send" autocomplete="off"><button aria-label="Send">➤</button></form>';
+      '<div class="ai-l" role="log" aria-live="polite"></div><button type="button" class="ai-cart" hidden></button><div class="ai-ch"></div><form class="ai-f"><input placeholder="' + (role === 'guest' ? 'Ask about the menu…' : 'Ask anything about today…') + '" enterkeyhint="send" autocomplete="off" aria-label="Your question"><button aria-label="Send">➤</button></form>';
     document.body.appendChild(box);
     bfn = function () { bfn = null; toggle(false); }; // the phone's back button closes Envi
     if (window.UI && UI.backPush) UI.backPush(bfn);
     list = box.querySelector('.ai-l'); input = box.querySelector('input');
     box.querySelector('.ai-x').onclick = function () { toggle(false); };
     box.querySelector('form').onsubmit = function (e) { e.preventDefault(); ask(input.value); };
+    list.addEventListener('click', function (e) { var b = e.target.closest('.ai-q button'); if (b) H.change(b.parentNode.dataset.k, +b.dataset.d); });
+    // The chat closes first (and leaves the phone's back history), then the page's cart opens.
+    box.querySelector('.ai-cart').onclick = function () { toggle(false); setTimeout(H.openCart, 180); };
     var ch = box.querySelector('.ai-ch');
     chipsFor().forEach(function (c) { var b = document.createElement('button'); b.type = 'button'; b.textContent = c; b.onclick = function () { ask(c); }; ch.appendChild(b); });
-    var hello = role === 'guest' ? 'Namaste! 🙏 I’m <b>Envi</b>. Ask me what to eat — “spicy veg under 250”, “meal for 3” — and I’ll add it to your cart.'
+    var hello = role === 'guest' ? 'Namaste! 🙏 I’m <b>Envi</b>. Ask me what to eat — “best food”, “spicy veg under 250”, “meal for 3” — then tap Add, or just type “add 2 butter naan”.'
       : 'Hi' + (DB.whoName && DB.whoName() ? ' ' + esc(DB.whoName()) : '') + '! I’m <b>Envi</b>. Ask me anything about ' + (boss() ? 'sales, orders, stock and staff.' : role === 'cashier' ? 'bills and payments.' : 'orders and tables.');
     add(hello);
-    show(tipsReply(false));
+    show(tipsReply(false)); drawCart();
+    watch(true); fit();
+    // With a mouse and keyboard you can type at once; on phones this would push the keyboard up over the tips.
+    if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) input.focus({ preventScroll: true });
   }
   function refresh() {
     if (!btn || role === 'guest') return;
@@ -687,6 +802,7 @@
     },
     // Envi's tile and rotating hint for a page's own search box (the menu's dish search).
     tile: function () { return '<button type="button" class="ai-tile" data-envi="1" aria-label="Ask Envi" title="Ask Envi">' + LOGO + '</button>'; },
+    cartChanged: function () { drawCart(); },
     ask: function (text) { askOpen(text, document.querySelector('.ai-tile')); },
     dockBtn: function () { return '<button class="envi" type="button" data-envi="1" aria-label="Ask Envi, your menu helper" title="Ask Envi">' + LOGO + '</button>'; },
     setBottom: function (px) { if (btn) btn.style.bottom = 'calc(' + px + 'px + env(safe-area-inset-bottom))'; },

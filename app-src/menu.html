@@ -221,7 +221,8 @@
     window.addEventListener('hashchange', route);
     route();
     EDAI.mount({ role: 'guest', inline: true,
-      add: function (id) { change(id, 1); },
+      qty: function (k) { return cart[k] || 0; }, change: change, openCart: openCart,
+      cart: function () { return { n: count(), total: subtotal(), keys: Object.keys(cart), closed: UI.cart() && S.cartOpen === false }; },
       call: function (type) {
         if (isTA()) return UI.toast('Please speak to the person at the counter.');
         if (!TABLE) return UI.toast('Please scan the QR on your table first.');
@@ -326,7 +327,7 @@
       var el = document.getElementById(pre + id);
       if (el) { var t = document.createElement('div'); t.innerHTML = itemHtml(it, pre); el.replaceWith(t.firstChild); }
     });
-    renderDock();
+    renderDock(); EDAI.cartChanged();
     if (navigator.vibrate) navigator.vibrate(8);
   }
   function renderDock() {

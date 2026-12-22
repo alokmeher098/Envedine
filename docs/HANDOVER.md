@@ -42,6 +42,13 @@ Read this first. It sums up how the owner works and where the project stands.
 - Demo (no login, browser storage): `/demo/admin.html` (PIN 1234, manager 5555, cashier 7777),
   `/demo/kitchen.html` (1111), `/demo/waiter.html` (2222). Add `?plan=cart|starter|growth|pro`.
 
+## Envi (chat helper, `app-src/js/ai.js`)
+- Guests order from the chat: dish cards with Full/Half, Add and − 1 +, a green cart bar, and typed commands
+  ("add 2 butter naan", "remove ...", "show my cart"). It uses the menu page's own cart through `EDAI.mount({qty, change,
+  cart, openCart})`; the page calls `EDAI.cartChanged()`. Envi never places an order by itself: the guest taps Place order.
+- Understands English, Hinglish, Hindi script (`HINDI` list) and one-letter spelling mistakes. Replies are in English.
+- `fit()` keeps the chat above the phone keyboard.
+
 ## Security rules (review Dec 2026, keep these true)
 - Escape every stored text with `esc()` before it goes into HTML, including short ones (unit, currency).
 - Super-admin rights need the email AND `SUPERADMIN_KEY` (`canManage` is async and checks both).
