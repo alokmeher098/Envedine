@@ -74,7 +74,7 @@
       settings: {
         name: 'Midtown Cafe', tagline: 'Coffee, comfort food & more', logo: '', color: '#17171C', currency: '₹',
         address: '12 MG Road, Bhubaneswar 751001', phone: '+91 98765 43210', gstin: '21ABCDE1234F1Z5', fssai: '12345678901234',
-        gstRate: 5, upiId: 'midtowncafe@upi', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', cartOpen: true, confirmOrders: !(window.UI && UI.cart && UI.cart()), tableService: true, loyaltyOn: true, loyaltyGoal: 3, loyaltyPct: 10, loyaltyText: ''
+        gstRate: 5, upiId: 'demo-only@example', upiName: 'Midtown Cafe', tables: 12, adminPin: '1234', billFooter: 'Thank you! Visit again.', cartOpen: true, confirmOrders: !(window.UI && UI.cart && UI.cart()), tableService: true, loyaltyOn: true, loyaltyGoal: 3, loyaltyPct: 10, loyaltyText: ''
       },
       items: items, orders: [], bills: [], feedback: [], calls: [], expenses: [], staff: [], attendance: [], stock: [], stockLog: [], members: demoTeam(), billCounter: 0, sample: true
     };
