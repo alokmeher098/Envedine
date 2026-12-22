@@ -37,6 +37,7 @@
     sujhav: 'recommend', tips: 'advice', tip: 'advice', salah: 'advice', profit: 'profit', munafa: 'profit', fayda: 'profit', nuksan: 'loss', staffs: 'staff', karmchari: 'staff',
     late: 'late', der: 'late', deri: 'late', ruka: 'waiting', wait: 'waiting', waiting: 'waiting', pending: 'waiting', bakaya: 'unpaid', baki: 'unpaid', baaki: 'unpaid', due: 'unpaid',
     starters: 'starter', desserts: 'dessert', sweets: 'sweet', beverages: 'drink', beverage: 'drink', breads: 'bread', roti: 'bread', curries: 'curry', sabzi: 'curry', sabji: 'curry',
+    sehatmand: 'healthy', sehat: 'healthy', healthi: 'healthy', poshtik: 'healthy', paushtik: 'healthy',
     hatao: 'remove', hata: 'remove', nikalo: 'remove', dalo: 'add', daalo: 'add', lao: 'add', laao: 'add', mangao: 'add', mangwao: 'add', aadha: 'half', adha: 'half'
   };
   // The same words typed with a Hindi keyboard (written without the dot under a letter, see hindi()).
@@ -45,12 +46,12 @@
     'जल्दी quick|अच्छा good|बढ़िया good|सबसे most|बिक्री sales|बिका sold|सेल sales|सेल्स sales|कमाई sales|पैसा money|पैसे money|खर्च expense|खर्चा expense|खर्चे expense|मुनाफा profit|फायदा profit|नुकसान loss|' +
     'माल stock|सामान stock|स्टॉक stock|खत्म finish|कम low|लोग people|लोगो people|खाना food|खाने food|डिश food|पानी water|कितना howmuch|कितने howmuch|कितनी howmuch|क्या what|कौन which|कौनसा which|बताओ tell|दिखाओ show|चाहिए want|' +
     'स्टाफ staff|कर्मचारी staff|हाजिरी attendance|छुट्टी leave|देर late|लेट late|बाकी unpaid|बकाया unpaid|बिल bill|ऑर्डर order|आर्डर order|टेबल table|मेज table|खाली free|तैयार ready|रेडी ready|बनाना cook|बनाओ cook|पकाना cook|किचन kitchen|' +
-    'वेटर waiter|बुलाओ call|नकद cash|कैश cash|यूपीआई upi|कार्ड card|रोटी bread|नान naan|चावल rice|बिरयानी biryani|सब्जी curry|स्पेशल special|नया new|नए new|मदद help|सलाह advice|नमस्ते namaste|जोड़ो add|डालो add|लाओ add|मंगाओ add|मंगवाओ add|हटाओ remove|कार्ट cart|हाफ half|आधा half|फीडबैक feedback|शिकायत complain|मेरा my|मेरी my|कहां where|के for|एक one|दो two|तीन three|चार four|पांच five';
+    'वेटर waiter|बुलाओ call|नकद cash|कैश cash|यूपीआई upi|कार्ड card|रोटी bread|नान naan|चावल rice|बिरयानी biryani|सब्जी curry|स्पेशल special|नया new|नए new|मदद help|सलाह advice|नमस्ते namaste|हेल्दी healthy|सेहतमंद healthy|सेहत healthy|पौष्टिक healthy|डाइट diet|प्रोटीन protein|जोड़ो add|डालो add|लाओ add|मंगाओ add|मंगवाओ add|हटाओ remove|कार्ट cart|हाफ half|आधा half|फीडबैक feedback|शिकायत complain|मेरा my|मेरी my|कहां where|के for|एक one|दो two|तीन three|चार four|पांच five';
   function hindi(w) { return w.normalize ? w.normalize('NFD').replace(/\u093c/g, '').replace(/\u0901/g, '\u0902') : w; }
   HINDI.split('|').forEach(function (x) { var i = x.lastIndexOf(' '); WORDS[hindi(x.slice(0, i))] = x.slice(i + 1); });
   // Words the rules look for; a word one letter off from these ("slaes", "stok") is corrected, unless it is on the menu.
   var KNOWN = ('today yesterday month sales profit expense stock staff order orders table tables unpaid collected feedback review rating compare average absent present attendance kitchen ready calling waiter water spicy sweet drink coffee dessert starter ' +
-    'biryani chicken paneer mutton cheap expensive special recommend popular bestseller payment customer').split(' ');
+    'biryani chicken paneer mutton cheap expensive special healthy protein recommend popular bestseller payment customer').split(' ');
   function near(a, b) {
     if (Math.abs(a.length - b.length) > 1) return false;
     var i = 0; while (i < a.length && a[i] === b[i]) i++;
@@ -99,6 +100,11 @@
   function isSpicy(i) { return !isDrink(i) && /spic|chil+i|masala|65|tikka|pepper|schezwan|peri|rogan|kolhapuri|vindaloo|hot\b|mirch/i.test(i.name + ' ' + (i.description || '')); }
   function isSweet(i) { return /dessert|sweet/i.test(i.category) || /sweet|syrup|jamun|halwa|kheer|rasmalai|ice cream|kulfi|brownie|cake|lassi|shake/i.test(i.name + ' ' + (i.description || '')); }
   function isDrink(i) { return /beverage|drink|juice|shake|mocktail|tea|coffee/i.test(i.category); }
+  // Lighter dishes, judged only from the dish's own name and description (the menu has no calories).
+  var LIGHT = /grill|tandoor|roast|steam|boil|bake|soup|salad|sprout|\bdal\b|lentil|moong|\broti\b|phulka|chapati|whole.?wheat|multi.?grain|oats|millet|ragi|jowar|bajra|brown rice|quinoa|vegetable|spinach|palak|broccoli|idli|poha|upma|dhokla|khichdi|fruit|juice|coconut water|buttermilk|chaas|raita|curd|low.?fat|sugar.?free|healthy/gi;
+  var HEAVY = /fried|\bfry\b|crispy|crunchy|pakod|pakora|bhaji|bhatur|samosa|\b65\b|manchurian|fries|butter(?!milk)|makhani|makhan|cream|malai|(?:^|[^e] |[^g] )cheese|mayo|\bghee|naan|maida|pizza|burger|syrup|sugar(?!.?free)|sweet|dessert|jamun|biryani|cake|brownie|shake|\bsoda|cola|ice cream/gi;
+  function light(i) { var t = i.name + ' ' + (i.description || '') + ' ' + i.category; return (t.match(LIGHT) || []).length - 2 * (t.replace(/cottage cheese/gi, 'paneer').match(HEAVY) || []).length; }
+  function protein(i) { return !isSweet(i) && !isDrink(i) && /paneer|tofu|soya|chicken|mutton|fish|prawn|egg|\bdal\b|lentil|rajma|chana|chole|sprout|keema/i.test(i.name + ' ' + (i.description || '')); }
   function catOf(q, menu) {
     var cats = DB.categories ? DB.categories() : [];
     var c = cats.find(function (c) { return norm(c).split(' ').some(function (w) { return w.length > 3 && q.indexOf(w.replace(/s$/, '')) >= 0; }); });
@@ -120,6 +126,9 @@
     if (has(q, /spicy|hot\b/) && !has(q, /not spicy|less spicy|no spicy|mild/)) { list = list.filter(isSpicy); why.push('spicy'); }
     if (has(q, /not spicy|less spicy|mild|kids|child/)) { list = list.filter(function (i) { return !isSpicy(i); }); why.push('mild'); }
     if (has(q, /sweet|dessert/)) { list = list.filter(isSweet); why.push('sweet'); }
+    var healthy = has(q, /healthy|healthier|\bdiet|low oil|less oil|low cal|less fat|low fat|light (food|meal|dinner|lunch)|weight|fitness|\bgym\b/), prot = has(q, /protein/);
+    if (prot) { list = list.filter(protein); why.push('high protein'); }
+    if (healthy) { list = list.filter(function (i) { return light(i) > 0; }); why.push('lighter dishes'); }
     if (has(q, /drink|cold|thirst|coffee|tea|chai|juice|lassi/) && !cat) { list = list.filter(isDrink); why.push('drinks'); }
     if (cat) { list = list.filter(function (i) { return i.category === cat; }); why.push(cat.toLowerCase()); }
     if (max) { list = list.filter(function (i) { return i.price <= max || (i.half_price != null && i.half_price <= max); }); why.push('under ' + money(max)); }
@@ -131,10 +140,12 @@
     var sweet = has(q, /sweet|dessert/);
     list = list.slice().sort(function (a, b) {
       if (sweet && /dessert|sweet/i.test(a.category) !== /dessert|sweet/i.test(b.category)) return /dessert|sweet/i.test(a.category) ? -1 : 1;
+      if (healthy && /bread|roti|naan/i.test(a.category) !== /bread|roti|naan/i.test(b.category)) return /bread|roti|naan/i.test(a.category) ? 1 : -1; // a main dish before plain bread
+      if (healthy && light(a) !== light(b)) return light(b) - light(a);
       if (cheap) return a.price - b.price; if (costly) return b.price - a.price;
       return (b.special ? 2 : 0) + (b.bestseller ? 1 : 0) - (a.special ? 2 : 0) - (a.bestseller ? 1 : 0) || a.sort - b.sort;
     });
-    return { list: list, why: why, cheap: cheap, costly: costly };
+    return { list: list, why: why, cheap: cheap, costly: costly, healthy: healthy || prot };
   }
   function dishLine(i) {
     var half = i.half_price != null ? ' · half ' + money(i.half_price) : '';
@@ -234,7 +245,7 @@
       if (withW.length > 1) return { t: 'Dishes with ' + esc(w1[0]) + ':', dishes: withW.slice(0, 5) };
     }
     var named = dishesIn(q, menu.concat(DB.menu().filter(function (i) { return i.available === false; })));
-    var filters = /spicy|sweet|dessert|veg|cheap|expensive|under|budget|drink|cold|quick|special|recommend|best|popular|good|famous|starter|main|bread|rice|biryani|curry|what.*(eat|have|order)|hungry|food/;
+    var filters = /healthy|healthier|\bdiet|protein|low oil|less oil|low cal|low fat|less fat|light (food|meal|dinner|lunch)|weight|fitness|gym|spicy|sweet|dessert|veg|cheap|expensive|under|budget|drink|cold|quick|special|recommend|best|popular|good|famous|starter|main|bread|rice|biryani|curry|what.*(eat|have|order)|hungry|food/;
     if (named.length && (!has(q, filters) || has(q, /price|howmuch|cost|what is|about|tell|half|contain|ingredient|details|time/))) {
       var i = named[0];
       if (named.length > 1 && !has(q, /price|howmuch|cost|what is|about|tell|half|contain|ingredient|details|time/)) return { t: 'Dishes with \u201c' + esc(raw.trim()) + '\u201d:', dishes: named.slice(0, 4) };
@@ -242,9 +253,10 @@
     }
     var p = pick(q);
     if (has(q, filters) || p.why.length) {
+      if (!p.list.length && p.healthy) return { t: 'I can\u2019t find a clearly healthy choice for that on today\u2019s menu. Please ask the staff: they can often cook a dish with less oil or butter.', acts: H.call ? [{ l: '🙋 Call the waiter', f: function () { H.call('waiter'); } }] : [] };
       if (!p.list.length) return { t: 'Sorry, nothing on today’s menu matches ' + (p.why.join(', ') || 'that') + '. Want to try something else?', chips: chipsFor() };
       var top = p.list.slice(0, 4);
-      return { t: (p.why.length ? 'Best picks — ' + esc(p.why.join(', ')) + ':' : 'Guests love these. Tap Add to put one in your cart:'), dishes: top, more: p.list.slice(4, 20) };
+      return { t: (p.why.length ? 'Best picks — ' + esc(p.why.join(', ')) + ':' : 'Guests love these. Tap Add to put one in your cart:'), dishes: top, more: p.list.slice(4, 20), note: p.healthy ? 'I choose these from the dish names and descriptions, not from calories. For an allergy or a medical diet, please ask the staff.' : '' };
     }
     if (named.length) return { t: dishInfo(named[0]), dishes: [named[0]] };
     return { t: 'I can help you choose. Try: “spicy veg under 250”, “meal for 3”, “something sweet” or a dish name.', chips: chipsFor() };
@@ -473,7 +485,7 @@
   function chipsFor() {
     if (UI.cart && UI.cart() && role === 'owner') return ['Today\u2019s sales', 'Late orders', 'Best dish this week', 'Collected today', 'Feedback'];
     return {
-      guest: ['Best food', 'Spicy veg under 250', 'Meal for 2', 'Something sweet', 'Cold drinks', 'Bestsellers'],
+      guest: ['Best food', 'Healthy food', 'Spicy veg under 250', 'Meal for 2', 'Something sweet', 'Cold drinks', 'Bestsellers'],
       kitchen: ['What to cook now?', 'Late orders', 'Ready not served', 'Any problem?'],
       waiter: ['Tables calling', 'Ready to serve', 'Late orders', 'Free tables'],
       cashier: ['Unpaid bills', 'Collected today', 'Tables with guests', 'Any problem?'],
@@ -683,6 +695,7 @@
       g.onclick = function () { toggle(false); var b = tabBtn(r.go); if (b) b.click(); }; list.appendChild(g);
     }
     if (r.dishes && r.dishes.length) cards(r.dishes);
+    if (r.note) { var nt = document.createElement('small'); nt.style.cssText = 'color:var(--ai-muted,#777);font-size:12.5px;padding:0 4px'; nt.textContent = r.note; list.appendChild(nt); }
     if (r.more && r.more.length) {
       var mr = document.createElement('button'); mr.className = 'ai-a'; mr.textContent = 'Show more dishes (' + r.more.length + ')';
       mr.onclick = function () { mr.remove(); var y = list.scrollTop; show({ t: 'More for you:', dishes: r.more.slice(0, 4), more: r.more.slice(4) }); list.scrollTop = y; }; list.appendChild(mr);
